@@ -75,62 +75,9 @@ export function campusIdentity(lines){
   let val=txt[i],next=i+1;
   if(institutionLooksIncomplete(val)&&next<txt.length&&institutionTail(txt[next])){val+=' '+txt[next];next++;}
   // Require a standalone footer line immediately after the institution and before the date.
-  const dateLine=new RegExp('^(?:(?:'+MONTHS+')\\s+)?(?:19|20)\\d{2}
-  const score=(val.split(/\s+/u).length*2)+(institutionLooksIncomplete(val)?-12:12)+(city?3:0);
-  found.push({universitas:canonicalUniversity(val),kota:city,score,index:i});
- }
- found.sort((a,b)=>b.score-a.score||b.index-a.index);
- return found[0]||{universitas:'',kota:'',score:-100,index:-1};
-}
-export function categorize(lines, hints=[]){
- const txt=lines.map(compact).filter(Boolean), warnings=[...hints];
- const upper=txt.map(x=>x.toLocaleUpperCase('id-ID'));
- const findIndex=(re)=>upper.findIndex(s=>re.test(s));
- const getAfter=(index,re)=>{if(index<0)return '';const str=txt[index].replace(re,'').trim().replace(/^[:.\-–\s]+/u,'');return str||txt[index+1]||'';};
- const kindIndex=findIndex(TYPES);const kind=kindIndex>=0?txt[kindIndex]:'';
- const nimIndex=findIndex(/\bN\s*\.?\s*(?:I|P)\s*\.?\s*M\s*\.?\s*[:.\s-]*\d{6,20}/iu);
- let nim='';if(nimIndex>=0)nim=(upper[nimIndex].match(/\bN\s*\.?\s*(?:I|P)\s*\.?\s*M\s*\.?\s*[:.\s-]*(\d{6,20})/iu)||[])[1]||'';
- if(!nim){
-  const label=upper.findIndex(t=>/^(?:N\s*\.?\s*I\s*\.?\s*M\s*\.?|NO\.?\s*INDUK)(?:\s*[:.]\s*)?$/iu.test(t));
-  if(label>=0)nim=(upper[label+1]||'').match(/^\d{6,20}$/u)?.[0]||'';
- }
- const olehIndex=findIndex(/^(?:OLEH|WRITTEN\s+BY|PREPARED\s+BY|SUBMITTED\s+BY)\s*[:.]?(?:\s+.+)?$/u);
- let nama=olehIndex>=0?getAfter(olehIndex,/^(?:OLEH|WRITTEN\s+BY|PREPARED\s+BY|SUBMITTED\s+BY)\s*[:.]?\s*/iu):'';
- if(nama&&/^(NIM|NAMA|SKRIPSI|TESIS|THESIS|WRITTEN\s+BY)/iu.test(nama))nama='';
- if(!nama){const namaIndex=findIndex(/^NAMA\s*[:.]/u);if(namaIndex>=0)nama=getAfter(namaIndex,/^NAMA\s*[:.]\s*/iu);}
- const prodiIndex=findIndex(/^(?:PROGRAM\s+STUDI|PRODI|JURUSAN)\b/iu);
- const fakultasIndex=findIndex(/^FAKULTAS\b/iu);
- const footerStart=kindIndex>=0?kindIndex+1:0;
- const englishProdi=upper.findIndex((line,i)=>i>=footerStart&&
-   (/^(?:DEPARTMENT\s+OF|STUDY\s+PROGRAM\s+(?:OF|IN)|PROGRAM\s+OF)\s+\S/iu.test(line)||
-    /\b(?:STUDY\s+PROGRAM|TEACHING\s+LEARNING\s+PROGRAM|EDUCATION\s+PROGRAM|LANGUAGE\s+PROGRAM|DEPARTMENT)$/iu.test(line)));
- const englishFaculty=upper.findIndex((line,i)=>i>=footerStart&&
-   (/^FACULTY\s+OF\s+\S/iu.test(line)||/\bFACULTY$/iu.test(line)));
- // English suffix forms are already complete and must not get Indonesian prefixes.
- const prodi=prodiIndex>=0?getAfter(prodiIndex,/^(?:PROGRAM\s+STUDI|PRODI|JURUSAN)\s*:?\s*/iu):
-   (englishProdi>=0?txt[englishProdi]:'');
- const fakultas=fakultasIndex>=0?getAfter(fakultasIndex,/^FAKULTAS\s*:?\s*/iu):
-   (englishFaculty>=0?txt[englishFaculty]:'');
- // Prefer complete institution text in the bottom block, including continued lines.
- const campus=campusIdentity(txt.slice(Math.max(0,kindIndex+1,nimIndex+1))),universitas=campus.universitas,kota=campus.kota;
- if(institutionLooksIncomplete(universitas))warnings.push('Nama kampus mungkin terpotong. Bandingkan baris kampus dengan tulisan pada logo.');
- let date='';for(let i=upper.length-1;i>=0;i--){if(new RegExp(`^(?:${MONTHS})\\s+\\d{4}$|^\\d{4}$`,'iu').test(upper[i])){date=txt[i];break;}}
- let titleCandidates=txt.slice(0,kindIndex>=0?kindIndex:Math.min(5,txt.length));
- if(!titleCandidates.length && kindIndex===0){
-  const nextKind=upper.findIndex((t,i)=>i>0&&TYPES.test(t));
-  if(nextKind>1)titleCandidates=txt.slice(1,nextKind);
- }
- titleCandidates=titleCandidates.filter(s=> !/^(?:UNIVERSITAS|UIN\b|KEMENTERIAN|OLEH\b|WRITTEN\s+BY\b)/iu.test(s));
- const judul=compact(titleCandidates.join(' '));
- const missing=[['judul',judul],['nama',nama],['nim',nim],['prodi',prodi],['universitas',universitas],['jenis_dokumen',kind],['bulan_tahun',date]].filter(([,v])=>!v).map(([k])=>k);
- if(missing.length)warnings.push('Periksa kolom belum terdeteksi: '+missing.join(', ')+'. Ekstraksi lokal tidak menebak isinya.');
- warnings.push('Teks PDF/Word dibaca tanpa Gemini. Periksa italic dan ejaan pada editor sebelum ekspor.');
- return {judul,nama,nim,prodi,fakultas,universitas,kota,bahasa:detectCoverLanguage(txt),jenis_dokumen:kind,bulan_tahun:date,bulan:(date.match(new RegExp(MONTHS,'iu'))||[])[0]||'',tahun:(date.match(/\d{4}/u)||[])[0]||'',title_segments:judul?[{text:judul,italic:false}]:[],warnings};
-}
-,'iu');
+  const dateLine=new RegExp('^(?:(?:'+MONTHS+')\\s+)?(?:19|20)\\d{2}$','iu');
   const footerContext=txt.slice(0,i).some(line=>/^(?:PROGRAM\s+STUDI|PRODI|JURUSAN|FAKULTAS|FACULTY|DEPARTMENT|STUDY\s+PROGRAM|N\s*\.?\s*[IP]\s*\.?\s*M)\b/iu.test(line));
   const city=footerContext&&next+1<txt.length&&dateLine.test(txt[next+1])&&isPlausibleCampusCity(txt[next])&&!institutionTail(txt[next])?txt[next]:'';
-
   const score=(val.split(/\s+/u).length*2)+(institutionLooksIncomplete(val)?-12:12)+(city?3:0);
   found.push({universitas:canonicalUniversity(val),kota:city,score,index:i});
  }

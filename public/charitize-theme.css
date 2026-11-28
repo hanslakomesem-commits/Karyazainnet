@@ -96,3 +96,43 @@ body { margin:0; background:var(--char-cream); }
 .zain-first-paint__brand { font-family:Georgia,'Times New Roman',serif; font-size:clamp(48px,10vw,96px); }
 .zain-first-paint__title,.zain-first-paint p { color:#f6f0e4; }
 @media(max-width:780px){ .charitize-hero { grid-template-columns:minmax(0,1fr); min-height:0; padding:26px 20px 35px; gap:22px; } .charitize-hero h1 { font-size:clamp(38px,12vw,72px); } .charitize-hero-visual img { height:auto; } }
+
+/* Sapphire & champagne — academic landing palette, scoped to the public shell. */
+.charitize-shell { --char-amber:#eac781; --char-green:#183455; --char-ink:#14263e; --char-cream:#f5f4f0; background:#f5f4f0; }
+.charitize-shell .charitize-topbar { background:#10233e; color:#f4f6fa; }
+.charitize-shell .charitize-topbar strong { color:#f0d291; }
+.charitize-shell .charitize-navbar { background:#fffdf8 !important; border-bottom:1px solid #dfd5c1 !important; box-shadow:0 5px 18px #10233e12 !important; }
+.charitize-shell .charitize-navbar > div:first-child > div:first-child { background:#183455 !important; color:#f0d291 !important; }
+.charitize-shell .charitize-navbar > div:first-child p { color:#52647b !important; }
+.charitize-shell .charitize-navbar nav > div:first-child { background:#edf0f5 !important; border-color:#d7dfeb !important; }
+.charitize-shell .charitize-navbar nav > div:first-child button[class*='bg-indigo'],.charitize-shell .charitize-navbar nav > div:first-child button[class*='bg-gradient'] { background:#183455 !important; color:#fff !important; }
+.charitize-shell .charitize-navbar nav a[href='/notajilid'] { background:#e6efe9 !important; color:#174b39 !important; border-color:#aac9b8 !important; }
+.charitize-shell .charitize-navbar nav a[href='/sewatoga'] { background:#f0eaf7 !important; color:#573a78 !important; border-color:#cbb9df !important; }
+.charitize-shell .charitize-navbar nav a[href='/notajilid'] span:last-child { background:#c5dfcd !important; color:#174b39 !important; }
+.charitize-shell .charitize-navbar nav a[href='/sewatoga'] span:last-child { background:#ded0ef !important; color:#573a78 !important; }
+.charitize-shell .charitize-navbar > div:nth-of-type(2) { background:transparent !important; color:#183455 !important; }
+.charitize-shell .charitize-navbar input { background:#fff !important; border-color:#c8d1df !important; }
+.charitize-shell .charitize-navbar input::placeholder { color:#66758a !important; }
+.charitize-shell .charitize-navbar button[title='Masuk Admin Supabase Auth'] { background:#f7ecd5 !important; color:#624814 !important; border-color:#dcc28d !important; }
+.charitize-shell .charitize-hero { background:radial-gradient(ellipse at 85% 0%,#35567c 0%,transparent 65%),linear-gradient(120deg,#101f39,#203e62); border:1px solid #bda272; box-shadow:0 16px 40px #14263e25; }
+.charitize-shell .charitize-hero #zain-hero-title { color:#fff !important; }
+.charitize-shell .charitize-hero #zain-hero-title span { color:#f1d18b !important; }
+.charitize-shell .charitize-hero p { color:#f0f2f7; border-color:#eac78166; }
+.charitize-shell .charitize-hero-benefits { color:#eef2f9; }
+.charitize-shell .charitize-hero-visual img { border-color:#eac781; box-shadow:10px 10px 0 #d6ad63; }
+.charitize-shell .charitize-primary-cta { background:#eac781; color:#14263e; border-color:#eac781; }
+.charitize-shell .charitize-primary-cta:hover { background:#f5dba6; }
+.charitize-shell .charitize-secondary-cta { color:#fff; border-color:#b5c2d5; }
+.charitize-shell .charitize-hero-caption { color:#183455; background:#fffdf8; }
+.charitize-shell .charitize-section-heading h2 { color:#183455; }
+.charitize-shell .charitize-services div[id^='section-'] { background:#fff !important; border:1px solid #dce2eb !important; border-left:4px solid #cba76a !important; border-radius:10px !important; }
+.charitize-shell .charitize-services [id^='tool-card-'] { background:#fff !important; border-color:#dce2eb !important; }
+.charitize-shell > footer { background:#10233e !important; border-color:#38516e !important; }
+.charitize-shell > footer > div:first-child { background:linear-gradient(115deg,#183455,#10233e) !important; border-color:#38516e !important; }
+.charitize-shell .zain-wallet-banner { background:linear-gradient(125deg,#10233e,#203e62) !important; border-color:#607895 !important; color:#fff; }
+.charitize-shell .zain-wallet-banner .text-white { color:#fff !important; }
+.charitize-shell .zain-wallet-banner .text-slate-400 { color:#c4d1e2 !important; }
+.charitize-shell .zain-wallet-banner .text-slate-300 { color:#e2eaf4 !important; }
+.charitize-shell .zain-wallet-banner #btn-home-topup-main { background:#eac781 !important; color:#14263e !important; box-shadow:0 5px 18px #0003 !important; }
+.charitize-shell .zain-wallet-banner button:not(#btn-home-topup-main) { background:#14263e !important; border-color:#607895 !important; }
+.charitize-shell .zain-wallet-banner button:not(#btn-home-topup-main):hover { background:#345473 !important; }

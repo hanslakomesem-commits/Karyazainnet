@@ -150,80 +150,86 @@ export function detectSectionsFromText(
     { key: 'RIWAYAT_HIDUP', label: 'Riwayat Hidup / CV', regex: /RIWAYAT\s+HIDUP|CURRICULUM\s+VITAE|BIODATA\s+PENULIS/i, filenameSuffix: 'RIWAYAT_HIDUP' },
   ];
 
-  // Step 1: Detect pages that are part of DAFTAR ISI (Table of Contents)
-  const tocPageNumbers = new Set<number>();
-  let inTOC = false;
-
-  for (let pIndex = 0; pIndex < pages.length; pIndex++) {
-    const pageNum = pIndex + 1;
-    const text = pages[pIndex].text;
-
-    const hasTocHeading = /DAFTAR\s+ISI/i.test(text.substring(0, 400));
-    const hasDottedLeaders = (text.match(/\.{3,}|\.\s*\.\s*\.|\.{2,}\s*\d+/g) || []).length >= 2;
-    const hasMultipleChaptersInPage = (text.match(/BAB\s+(?:I|II|III|IV|V|1|2|3|4|5)\b/gi) || []).length >= 2;
-
-    if (hasTocHeading || (inTOC && (hasDottedLeaders || hasMultipleChaptersInPage))) {
-      inTOC = true;
-      tocPageNumbers.add(pageNum);
-    } else if (inTOC) {
-      // Check if TOC ends on this page
-      if (hasDottedLeaders) {
-        tocPageNumbers.add(pageNum);
-      } else {
-        inTOC = false;
-      }
-    }
-  }
-
-  // Helper to check if a page has a genuine chapter title (not inside TOC)
-  const isGenuineChapterStart = (text: string, regex: RegExp): boolean => {
-    const lines = text.split('\n').map(l => l.trim()).filter(Boolean);
-    // Examine top 10 lines
-    for (let i = 0; i < Math.min(12, lines.length); i++) {
-      const line = lines[i];
-      if (regex.test(line)) {
-        // Exclude lines with TOC dots or trailing page numbers
-        if (/\.{2,}|\.\s*\.\s*\.|\s+\d{1,3}\s*$/.test(line)) {
-          continue; // It's a table of contents entry line
-        }
-        return true;
-      }
-    }
-    return false;
+  // Identify actual headings, not references in paragraphs or TOC rows.
+  const chapterKeys: SectionKey[] = ['BAB_I','BAB_II','BAB_III','BAB_IV','BAB_V'];
+  const chapterNumber = (token: string): number => {
+    const t = token.toUpperCase();
+    return ['I','II','III','IV','V'].includes(t) ? ['I','II','III','IV','V'].indexOf(t)+1 : Number(t);
+  };
+  const normalize = (s: string) => s.replace(/[\u00a0\u200b\u200c\u200d]/g,' ').replace(/\s+/g,' ').trim();
+  const linesOf = (text: string) => text.split(/\r?\n/).map(normalize).filter(Boolean);
+  const tocEntry = (line: string) => /(?:[.·…]\s*){2,}|(?:\s|\t)(?:\d{1,4}|[ivxlcdm]{1,8})$/i.test(line) && !/^(?:BAB|CHAPTER)\s+[1-5]$/i.test(line);
+  const chapterPattern = /^(?:BAB|CHAPTER)\s+(III|IV|II|I|V|[1-5])\b(?:\s*[.:\-–]\s*|\s+)?(.*)$/i;
+  const chapterTitle = /^(?:PENDAHULUAN|KAJIAN|TINJAUAN|LANDASAN|KERANGKA|METODE|METODOLOGI|HASIL|PEMBAHASAN|PAPARAN|TEMUAN|PENUTUP|KESIMPULAN|SIMPULAN|INTRODUCTION|LITERATURE|RESEARCH|METHOD|FINDINGS|RESULTS|DISCUSSION|CONCLUSION)/i;
+  const headingRules: {key: SectionKey; re: RegExp}[] = [
+    {key:'HALAMAN_PERSETUJUAN', re:/^(?:HALAMAN\s+)?PERSETUJUAN(?:\s+(?:PEMBIMBING|SKRIPSI))?$/i},
+    {key:'HALAMAN_PENGESAHAN', re:/^(?:HALAMAN\s+)?PENGESAHAN(?:\s+(?:PENGUJI|SKRIPSI|DEWAN PENGUJI))?$/i},
+    {key:'ABSTRAK', re:/^(?:ABSTRAK|ABSTRACT)$/i},
+    {key:'KATA_PENGANTAR', re:/^(?:KATA\s+PENGANTAR|PRAKATA|ACKNOWLEDGEMENTS?)$/i},
+    {key:'DAFTAR_ISI', re:/^(?:DAFTAR\s+ISI|TABLE OF CONTENTS)$/i},
+    {key:'DAFTAR_PUSTAKA', re:/^(?:DAFTAR\s+(?:PUSTAKA|RUJUKAN|REFERENSI)|BIBLIOGRAFI|BIBLIOGRAPHY|REFERENCES)$/i},
+    {key:'KEASLIAN_TULISAN', re:/^(?:(?:SURAT\s+)?PERNYATAAN\s+(?:KEASLIAN(?:\s+(?:TULISAN|SKRIPSI|KARYA ILMIAH))?|ORISINALITAS)|KEASLIAN\s+TULISAN)$/i},
+    {key:'LAMPIRAN', re:/^(?:DAFTAR\s+LAMPIRAN|LAMPIRAN(?:[- ]LAMPIRAN)?|APPENDICES|APPENDIX)(?:\s+\d+)?$/i},
+    {key:'RIWAYAT_HIDUP', re:/^(?:DAFTAR\s+)?(?:RIWAYAT\s+HIDUP|CURRICULUM\s+VITAE|BIODATA\s+PENULIS)$/i}
+  ];
+  const sectionStarts: {key: SectionKey; startPage: number}[] = total ? [{key:'COVER',startPage:1}] : [];
+  const seen = new Set<SectionKey>(total ? ['COVER'] : []);
+  let lastChapter = 0;
+  let inToc = false;
+  let backMatter = false;
+  const frontKeys = new Set<SectionKey>(['HALAMAN_PERSETUJUAN','HALAMAN_PENGESAHAN','ABSTRAK','KATA_PENGANTAR','DAFTAR_ISI']);
+  const add = (key: SectionKey, startPage: number) => {
+    if (seen.has(key)) return;
+    seen.add(key);
+    sectionStarts.push({key,startPage});
   };
 
-  // Find start page index for each section
-  const sectionStarts: { key: SectionKey; startPage: number }[] = [];
-
-  // 1. Cover always starts at page 1
-  sectionStarts.push({ key: 'COVER', startPage: 1 });
-
-  for (let pIndex = 0; pIndex < pages.length; pIndex++) {
-    const pageNum = pIndex + 1;
-    const text = pages[pIndex].text;
-
-    for (const pat of patterns) {
-      if (pat.key === 'COVER') continue; // handled above
-
-      // NEVER match chapters or references inside DAFTAR ISI pages!
-      if (tocPageNumbers.has(pageNum) && pat.key !== 'DAFTAR_ISI') {
+  for (let i=1; i<total; i++) {
+    const lines = linesOf(pages[i].text || '');
+    const top = lines.slice(0, 5).filter(l => !/^(?:\d+|[ivxlcdm]{1,8})$/i.test(l));
+    const first = top[0] || '';
+    if (!first) continue;
+    const hasTocTitle = /^(?:DAFTAR\s+ISI|TABLE OF CONTENTS)$/i.test(first);
+    const hasListTitle = /^(?:DAFTAR\s+(?:TABEL|GAMBAR|LAMPIRAN|SINGKATAN|TRANSLITERASI)|LIST OF (?:TABLES|FIGURES))$/i.test(first);
+    const rowCount = lines.filter(tocEntry).length;
+    const chapterRows = lines.filter(l => chapterPattern.test(l) && tocEntry(l)).length;
+    const distinctChapters = new Set(lines.map(l=>l.match(chapterPattern)?.[1]?.toUpperCase()).filter(Boolean)).size;
+    const tocLike = chapterRows > 0 || rowCount >= 3 || distinctChapters >= 2;
+    if (hasTocTitle && lastChapter===0 && !backMatter) {
+      add('DAFTAR_ISI',i+1);
+      inToc=true;
+      continue;
+    }
+    if (lastChapter===0 && !backMatter && (hasListTitle || tocLike)) {
+      inToc=true;
+      continue;
+    }
+    // A real chapter title must occupy the first meaningful line, with a recognized
+    // title on that line or the next; no page-number suffix or leaders.
+    const cm = first.match(chapterPattern);
+    if (cm && !tocEntry(first) && !tocLike && !backMatter) {
+      const n = chapterNumber(cm[1]);
+      const tail = cm[2].trim();
+      const next = top[1] || '';
+      const validTitle = tail ? chapterTitle.test(tail) && tail.length <= 100 : chapterTitle.test(next) && !tocEntry(next) && next.length <= 100;
+      if (validTitle && n > lastChapter && n <= 5) {
+        add(chapterKeys[n-1],i+1);
+        lastChapter=n;
+        inToc=false;
         continue;
       }
-
-      let isMatch = false;
-      if (pat.key.startsWith('BAB_')) {
-        isMatch = isGenuineChapterStart(text, pat.regex);
-      } else if (pat.key === 'DAFTAR_PUSTAKA') {
-        isMatch = isGenuineChapterStart(text, pat.regex) || (/DAFTAR\s+PUSTAKA/i.test(text.substring(0, 300)) && !tocPageNumbers.has(pageNum));
-      } else {
-        isMatch = pat.regex.test(text);
-      }
-
-      if (isMatch) {
-        const existing = sectionStarts.find(s => s.key === pat.key);
-        if (!existing) {
-          sectionStarts.push({ key: pat.key, startPage: pageNum });
-        }
+    }
+    if (inToc && lastChapter===0) continue;
+    // Front/back sections also require a standalone heading at the top.
+    const heading = headingRules.find(rule => rule.re.test(first));
+    if (!heading || tocLike && lastChapter===0) continue;
+    if (frontKeys.has(heading.key)) {
+      if (lastChapter===0 && !backMatter) add(heading.key,i+1);
+    } else {
+      // Never promote front-matter references into bibliography/appendix/CV.
+      if (lastChapter>0 || (heading.key==='KEASLIAN_TULISAN' && !seen.has('DAFTAR_ISI'))) {
+        add(heading.key,i+1);
+        if (heading.key !== 'KEASLIAN_TULISAN' || lastChapter>0) backMatter=true;
       }
     }
   }
@@ -249,12 +255,7 @@ export function detectSectionsFromText(
         endPage = total;
       }
 
-      // Hard limits for single-page sections
-      if (pat.key === 'HALAMAN_PERSETUJUAN' || pat.key === 'HALAMAN_PENGESAHAN' || pat.key === 'KEASLIAN_TULISAN' || pat.key === 'RIWAYAT_HIDUP') {
-        if (endPage > startPage) endPage = startPage;
-      } else if (pat.key === 'COVER') {
-        if (endPage > startPage + 1) endPage = Math.min(startPage + 1, total);
-      }
+
     }
 
     const detected = startPage > 0 && endPage >= startPage;

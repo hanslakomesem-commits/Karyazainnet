@@ -71,7 +71,7 @@
      <label class="field"><span>Fakultas (opsional)</span><input name="fakultas" placeholder="Kosongkan jika kampus tidak memiliki fakultas"/></label>
      <label class="field span2"><span>Universitas <i>*</i></span><input name="universitas" placeholder="Universitas Islam Negeri Madura" required/></label>
      <label class="field span2"><span>Kota / Lokasi Kampus (opsional)</span><input name="kota" placeholder="Contoh: PAMEKASAN (boleh kosong)" autocomplete="off"/><small>Ditampilkan di bawah nama kampus jika tersedia. Hasil OCR harus diperiksa.</small></label>
-     <label class="field span2"><span>Bahasa penulisan cover (Polos)</span><select name="bahasa" aria-label="Bahasa cover Polos"><option value="auto">Otomatis dari teks</option><option value="id">Bahasa Indonesia</option><option value="en">English / Bahasa Inggris</option></select><small>Otomatis memilih English untuk THESIS / Written by / Faculty / University. Bisa diubah manual. Penulisan asli dipertahankan; bahasa lainnya tidak diterjemahkan.</small></label>
+     <label class="field span2"><span>Bahasa penulisan cover (Polos)</span><select name="bahasa" aria-label="Bahasa cover Polos"><option value="auto">Otomatis dari teks</option><option value="id">Bahasa Indonesia</option><option value="en">English / Bahasa Inggris</option><option value="ar">Bahasa Arab</option></select><small>Otomatis memilih English untuk THESIS / Written by / Faculty / University. Bisa diubah manual. Penulisan asli dipertahankan; bahasa lainnya tidak diterjemahkan.</small></label>
      <label class="field"><span>Jenis dokumen</span><input name="jenis_dokumen" placeholder="SKRIPSI / TESIS / THESIS / DISERTASI / lainnya" required/></label>
      <label class="field"><span>Bulan dan tahun <i>*</i></span><input name="bulan_tahun" placeholder="AGUSTUS 2026" required/></label>
     </div>
@@ -115,9 +115,10 @@
    <button class="cover-style" type="button" data-cover-style="covercd"><span class="swatch swatch-cd"></span><strong>Cover CD</strong><small>137 × 137 mm • tanpa punggung</small></button>
    <button class="cover-style" type="button" data-cover-style="coverartikel"><span class="swatch swatch-plain"></span><strong>Cover Artikel — Tanpa Punggung</strong><small>475 × 320 mm • putih, tanpa logo</small></button>
    <button class="cover-style" type="button" data-cover-style="artikelpolosv1"><span class="swatch swatch-plain"></span><strong>Artikel Polos V1 — 217 mm</strong><small>480 × 330 mm • punggung 10 mm kosong • tanpa logo</small></button>
+<button class="cover-style" type="button" data-cover-style="coverbarabv1"><span class="swatch swatch-plain"></span><strong>Cover B. Arab V1</strong><small>475 × 320 mm • RTL • punggung 10–28 mm</small></button>
     <a class="cover-style" href="./custom-scan.html" style="text-decoration:none;color:inherit;display:flex;flex-direction:column;justify-content:center"><span class="swatch" style="background:linear-gradient(90deg,#f8fafc 50%,#1458a8 50%)"></span><strong>Custom Scan — Ikuti Layout Asli</strong><small>Kampus lain • Rekonstruksi semua baris & posisi dari scan, editor bebas</small></a>
   </div>
-  <label class="custom-color-row hidden" id="customColorRow">Warna latar cover: <input type="color" id="customColorPicker" value="#1458A8" aria-label="Pilih warna latar custom" /><span id="customColorCode">#1458A8</span></label>
+  <div class="hidden" id="arabicFontPanel"><p>Traditional Arabic Bold: otomatis memakai font komputer bila tersedia. Jika tidak tersedia, unggah font milik Anda (.ttf/.otf).</p><input type="file" id="arabicFontInput" accept=".ttf,.otf"/></div><label class="custom-color-row hidden" id="customColorRow">Warna latar cover: <input type="color" id="customColorPicker" value="#1458A8" aria-label="Pilih warna latar custom" /><span id="customColorCode">#1458A8</span></label>
   <label class="custom-color-row hidden" id="customTextColorRow">Warna tulisan cover: <input type="color" id="customTextColorPicker" value="#000000" aria-label="Pilih warna tulisan custom"/><span id="customTextColorCode">#000000</span><small>Default hitam; bebas memilih warna.</small></label>
   <div class="custom-logo-panel hidden" id="customLogoPanel">
    <strong id="customLogoHeading">Custom Logo V1</strong>
@@ -172,9 +173,9 @@
   });
 </script>
 <script type="module">
-import('./app.js?v=4.55').catch(error=>{
+import('./app.js?v=4.56').catch(error=>{
  const notice=document.getElementById('notice');
- if(notice){notice.className='notice error';notice.textContent='Gagal memuat aplikasi V4.55: '+String(error?.stack||error?.message||error);}
+ if(notice){notice.className='notice error';notice.textContent='Gagal memuat aplikasi V4.56: '+String(error?.stack||error?.message||error);}
  window.__zainnetAppBooted=true;
 });
 </script>

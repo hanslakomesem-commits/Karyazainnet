@@ -1,6 +1,6 @@
 import {readPDF,readWord,readPhoto,withTimeout,setOCRProgress} from './document-reader.js?v=4.48';
 import {resetOCR} from './ocr-fast.js';
-import {generatePDF,checkAssets,setUserFonts} from './pdf-engine.js?v=4.51';
+import {generatePDF,checkAssets,setUserFonts} from './pdf-engine.js?v=4.53';
 import {canonicalUniversity} from './classifier.js';
 import {recommendUinMaduraCoverStyle} from './cover-auto-style.js';
 import {readAbstractFromFile,isAbstractMetadata} from './abstract-reader.js';
@@ -39,6 +39,9 @@ function refreshProgramJenjang(){
   (desired?'Otomatis: '+desired+'. Edit untuk mengganti; hapus untuk menyembunyikan.':'Default kosong untuk pola UIN. Isi jika ingin menambah jenjang.'):
   (desired?'Nilai manual untuk pesanan ini. Tekan Otomatis untuk mengembalikan aturan sesuai template.':'Baris Program/Jenjang sengaja dikosongkan dan tidak dicetak. Tekan Otomatis untuk menampilkannya lagi.');
 }
+let lastCustomLogo=null;
+const cloneLogo=logo=>({...logo,previewUrl:URL.createObjectURL(new Blob([logo.bytes],{type:logo.mime}))});
+function reuseCustomLogo(o){if(o&&!o.custom_logo&&!o.custom_logo_removed&&lastCustomLogo)o.custom_logo=cloneLogo(lastCustomLogo);}
 const hasCustomLogo=o=>!isCustomLogoStyle(o?.style)||!!o?.custom_logo?.bytes?.byteLength;
 const isPdf=f=>!!f&&(/\.pdf$/iu.test(f.name)||f.type==='application/pdf');
 const isWord=f=>!!f&&/\.docx$/iu.test(f.name);
@@ -358,6 +361,8 @@ function renderCoverStyle(){
  updateDummyParagraphPreview();
  const show=['custom','customlogo1','customlogo2'].includes(o?.style);
  $('customColorRow').classList.toggle('hidden',!show);
+ $('customTextColorRow').classList.toggle('hidden',!show);
+ $('customTextColorPicker').value=o?.custom_text_color||'#000000';$('customTextColorCode').textContent=o?.custom_text_color||'#000000';
  $('customColorPicker').value=o?.custom_color||'#1458A8';$('customColorCode').textContent=o?.custom_color||'#1458A8';
  const logoMode=isCustomLogoStyle(o?.style);
  $('customLogoPanel').classList.toggle('hidden',!logoMode);
@@ -380,6 +385,7 @@ function setStyle(id,style){
   o.data.jenis_dokumen='ARTIKEL';
   if(o.id===activeId)document.querySelector('[name="jenis_dokumen"]').value='ARTIKEL';
  }
+ if(isCustomLogoStyle(style))reuseCustomLogo(o);
  if(isCustomLogoStyle(style)&&previous!==style)o.custom_logo_width_mm=style==='customlogo1'?58.5:75.3;
  if(isCustomLogoStyle(style)&&!['custom','customlogo1','customlogo2'].includes(previous)&&o.custom_color==='#1458A8')o.custom_color='#8B0000';
  invalidateOrder(o);
@@ -518,7 +524,7 @@ async function makeSelectedPDF({downloadAfter=false}={}){
  if(!validThickness(a))return notice('Pilih ketebalan punggung untuk jenis cover ini terlebih dahulu.','error');
  const button=$('generateButton');btnBusy(button,true,'Membuat PDF...');
  try{
-  const result=await withTimeout(generatePDF(a.data,a.thickness,a.style,a.custom_color,isCustomLogoStyle(a.style)?{...a.custom_logo,widthMm:a.custom_logo_width_mm}:null),90000,'Pembuatan PDF lokal');
+  const result=await withTimeout(generatePDF({...a.data,custom_text_color:a.custom_text_color||'#000000'},a.thickness,a.style,a.custom_color,isCustomLogoStyle(a.style)?{...a.custom_logo,widthMm:a.custom_logo_width_mm}:null),90000,'Pembuatan PDF lokal');
   a.pdfBlob=new Blob([await repeatCover(result.bytes,copyCount(a))],{type:'application/pdf'});
   $('spineFontResult').textContent=isArtikelPolos(a)?'Artikel Polos V1 · 480 × 330 mm · punggung 10 mm kosong':isCoverArtikel(a)?`Cover Artikel • 475 × 320 mm • tanpa punggung • judul ${result.details?.title_lines||'?'} baris • font ${result.details?.title_font_pt||'?'} pt`:isCoverCD(a)?`Hasil Cover CD 137 × 137 mm • Judul ${result.details?.title_lines||'?'} baris • font ${result.details?.title_font_pt||'?'} pt • 2 logo`:`Hasil aktual: ${a.style.toUpperCase()} ${a.thickness} mm • ${result.details?.spine_lines??'?'} baris • font punggung ${result.details?.spine_font_pt??'?'} pt`+(a.style==='dummybook'?` • ${result.details?.back_paragraph_count} paragraf abstrak • 1 halaman 420 × 297 mm`:``)+(['polos','polosv11'].includes(a.style)&&result.details?.spine_year_font_pt?` • font tahun punggung ${result.details.spine_year_font_pt} pt`:``);
 
@@ -569,7 +575,7 @@ async function makeOrderZIP(){
   for(let i=0;i<eligible.length;i++){
    const order=eligible[i],name=coverFileName(order);
    try{
-    const result=await withTimeout(generatePDF(order.data,order.thickness,order.style,order.custom_color,isCustomLogoStyle(order.style)?{...order.custom_logo,widthMm:order.custom_logo_width_mm}:null),90000,`PDF pesanan ${i+1}`);
+    const result=await withTimeout(generatePDF({...order.data,custom_text_color:order.custom_text_color||'#000000'},order.thickness,order.style,order.custom_color,isCustomLogoStyle(order.style)?{...order.custom_logo,widthMm:order.custom_logo_width_mm}:null),90000,`PDF pesanan ${i+1}`);
     const bytes=await repeatCover(result.bytes,copyCount(order));
     generated.push({bytes,name});
     if(output!=='combined')archive.file(name,bytes);
@@ -636,6 +642,7 @@ $('resetForm').addEventListener('click',()=>{
 });
 document.querySelectorAll('[data-cover-style]').forEach(b=>b.addEventListener('click',()=>{const a=active();if(a)setStyle(a.id,b.dataset.coverStyle);}));
 $('customColorPicker').addEventListener('input',e=>{const a=active();if(!a)return;a.custom_color=e.target.value.toUpperCase();invalidateOrder(a);renderCoverStyle();clearPDFPreview();renderOrders();});
+$('customTextColorPicker').addEventListener('input',e=>{const a=active();if(!a)return;a.custom_text_color=e.target.value.toUpperCase();invalidateOrder(a);renderCoverStyle();clearPDFPreview();renderOrders();});
 // V4.40: convert WebP locally to PNG; preserve alpha and never upload logo to a server.
 async function decodeCustomLogoFile(file){
  if(!file||!(/\.(png|jpe?g|webp)$/i.test(file.name)||['image/png','image/jpeg','image/webp'].includes(file.type)))throw Error('Pilih logo PNG, JPG, JPEG, atau WebP.');
@@ -663,7 +670,8 @@ $('customLogoFile').addEventListener('change',async e=>{
  try{
    const logo=await decodeCustomLogoFile(file);
    if(a.custom_logo?.previewUrl)URL.revokeObjectURL(a.custom_logo.previewUrl);
-   a.custom_logo=logo;invalidateOrder(a);
+   a.custom_logo=logo;a.custom_logo_removed=false;lastCustomLogo={bytes:logo.bytes,mime:logo.mime,name:logo.name};invalidateOrder(a);
+   for(const o of orders){if(o!==a&&isCustomLogoStyle(o.style)&&!o.custom_logo&&!o.custom_logo_removed){reuseCustomLogo(o);invalidateOrder(o);}}
    if(a.id===activeId){renderCoverStyle();clearPDFPreview();}
    renderOrders();notice(`Logo custom ${file.name} siap untuk pesanan ${orderNumber(a)}. Atur lebar logo sebelum membuat PDF.`,'success');
  }catch(err){notice('Gagal membaca logo: '+String(err.message||err),'error');}
@@ -677,8 +685,8 @@ $('customLogoWidth').addEventListener('change',e=>{
 $('customLogoRemove').addEventListener('click',()=>{
  const a=active();if(!a||!a.custom_logo)return;
  if(a.custom_logo.previewUrl)URL.revokeObjectURL(a.custom_logo.previewUrl);
- a.custom_logo=null;invalidateOrder(a);clearPDFPreview();renderCoverStyle();renderOrders();
- notice('Logo pada pesanan ini dihapus. Upload logo lain untuk membuat PDF Custom Logo.','info');
+ a.custom_logo=null;a.custom_logo_removed=true;invalidateOrder(a);clearPDFPreview();renderCoverStyle();renderOrders();
+ notice('Logo pada pesanan ini dihapus. Logo pesanan lain tetap ada. Upload logo lain untuk pesanan ini.','info');
 });
 $('approveOrder').addEventListener('click',approveActive);
 $('generateButton').addEventListener('click',()=>makeSelectedPDF());

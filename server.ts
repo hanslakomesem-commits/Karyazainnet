@@ -1872,50 +1872,38 @@ app.post('/api/convert-pdf-to-jpg', async (req, res) => {
 let pdfTextExtractionBusy = false;
 app.post('/api/extract-pdf-text', async (req, res) => {
   if (pdfTextExtractionBusy) return res.status(503).json({error:'Server sedang membaca PDF lain. Coba kembali.'});
-  const { fileBase64 } = req.body || {};
+  const {fileBase64} = req.body || {};
   if (typeof fileBase64 !== 'string' || !fileBase64) return res.status(400).json({error:'fileBase64 diperlukan'});
   if (fileBase64.length > 28 * 1024 * 1024) return res.status(413).json({error:'PDF terlalu besar untuk server cadangan'});
-  pdfTextExtractionBusy = true;
-  let loadingTask: any;
+  pdfTextExtractionBusy=true;
+  let dir: string | undefined;
   try {
-    const buffer = Buffer.from(fileBase64, 'base64');
-    const pdfjsLib = await import('pdfjs-dist/legacy/build/pdf.mjs');
-    loadingTask = pdfjsLib.getDocument({
-      data: new Uint8Array(buffer), disableFontFace: true, isEvalSupported: false,
-      useSystemFonts: true, useWasm: false, verbosity: 0,
-    });
-    const pdfDoc = await loadingTask.promise;
-    const totalPages = pdfDoc.numPages;
-    const pages: {pageNumber:number;text:string}[] = [];
-    // Read sequentially and release each page instead of holding ten pages in memory.
-    for (let p=1; p<=totalPages; p++) {
-      if (res.destroyed) return;
-      const page = await pdfDoc.getPage(p);
-      try {
-        const content = await page.getTextContent();
-        const lines: string[] = [];
-        let line = '';
-        let lastY: number | undefined;
-        for (const item of content.items as any[]) {
-          if (typeof item.str !== 'string') continue;
-          const y = item.transform?.[5];
-          if (line && typeof y === 'number' && typeof lastY === 'number' && Math.abs(y-lastY)>Math.max(2,(Number(item.height)||10)*0.3)) {
-            lines.push(line.trim()); line='';
-          }
-          if (item.str) line += (line?' ':'') + item.str;
-          if (typeof y === 'number') lastY=y;
-          if (item.hasEOL) { if(line.trim()) lines.push(line.trim()); line=''; lastY=undefined; }
-        }
-        if(line.trim()) lines.push(line.trim());
-        pages.push({pageNumber:p,text:lines.join('\n')});
-      } finally { page.cleanup(); }
+    const {tmpdir}=await import('node:os');
+    const {execFile}=await import('node:child_process');
+    const {promisify}=await import('node:util');
+    const run=promisify(execFile);
+    dir=await fs.promises.mkdtemp(path.join(tmpdir(),'zain-pdf-'));
+    const input=path.join(dir,'input.pdf');
+    await fs.promises.writeFile(input,Buffer.from(fileBase64,'base64'));
+    const info=await run('pdfinfo',[input],{timeout:15000,maxBuffer:256*1024});
+    const totalPages=Number(info.stdout.match(/^Pages:\s+(\d+)/m)?.[1]);
+    if (!Number.isInteger(totalPages)||totalPages<1||totalPages>2000) throw new Error('Jumlah halaman PDF tidak valid atau melebihi 2000');
+    const pages: {pageNumber:number;text:string}[]=[];
+    // Small batches bound the size of each child process output.
+    for(let first=1;first<=totalPages;first+=20){
+      if(res.destroyed)return;
+      const last=Math.min(totalPages,first+19);
+      const {stdout}=await run('pdftotext',['-layout','-enc','UTF-8','-f',String(first),'-l',String(last),input,'-'],{timeout:25000,maxBuffer:8*1024*1024});
+      const parts=stdout.split('\f');
+      if(parts.length!==last-first+2 || parts[parts.length-1].trim()!=='')throw new Error('Pemisah halaman Poppler tidak sesuai');
+      for(let p=first;p<=last;p++)pages.push({pageNumber:p,text:parts[p-first].trim()});
     }
-    return res.json({success:true,totalPages,pages});
-  } catch(error:any) {
-    console.error('extract-pdf-text error:',error);
-    if (!res.headersSent) return res.status(500).json({error:error?.message || 'Gagal mengekstrak teks PDF'});
-  } finally {
-    try { if(loadingTask) await loadingTask.destroy(); } catch {}
+    return res.json({success:true,totalPages,pages,engine:'poppler'});
+  }catch(error:any){
+    console.error('extract-pdf-text poppler:',error?.message);
+    if(!res.headersSent)return res.status(500).json({error:'Ekstraksi PDF gagal: '+String(error?.message||error).slice(0,300)});
+  }finally{
+    try{if(dir)await fs.promises.rm(dir,{recursive:true,force:true});}catch{}
     pdfTextExtractionBusy=false;
   }
 });

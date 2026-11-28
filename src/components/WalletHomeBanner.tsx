@@ -23,7 +23,7 @@ export const WalletHomeBanner: React.FC<WalletHomeBannerProps> = ({
   ];
 
   return (
-    <div className="relative rounded-3xl overflow-hidden border border-emerald-500/30 bg-gradient-to-br from-[#0c1524] via-[#111e36] to-[#0c1c2b] shadow-2xl shadow-emerald-950/20 p-5 sm:p-6 transition-all">
+    <div className="zain-wallet-banner relative rounded-3xl overflow-hidden border border-emerald-500/30 bg-gradient-to-br from-[#0c1524] via-[#111e36] to-[#0c1c2b] shadow-2xl shadow-emerald-950/20 p-5 sm:p-6 transition-all">
       {/* Decorative ambient background glows */}
       <div className="absolute top-0 right-0 w-80 h-80 bg-emerald-500/10 rounded-full blur-3xl pointer-events-none -mr-20 -mt-20"></div>
       <div className="absolute bottom-0 left-0 w-60 h-60 bg-indigo-500/10 rounded-full blur-3xl pointer-events-none -ml-20 -mb-20"></div>

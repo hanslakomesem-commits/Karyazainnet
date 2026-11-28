@@ -4,7 +4,7 @@
  * and then stops at Kata Kunci / ABSTRACT / next section, not at a page cap.
  * Only original paragraphs are returned; no summarization or fabrication.
  */
-import {withTimeout} from './document-reader.js';
+import {withTimeout} from './document-reader.js?v=4.55';
 export function cleanParagraph(s){return String(s||'').replace(/[\u00a0\u200b]/gu,' ').replace(/\s+/gu,' ').trim();}
 const abstractHeading=/^(?:ABSTRAK|ABSTRACT)\s*[:：]?$/iu;
 const stopHeading=/^(?:KATA\s*KUNCI|KEY\s*WORDS?|ABSTRACT|ABSTRAK|KATA\s+PENGANTAR|BAB\s+[IVXLCDM]+|DAFTAR\s+ISI|DAFTAR\s+PUSTAKA|PENDAHULUAN|PENGESAHAN|HALAMAN\s+PERSETUJUAN|ACKNOWLEDGEMENTS?)\b/iu;

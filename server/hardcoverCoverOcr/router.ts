@@ -76,6 +76,10 @@ function decodeResult(text: string) {
   if (!raw || typeof raw !== 'object' || Array.isArray(raw)) throw new Error('Struktur hasil pembacaan tidak sesuai.');
   const result: Record<string, any> = {};
   for (const field of fields) result[field] = tidy(raw[field], field === 'judul' ? 1800 : 250).normalize('NFC');
+  // Kota hanya boleh berasal dari baris lokasi tersendiri pada blok akademik bawah.
+  const cityEvidence = tidy(raw.kota_baris_bawah, 250).normalize('NFC');
+  const cityKey = (s: string) => s.replace(/\s+/gu, ' ').trim().toLocaleUpperCase('id-ID');
+  if (raw.kota_tercetak_di_bawah !== true || !cityEvidence || cityKey(cityEvidence) !== cityKey(result.kota)) result.kota = '';
   const parts = Array.isArray(raw.title_segments) ? raw.title_segments.slice(0, 60).filter((p: any) => p && typeof p.text === 'string') : [];
   // Normalisasi kanonik Unicode menggabungkan huruf + tanda baca diakritik tanpa menghapusnya.
   const normalizedParts = parts.map((p: any) => ({ text: String(p.text).replace(/\u0000/g, '').slice(0, 1200).normalize('NFC'), italic: p.italic === true }));
@@ -216,10 +220,11 @@ PRIORITAS TINGGI:
 - Pertahankan secara akurat huruf miring (italic): hasilkan "title_segments" sebagai urutan potongan teks judul, masing-masing {"text":"...","italic":true/false}. Hanya true jika terlihat benar-benar miring secara visual. Bila bagian judul campur miring dan tegak, pisahkan tepat di batas tipografinya. JANGAN menandai miring hanya karena istilah asing.
 - Isi "judul" HARUS sama dengan gabungan tepat dari setiap "text" di title_segments (spasi dan tanda baca sama). Pertahankan urutan kata, ejaan, angka, apostrof, nama Latin, gelar, kapitalisasi, dan diakritik. Jangan parafrase, melengkapi, atau mengoreksi berdasarkan dugaan.
 - Data nama mahasiswa, NIM, program studi, fakultas, universitas, kota, jenis_dokumen, bulan_tahun, dan program_jenjang hanya bila terlihat. Jika tidak terlihat isi string kosong. nama_garis_bawah boolean true hanya jika nama benar-benar bergaris bawah.
+- KHUSUS kota: isi hanya bila ada baris lokasi kampus tersendiri yang benar-benar tercetak di BLOK AKADEMIK PALING BAWAH cover, setelah nama universitas (biasanya sebelum bulan/tahun). Salin baris tersebut persis ke kota dan kota_baris_bawah serta set kota_tercetak_di_bawah=true. Jika tidak ada baris tersebut, isi kota="", kota_baris_bawah="", kota_tercetak_di_bawah=false. Jangan mengambil nama kota/kabupaten/desa/kecamatan dari judul atau lokasi penelitian, alamat penulis, logo, atau bagian nama universitas. Jangan menyimpulkan kota dari pengetahuan umum. Bila kota juga muncul dalam judul tetapi benar-benar tercetak tersendiri di footer, tetap salin dari footer. Periksa gambar cover lengkap.
 - Jika Q/O, tanda diakritik transliterasi, apostrof, atau italic masih samar, tulis alasan singkat pada uncertain_characters, bukan memastikan secara palsu.
 - Gambar kedua adalah perbesaran wilayah judul; gambar ketiga adalah perbesaran area nama/identitas. Gunakan hanya untuk memeriksa format visual sesuai posisinya pada cover lengkap.
 
-Kembalikan HANYA JSON, tanpa markdown, dengan struktur {"judul":"...","title_segments":[{"text":"...","italic":false}],"nama":"...","nim":"...","prodi":"...","fakultas":"...","universitas":"...","kota":"...","jenis_dokumen":"...","bulan_tahun":"...","program_jenjang":"...","nama_garis_bawah":false,"uncertain_characters":[]}.`;
+Kembalikan HANYA JSON, tanpa markdown, dengan struktur {"judul":"...","title_segments":[{"text":"...","italic":false}],"nama":"...","nim":"...","prodi":"...","fakultas":"...","universitas":"...","kota":"...","kota_baris_bawah":"","kota_tercetak_di_bawah":false,"jenis_dokumen":"...","bulan_tahun":"...","program_jenjang":"...","nama_garis_bawah":false,"uncertain_characters":[]}.`;
   try {
     const client = new GoogleGenAI({ apiKey, httpOptions: { timeout: 58_000 } });
   const prepared = await prepareGeminiImages(full);

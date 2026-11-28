@@ -1,13 +1,13 @@
-import {readPDF,readWord,readPhoto,withTimeout,setOCRProgress} from './document-reader.js?v=4.48';
-import {resetOCR} from './ocr-fast.js';
-import {generatePDF,checkAssets,setUserFonts} from './pdf-engine.js?v=4.53';
-import {canonicalUniversity} from './classifier.js';
-import {recommendUinMaduraCoverStyle} from './cover-auto-style.js';
-import {readAbstractFromFile,isAbstractMetadata} from './abstract-reader.js';
-import {chooseDummyBackText,DUMMY_PAGE} from './dummybook-layout.js';
-import {setDummyArialFonts} from './font-arial-compatible.js';
-import {DUMMY_SIZES} from './dummybook-layout.js';
-import {IPS_SIZES} from './soft-ips-layout.js';
+import {readPDF,readWord,readPhoto,withTimeout,setOCRProgress} from './document-reader.js?v=4.55';
+import {resetOCR} from './ocr-fast.js?v=4.55';
+import {generatePDF,checkAssets,setUserFonts} from './pdf-engine.js?v=4.55';
+import {canonicalUniversity} from './classifier.js?v=4.55';
+import {recommendUinMaduraCoverStyle} from './cover-auto-style.js?v=4.55';
+import {readAbstractFromFile,isAbstractMetadata} from './abstract-reader.js?v=4.55';
+import {chooseDummyBackText,DUMMY_PAGE} from './dummybook-layout.js?v=4.55';
+import {setDummyArialFonts} from './font-arial-compatible.js?v=4.55';
+import {DUMMY_SIZES} from './dummybook-layout.js?v=4.55';
+import {IPS_SIZES} from './soft-ips-layout.js?v=4.55';
 
 'use strict';
 // V4.37: unggahan otomatis diproses + status yang tidak menggantung; semua input lokal tanpa API.

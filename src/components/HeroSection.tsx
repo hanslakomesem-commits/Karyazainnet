@@ -1,6 +1,6 @@
 import React from 'react';
 import { ArrowRight, BookOpen, FileText, GraduationCap } from 'lucide-react';
-import studentImage from '../assets/images/student_study_hero.webp';
+const shopImage = `${import.meta.env.BASE_URL}zain-shop-hero.webp`;
 
 interface HeroSectionProps {
   onExploreModules: () => void;
@@ -27,7 +27,7 @@ export const HeroSection: React.FC<HeroSectionProps> = ({ onExploreModules, tota
       </div>
     </div>
     <div className="charitize-hero-visual">
-      <img src={studentImage} alt="Mahasiswa menyiapkan dokumen akademik" fetchPriority="high" width="720" height="560" />
+      <img src={shopImage} alt="Ilustrasi toko percetakan ZAIN.NET dengan admin mengerjakan dokumen di komputer" fetchPriority="high" width="1448" height="1086" />
       <div className="charitize-hero-caption"><span>12</span><strong>Menu layanan ZAIN.NET</strong></div>
     </div>
   </section>

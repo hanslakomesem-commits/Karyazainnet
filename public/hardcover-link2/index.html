@@ -18,7 +18,7 @@
 .custom-logo-panel small{display:block;color:#526173;line-height:1.45;margin-top:8px}
 .custom-logo-panel .btn{padding:8px 12px}
  .cover-compare{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:16px;margin-top:16px}.compare-panel{min-width:0;border:1px solid #cbd5e1;border-radius:12px;padding:12px;background:#f8fafc;color:#172b43}.compare-panel h3{font-size:15px;margin:0 0 12px}.compare-tools{display:flex;align-items:center;gap:12px;margin-bottom:8px}.compare-source{height:570px;overflow:auto;background:#fff;border:1px solid #dbe4ef;padding:8px;box-sizing:border-box}.compare-source img,.compare-source canvas{display:block;width:var(--source-zoom,100%);height:auto;max-width:none;margin:0 auto}.compare-panel .preview-outer{margin-top:0}.order-copies-field{display:flex;flex-direction:column;font-size:10px;color:#334155;flex:0 0 66px}.order-copies{width:100%;min-width:0;padding:7px 3px;border:1px solid #a8bbcf;border-radius:6px;background:#fff;color:#172b43;box-sizing:border-box}.order-row{flex-wrap:wrap}@media(max-width:760px){.cover-compare{grid-template-columns:minmax(0,1fr)}.compare-source{height:480px}.order-copies-field{flex-basis:65px}}
-</style>
+#dropzone #imagePreview{width:100%!important;height:auto!important;max-height:none!important;max-width:100%!important;object-fit:contain!important}#dropzone:has(#imagePreview:not(.hidden)){height:auto;max-height:none}#scanInspectDialog::backdrop{background:rgba(0,0,0,.65)}#scanInspectBody img,#scanInspectBody canvas{display:block;width:var(--inspect-zoom,100%);max-width:none;height:auto;margin:auto}#scanInspectBody iframe{width:100%;height:100%;border:0} </style>
 </head>
 <body>
 <header class="topbar">
@@ -33,7 +33,7 @@
  <div class="workspace">
  <section class="card upload-panel">
   <div class="section-head"><span class="section-icon">01</span><div><h2>Satu tombol upload — langsung baca otomatis</h2><p>JPG / PNG / WebP → OCR lokal · PDF → halaman 1 · Word DOCX → bagian cover</p></div></div>
-  <label class="dropzone" id="dropzone" for="universalInput"><input type="file" id="universalInput" accept=".jpg,.jpeg,.png,.webp,.pdf,.docx,image/jpeg,image/png,image/webp,application/pdf,application/vnd.openxmlformats-officedocument.wordprocessingml.document" multiple hidden/><div id="emptyPreview"><div class="drop-icon">↥</div><h3>Upload foto, PDF, atau Word sekaligus</h3><p>Berkas langsung dibaca setelah dipilih · Maksimal 40 berkas · PDF/DOCX hanya bagian cover</p><div class="ghost-button">Pilih Semua Jenis Berkas</div></div><img id="imagePreview" class="hidden" alt="Pratinjau foto cover"/></label>
+  <label class="dropzone" id="dropzone" for="universalInput"><input type="file" id="universalInput" accept=".jpg,.jpeg,.png,.webp,.pdf,.docx,image/jpeg,image/png,image/webp,application/pdf,application/vnd.openxmlformats-officedocument.wordprocessingml.document" multiple hidden/><div id="emptyPreview"><div class="drop-icon">↥</div><h3>Upload foto, PDF, atau Word sekaligus</h3><p>Berkas langsung dibaca setelah dipilih · Maksimal 40 berkas · PDF/DOCX hanya bagian cover</p><div class="ghost-button">Pilih Semua Jenis Berkas</div></div><img id="imagePreview" class="hidden" alt="Pratinjau foto cover"/></label><div id="scanInspectTools" style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin:10px 0"><button type="button" id="scanInspectButton" class="btn btn-outline" style="flex:1">🔍 Perbesar scan asli</button><span style="font-size:12px;color:#526173">Baca tulisan asli tanpa mengganti file.</span></div><dialog id="scanInspectDialog" style="width:95vw;max-width:1250px;height:92vh;border:1px solid #b8c9da;border-radius:12px;padding:12px;background:white;color:#172b43"><div style="display:flex;gap:12px;align-items:center;justify-content:space-between;margin-bottom:10px"><strong>Scan asli — periksa tulisan</strong><label>Zoom <select id="scanInspectZoom"><option value="100">100%</option><option value="150">150%</option><option value="200">200%</option><option value="300">300%</option></select></label><button type="button" class="btn btn-outline" id="scanInspectClose">Tutup ✕</button></div><div id="scanInspectBody" style="height:calc(100% - 60px);overflow:auto;background:#e2e8f0;padding:8px"></div></dialog>
   <input type="file" id="cameraInput" accept="image/jpeg,image/png,image/webp" capture="environment" hidden/>
   <div class="upload-actions"><button type="button" class="btn btn-outline" id="cameraButton">📷 Ambil foto kamera</button><button type="button" class="btn btn-outline" id="manualButton">+ Pesanan Manual</button></div>
   <div class="input-modes"><div><b>Foto</b><small>Gemini 3.1 Flash-Lite untuk Q/O, italic, dan transliterasi; kegagalan ditampilkan</small></div><div><b>PDF</b><small>Teks PDF halaman 1 lokal, Gemini untuk PDF scan</small></div><div><b>Word</b><small>Ekstraksi halaman pertama tanpa OCR</small></div></div>
@@ -167,6 +167,21 @@
     if(notice){notice.className='notice error';notice.textContent='Kesalahan proses: '+(event.reason?.message||String(event.reason));}
   });
 </script>
-<script type="module" src="./app.js?v=4.49"></script>
-</body>
+<script type="module" src="./app.js?v=4.50"></script>
+<script>
+(function(){
+ const dialog=document.getElementById('scanInspectDialog'),body=document.getElementById('scanInspectBody'),zoom=document.getElementById('scanInspectZoom');
+ document.getElementById('scanInspectButton').addEventListener('click',function(){
+  body.replaceChildren();zoom.value='100';body.style.setProperty('--inspect-zoom','100%');
+  const photo=document.getElementById('imagePreview'),source=document.getElementById('compareSource');
+  if(photo && !photo.classList.contains('hidden') && photo.getAttribute('src')){const im=document.createElement('img');im.src=photo.src;im.alt='Scan asli';body.append(im);}
+  else if(source && source.querySelector('canvas')){const original=source.querySelector('canvas'),canvas=document.createElement('canvas');canvas.width=original.width;canvas.height=original.height;canvas.getContext('2d').drawImage(original,0,0);body.append(canvas);}
+  else{body.textContent='Pilih foto atau tunggu preview halaman pertama PDF selesai dimuat. Preview DOCX belum tersedia.';}
+  dialog.showModal();
+ });
+ zoom.addEventListener('change',function(){body.style.setProperty('--inspect-zoom',zoom.value+'%');});
+ document.getElementById('scanInspectClose').addEventListener('click',function(){dialog.close();});
+ dialog.addEventListener('close',function(){body.replaceChildren();});
+})();
+</script></body>
 </html>

@@ -158,7 +158,7 @@ export function detectSectionsFromText(
   };
   const normalize = (s: string) => s.replace(/[\u00a0\u200b\u200c\u200d]/g,' ').replace(/\s+/g,' ').trim();
   const linesOf = (text: string) => text.split(/\r?\n/).map(normalize).filter(Boolean);
-  const tocEntry = (line: string) => /(?:[.·…]\s*){2,}|(?:\s|\t)(?:\d{1,4}|[ivxlcdm]{1,8})$/i.test(line) && !/^(?:BAB|CHAPTER)\s+[1-5]$/i.test(line);
+  const tocEntry = (line: string) => /(?:[.·…]\s*){2,}|(?:\s|\t)(?:\d{1,4}|[ivx]{1,8})$/i.test(line) && !/^(?:BAB|CHAPTER)\s+(?:III|IV|II|I|V|[1-5])$/i.test(line);
   const chapterPattern = /^(?:BAB|CHAPTER)\s+(III|IV|II|I|V|[1-5])\b(?:\s*[.:\-–]\s*|\s+)?(.*)$/i;
   const chapterTitle = /^(?:PENDAHULUAN|KAJIAN|TINJAUAN|LANDASAN|KERANGKA|METODE|METODOLOGI|HASIL|PEMBAHASAN|PAPARAN|TEMUAN|PENUTUP|KESIMPULAN|SIMPULAN|INTRODUCTION|LITERATURE|RESEARCH|METHOD|FINDINGS|RESULTS|DISCUSSION|CONCLUSION)/i;
   const headingRules: {key: SectionKey; re: RegExp}[] = [
@@ -212,7 +212,12 @@ export function detectSectionsFromText(
       const tail = cm[2].trim();
       const next = top[1] || '';
       const validTitle = tail ? chapterTitle.test(tail) && tail.length <= 100 : chapterTitle.test(next) && !tocEntry(next) && next.length <= 100;
-      if (validTitle && n > lastChapter && n <= 5) {
+      const bodyLines = top.length ? lines.slice(lines.indexOf(first) + (tail ? 1 : 2)) : [];
+      const nextPageLines = linesOf(pages[i+1]?.text || '');
+      const hasProse = (ls: string[]) => ls.some(l => l.length >= 55 && !tocEntry(l) && !chapterPattern.test(l) && l.split(' ').length >= 7);
+      const nextPageToc = nextPageLines.filter(tocEntry).length >= 2 || nextPageLines.some(l => chapterPattern.test(l) && tocEntry(l));
+      const tocExitConfirmed = !inToc || hasProse(bodyLines) || (bodyLines.length <= 2 && !nextPageToc && hasProse(nextPageLines));
+      if (validTitle && tocExitConfirmed && n > lastChapter && n <= 5) {
         add(chapterKeys[n-1],i+1);
         lastChapter=n;
         inToc=false;

@@ -158,7 +158,7 @@ export function detectSectionsFromText(
   };
   const normalize = (s: string) => s.replace(/[\u00a0\u200b\u200c\u200d]/g,' ').replace(/\s+/g,' ').trim();
   const linesOf = (text: string) => text.split(/\r?\n/).map(normalize).filter(Boolean);
-  const tocEntry = (line: string) => /(?:[.·…]\s*){2,}|(?:\s|\t)(?:\d{1,4}|[ivx]{1,8})$/i.test(line) && !/^(?:BAB|CHAPTER)\s+(?:III|IV|II|I|V|[1-5])$/i.test(line);
+  const tocEntry = (line: string) => /(?:[.·…]\s*){2,}|[ \t]{3,}(?:\d{1,4}|[ivxlcdm]{1,8})\s*$/i.test(line) || /^(?:BAB|CHAPTER)\s+(?:III|IV|II|I|V|[1-5])\s+.{2,}\s+\d{1,4}$/i.test(line);
   const chapterPattern = /^(?:BAB|CHAPTER)\s+(III|IV|II|I|V|[1-5])\b(?:\s*[.:\-–]\s*|\s+)?(.*)$/i;
   const chapterTitle = /^(?:PENDAHULUAN|KAJIAN|TINJAUAN|LANDASAN|KERANGKA|METODE|METODOLOGI|HASIL|PEMBAHASAN|PAPARAN|TEMUAN|PENUTUP|KESIMPULAN|SIMPULAN|INTRODUCTION|LITERATURE|RESEARCH|METHOD|FINDINGS|RESULTS|DISCUSSION|CONCLUSION)/i;
   const headingRules: {key: SectionKey; re: RegExp}[] = [
@@ -169,7 +169,7 @@ export function detectSectionsFromText(
     {key:'DAFTAR_ISI', re:/^(?:DAFTAR\s+ISI|TABLE OF CONTENTS)$/i},
     {key:'DAFTAR_PUSTAKA', re:/^(?:DAFTAR\s+(?:PUSTAKA|RUJUKAN|REFERENSI)|BIBLIOGRAFI|BIBLIOGRAPHY|REFERENCES)$/i},
     {key:'KEASLIAN_TULISAN', re:/^(?:(?:SURAT\s+)?PERNYATAAN\s+(?:KEASLIAN(?:\s+(?:TULISAN|SKRIPSI|KARYA ILMIAH))?|ORISINALITAS)|KEASLIAN\s+TULISAN)$/i},
-    {key:'LAMPIRAN', re:/^(?:DAFTAR\s+LAMPIRAN|LAMPIRAN(?:[- ]LAMPIRAN)?|APPENDICES|APPENDIX)(?:\s+\d+)?$/i},
+    {key:'LAMPIRAN', re:/^(?:DAFTAR\s+LAMPIRAN|LAMPIRAN(?:\s*[- ]\s*LAMPIRAN)?|PEDOMAN\s+WAWANCARA|PEDOMAN\s+OBSERVASI|INSTRUMEN\s+PENELITIAN|APPENDICES|APPENDIX)(?:\s+\d+)?$/i},
     {key:'RIWAYAT_HIDUP', re:/^(?:DAFTAR\s+)?(?:RIWAYAT\s+HIDUP|CURRICULUM\s+VITAE|BIODATA\s+PENULIS)$/i}
   ];
   const sectionStarts: {key: SectionKey; startPage: number}[] = total ? [{key:'COVER',startPage:1}] : [];
@@ -191,10 +191,11 @@ export function detectSectionsFromText(
     if (!first) continue;
     const hasTocTitle = /^(?:DAFTAR\s+ISI|TABLE OF CONTENTS)$/i.test(first);
     const hasListTitle = /^(?:DAFTAR\s+(?:TABEL|GAMBAR|LAMPIRAN|SINGKATAN|TRANSLITERASI)|LIST OF (?:TABLES|FIGURES))$/i.test(first);
-    const rowCount = lines.filter(tocEntry).length;
+    const rawLines = (pages[i].text || '').split(/\r?\n/).map(l=>l.trim()).filter(Boolean);
+    const rowCount = rawLines.filter(tocEntry).length;
     const chapterRows = lines.filter(l => chapterPattern.test(l) && tocEntry(l)).length;
     const distinctChapters = new Set(lines.map(l=>l.match(chapterPattern)?.[1]?.toUpperCase()).filter(Boolean)).size;
-    const tocLike = chapterRows > 0 || rowCount >= 3 || distinctChapters >= 2;
+    const tocLike = chapterRows > 0 || (rowCount >= 3 && rowCount >= lines.length * 0.35) || distinctChapters >= 2;
     if (hasTocTitle && lastChapter===0 && !backMatter) {
       add('DAFTAR_ISI',i+1);
       inToc=true;

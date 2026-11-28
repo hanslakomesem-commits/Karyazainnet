@@ -3,6 +3,7 @@
 export interface JournalMasterChoice {
   id: string;
   name: string;
+  prodiLabel: string;
   docx: string;
   bodyFont: string;
   bodySize?: number | string | null;
@@ -16,6 +17,7 @@ export interface JournalMasterChoice {
 export const JOURNAL_MASTER_CATALOG: JournalMasterChoice[] = [
   {
     "id": "karsa",
+    "prodiLabel": "Lintas prodi — sosial, budaya, keislaman",
     "name": "KARSA",
     "docx": "templates/karsa/template.docx",
     "bodyFont": "Times New Roman",
@@ -32,6 +34,7 @@ export const JOURNAL_MASTER_CATALOG: JournalMasterChoice[] = [
   },
   {
     "id": "sociale",
+    "prodiLabel": "TIPS — Tadris IPS",
     "name": "SOCIALE",
     "docx": "templates/sociale/original.docx",
     "bodyFont": "Arial",
@@ -48,6 +51,7 @@ export const JOURNAL_MASTER_CATALOG: JournalMasterChoice[] = [
   },
   {
     "id": "perdikan",
+    "prodiLabel": "Lintas prodi — pengabdian masyarakat",
     "name": "PERDIKAN",
     "docx": "templates/perdikan/original.docx",
     "bodyFont": "Arial",
@@ -64,6 +68,7 @@ export const JOURNAL_MASTER_CATALOG: JournalMasterChoice[] = [
   },
   {
     "id": "panyonara",
+    "prodiLabel": "TBI — Tadris Bahasa Inggris",
     "name": "PANYONARA",
     "docx": "templates/panyonara/original.docx",
     "bodyFont": "Cambria",
@@ -80,6 +85,7 @@ export const JOURNAL_MASTER_CATALOG: JournalMasterChoice[] = [
   },
   {
     "id": "mabny",
+    "prodiLabel": "MBS — Manajemen Bisnis Syariah",
     "name": "MABNY",
     "docx": "templates/mabny/original.docx",
     "bodyFont": "Garamond",
@@ -96,6 +102,7 @@ export const JOURNAL_MASTER_CATALOG: JournalMasterChoice[] = [
   },
   {
     "id": "meyarsa",
+    "prodiLabel": "KPI — Komunikasi dan Penyiaran Islam",
     "name": "MEYARSA",
     "docx": "templates/meyarsa/original.docx",
     "bodyFont": "Georgia",
@@ -112,6 +119,7 @@ export const JOURNAL_MASTER_CATALOG: JournalMasterChoice[] = [
   },
   {
     "id": "kiddo",
+    "prodiLabel": "PIAUD — Pendidikan Islam Anak Usia Dini",
     "name": "KIDDO",
     "docx": "templates/kiddo/original.docx",
     "bodyFont": "Verdana",
@@ -128,6 +136,7 @@ export const JOURNAL_MASTER_CATALOG: JournalMasterChoice[] = [
   },
   {
     "id": "elnubuwwah",
+    "prodiLabel": "ILHA — Ilmu Hadis",
     "name": "El Nubuwwah",
     "docx": "templates/elnubuwwah/original.docx",
     "bodyFont": "Book Antiqua",
@@ -144,6 +153,7 @@ export const JOURNAL_MASTER_CATALOG: JournalMasterChoice[] = [
   },
   {
     "id": "ghancaran",
+    "prodiLabel": "TBIN — Tadris Bahasa Indonesia",
     "name": "GHANCARAN",
     "docx": "templates/ghancaran/original.docx",
     "bodyFont": "Cambria",
@@ -160,6 +170,7 @@ export const JOURNAL_MASTER_CATALOG: JournalMasterChoice[] = [
   },
   {
     "id": "alhuquq",
+    "prodiLabel": "HES — Hukum Ekonomi Syariah",
     "name": "Al-Huquq",
     "docx": "templates/alhuquq/original.docx",
     "bodyFont": "Book Antiqua",
@@ -176,6 +187,7 @@ export const JOURNAL_MASTER_CATALOG: JournalMasterChoice[] = [
   },
   {
     "id": "shafin",
+    "prodiLabel": "AS — Akuntansi Syariah",
     "name": "SHAFIN",
     "docx": "templates/shafin/original.docx",
     "bodyFont": "Garamond",
@@ -192,6 +204,7 @@ export const JOURNAL_MASTER_CATALOG: JournalMasterChoice[] = [
   },
   {
     "id": "nuansa",
+    "prodiLabel": "Lintas prodi — sosial dan keagamaan Islam",
     "name": "NUANSA",
     "docx": "templates/nuansa/original.docx",
     "bodyFont": "Garamond",
@@ -208,6 +221,7 @@ export const JOURNAL_MASTER_CATALOG: JournalMasterChoice[] = [
   },
   {
     "id": "enasa",
+    "prodiLabel": "Tadris IPA — Pendidikan IPA",
     "name": "E-NASA",
     "docx": "templates/enasa/original.docx",
     "bodyFont": "Garamond",
@@ -224,6 +238,7 @@ export const JOURNAL_MASTER_CATALOG: JournalMasterChoice[] = [
   },
   {
     "id": "iqtishadia",
+    "prodiLabel": "ES / PBS — Ekonomi dan Perbankan Syariah",
     "name": "IQTISHADIA",
     "docx": "templates/iqtishadia/original.docx",
     "bodyFont": "Cambria",
@@ -240,6 +255,7 @@ export const JOURNAL_MASTER_CATALOG: JournalMasterChoice[] = [
   },
   {
     "id": "rabbani",
+    "prodiLabel": "PAI — Pendidikan Agama Islam",
     "name": "RABBANI: Jurnal Pendidikan Agama Islam",
     "docx": "templates/rabbani/word2010_base.docx",
     "bodyFont": "Book Antiqua",

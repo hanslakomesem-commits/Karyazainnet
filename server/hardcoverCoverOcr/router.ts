@@ -213,6 +213,9 @@ hardcoverCoverOcrRouter.post('/read', async (req: Request, res: Response) => {
   const prompt = `Anda adalah transkriptor visual cover skripsi, tesis, dan artikel akademik ZAIN.NET. Baca berdasarkan bentuk huruf pada GAMBAR, bukan tebakan dari konteks.
 
 PRIORITAS TINGGI:
+- COVER ARAB: Jika judul dan identitas tercetak dalam aksara Arab, transkripsikan semua kolom dalam aksara Arab asli, dalam urutan Unicode logis RTL (bukan urutan visual terbalik). Jangan terjemahkan atau transliterasikan. Pertahankan harakat, hamzah, ta marbutah, alif maqsura, angka Arab/Hindi dan ejaan sumber. Jangan menebak karakter samar.
+- Untuk cover Arab, jenis_dokumen berasal dari baris البحث العلمي atau bentuk asli pada cover; nama dari baris setelah إعداد الطالب atau إعداد الطالبة; nim hanya angka setelah رقم قيد الطالب / رقم التسجيل; prodi dari قسم, fakultas dari كلية / من كلية, universitas dari جامعة / الجامعة, bulan_tahun dari baris tanggal paling bawah. Jangan mengambil teks vertikal punggung bila teks depan tersedia. Pertahankan label asli pada prodi dan fakultas; jangan menambahkan label Indonesia. Kota tetap hanya jika tercetak terpisah pada footer.
+
 - BEDAKAN HURUF Q dan O: perhatikan ekor/tangkai Q. Periksa setiap Q/O pada JUDUL dan NAMA, termasuk kata berbahasa Inggris. Jangan otomatis mengubah Q menjadi O ataupun O menjadi Q karena kata yang lebih umum.
 - TRANSLITERASI ARAB–LATIN (WAJIB): periksa dan SALIN apa adanya semua tanda pada huruf transliterasi, misalnya ā, ī, ū, ḥ, ṣ, ḍ, ṭ, ẓ, ṡ, ż, ṯ, ḏ, serta hamzah/ain (ʾ, ʿ, ‘, ’) dan gabungan seperti al-Qur’ān, Ṣaḥīḥ, Ḥadīṡ, dan ‘ilm JIKA MEMANG TERCETAK. Contoh hanya menjelaskan bentuk karakter, BUKAN kata untuk ditambahkan ke judul.
 - Jangan menghapus diakritik atau mengubah ḥ menjadi h, ṣ menjadi s, ṭ menjadi t, ḍ menjadi d, ā menjadi a, dan jangan menciptakan diakritik baru jika tidak tampak pada gambar. Huruf bertitik dan bergaris dapat sangat kecil; gunakan perbesaran judul sebagai pembanding.

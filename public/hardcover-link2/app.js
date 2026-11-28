@@ -1,6 +1,6 @@
 import {readPDF,readWord,readPhoto,withTimeout,setOCRProgress} from './document-reader.js?v=4.55';
 import {resetOCR} from './ocr-fast.js?v=4.55';
-import {generatePDF,checkAssets,setUserFonts,setArabicCoverFont} from './pdf-engine.js?v=4.56';
+import {generatePDF,checkAssets,setUserFonts,setArabicCoverFont} from './pdf-engine.js?v=4.57';
 import {canonicalUniversity} from './classifier.js?v=4.55';
 import {recommendUinMaduraCoverStyle} from './cover-auto-style.js?v=4.55';
 import {readAbstractFromFile,isAbstractMetadata} from './abstract-reader.js?v=4.55';
@@ -14,7 +14,7 @@ import {IPS_SIZES} from './soft-ips-layout.js?v=4.55';
 const $ = id => document.getElementById(id);
 const FIELDS=['nama','nim','prodi','fakultas','universitas','kota','jenis_dokumen','bulan_tahun','bahasa'];
 const REQUIRED=['judul',...FIELDS.filter(name=>!['fakultas','kota','bahasa'].includes(name))];
-const COVER_TYPES=['polos','poloslogoatas','polosv11','polosv22','merah','maroon','custom','customlogo1','customlogo2','unira','uim','dummybook','softips','covercd','coverartikel','artikelpolosv1','coverbarabv1'];
+const COVER_TYPES=['polos','poloslogoatas','polosv11','polosv22','merah','maroon','custom','customlogo1','customlogo2','unira','uim','dummybook','softips','covercd','coverartikel','artikelpolosv1','coverbarabv1','coverbarabv2'];
 const sizesForStyle=style=>style==='artikelpolosv1'?[10]:['covercd','coverartikel'].includes(style)?[]:style==='dummybook'?DUMMY_SIZES:style==='softips'?IPS_SIZES:availableMM;
 const validThickness=o=>['covercd','coverartikel'].includes(o?.style)||(sizesForStyle(o?.style).includes(Number(o?.thickness))&&o.thickness!==null);
 const unsafeProduction=o=>false; // V4.43: 28 mm now safe with rebuilt outer trim marker; spine folds unchanged.
@@ -196,7 +196,7 @@ function renderOrders(){
     if(isArtikelPolos(o))select.disabled=true;
     select.addEventListener('change',()=>setThickness(o.id,select.value?Number(select.value):null));
     const styleChoice=document.createElement('select');styleChoice.className='order-style';styleChoice.setAttribute('aria-label',`Jenis cover pesanan ${orderNumber(o)}`);
-    for(const [v,label] of [['polos','Polos V1 (Lama, tanpa logo)'],['poloslogoatas','Polos V2 (217 mm, tanpa logo)'],['polosv11','Polos V1.1 (215 mm, tanpa logo)'],['polosv22','Polos V2.1 (215 mm, tanpa logo)'],['merah','Merah'],['maroon','Maroon #8B0000'],['custom','Custom Warna (lama)'],['customlogo1','Custom Logo V1 — UIM'],['customlogo2','Custom Logo V2 — UIN'],['unira','UNIRA'],['uim','UIM — Universitas Islam Madura'],['dummybook','Dummybook'],['softips','Soft Cover IPS'],['covercd','Cover CD'],['coverartikel','Cover Artikel (Tanpa Punggung)'],['artikelpolosv1','Artikel Polos V1 217 — 10 mm kosong'],['coverbarabv1','Cover B. Arab V1']]){const opt=document.createElement('option');opt.value=v;opt.textContent=label;styleChoice.append(opt);}
+    for(const [v,label] of [['polos','Polos V1 (Lama, tanpa logo)'],['poloslogoatas','Polos V2 (217 mm, tanpa logo)'],['polosv11','Polos V1.1 (215 mm, tanpa logo)'],['polosv22','Polos V2.1 (215 mm, tanpa logo)'],['merah','Merah'],['maroon','Maroon #8B0000'],['custom','Custom Warna (lama)'],['customlogo1','Custom Logo V1 — UIM'],['customlogo2','Custom Logo V2 — UIN'],['unira','UNIRA'],['uim','UIM — Universitas Islam Madura'],['dummybook','Dummybook'],['softips','Soft Cover IPS'],['covercd','Cover CD'],['coverartikel','Cover Artikel (Tanpa Punggung)'],['artikelpolosv1','Artikel Polos V1 217 — 10 mm kosong'],['coverbarabv1','Cover B. Arab V1'],['coverbarabv2','Cover B. Arab V2']]){const opt=document.createElement('option');opt.value=v;opt.textContent=label;styleChoice.append(opt);}
     styleChoice.value=o.style;styleChoice.addEventListener('change',()=>setStyle(o.id,styleChoice.value));
     const remove=document.createElement('button');remove.type='button';remove.className='order-remove';remove.textContent='✕';remove.title=`Hapus pesanan ${orderNumber(o)}`;remove.addEventListener('click',()=>removeOrder(o.id));
     const copies=document.createElement('input');copies.type='number';copies.min='1';copies.max='100';copies.step='1';copies.placeholder='1';copies.className='order-copies';copies.title='Rangkap opsional; kosong = 1';copies.setAttribute('aria-label','Rangkap pesanan '+orderNumber(o));copies.value=o.copies??'';
@@ -345,7 +345,7 @@ function renderUinCoverAutoHint(order){
 
 function renderCoverStyle(){
  const o=active();
- const arab=o?.style==='coverbarabv1';
+ const arab=['coverbarabv1','coverbarabv2'].includes(o?.style);
  $('arabicFontPanel').classList.toggle('hidden',!arab);
  for(const el of document.querySelectorAll('#titleEditor,#dataForm input[type=text],#dataForm input:not([type])'))el.dir=arab?'rtl':'auto';
  renderUinCoverAutoHint(o);
@@ -383,7 +383,7 @@ function setStyle(id,style){
  if(o.id===activeId)o.data=currentData();
  o.manualCoverStyle=true; // Pilihan operator lebih tinggi prioritasnya daripada hasil OCR.
   const previous=o.style;o.style=style;
- if(style==='coverbarabv1'){o.data.bahasa='ar';if(o.id===activeId)document.querySelector('[name="bahasa"]').value='ar';}
+ if(['coverbarabv1','coverbarabv2'].includes(style)){o.data.bahasa='ar';if(o.id===activeId)document.querySelector('[name="bahasa"]').value='ar';}
  if(style==='artikelpolosv1')o.thickness=10;
  if(style==='coverartikel'||style==='artikelpolosv1'){
   o.data.jenis_dokumen='ARTIKEL';

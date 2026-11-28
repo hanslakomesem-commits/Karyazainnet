@@ -7,6 +7,10 @@ export default defineConfig(() => {
   return {
     plugins: [react(), tailwindcss()],
     base: process.env.VITE_BASE_PATH || '/',
+    build: {
+      target: ['chrome109', 'firefox115', 'safari16'],
+      cssTarget: ['chrome109', 'firefox115', 'safari16'],
+    },
     resolve: {
       alias: {
         '@': path.resolve(__dirname, '.'),

@@ -139,6 +139,8 @@ export default function App({
             message: `Membaca halaman ${curr} dari ${tot}...`,
             percentage: pct,
           });
+        }, () => {
+          setProgress({ step: 'extracting_text', message: 'Pembacaan browser tidak merespons. Beralih ke server cadangan...', percentage: 31 });
         });
         pages = pdfResult.pages;
         loadedDoc = pdfResult.pdfDoc;

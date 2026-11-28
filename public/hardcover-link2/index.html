@@ -172,9 +172,9 @@
   });
 </script>
 <script type="module">
-import('./app.js?v=4.54').catch(error=>{
+import('./app.js?v=4.55').catch(error=>{
  const notice=document.getElementById('notice');
- if(notice){notice.className='notice error';notice.textContent='Gagal memuat aplikasi V4.54: '+String(error?.stack||error?.message||error);}
+ if(notice){notice.className='notice error';notice.textContent='Gagal memuat aplikasi V4.55: '+String(error?.stack||error?.message||error);}
  window.__zainnetAppBooted=true;
 });
 </script>

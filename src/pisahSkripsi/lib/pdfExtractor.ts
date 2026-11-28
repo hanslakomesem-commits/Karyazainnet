@@ -44,6 +44,10 @@ export async function extractPdfText(
       data: new Uint8Array(pdfBuffer.slice(0)),
       disableFontFace: true,
       isEvalSupported: false,
+      useWasm: false,
+      isOffscreenCanvasSupported: false,
+      isImageDecoderSupported: false,
+      useSystemFonts: true,
     });
     const pdfDoc = await withDeadline(loadingTask.promise, 12000, 'Inisialisasi PDF worker');
     const totalPages = pdfDoc.numPages;
@@ -56,7 +60,7 @@ export async function extractPdfText(
       const page = await withDeadline(pdfDoc.getPage(pageNumber), 10000, 'Membuka halaman ' + pageNumber);
       let text = '';
       try {
-        const textContent = await withDeadline(page.getTextContent(), 10000, 'Ekstraksi halaman ' + pageNumber);
+        const textContent = await withDeadline(page.getTextContent(), 25000, 'Ekstraksi halaman ' + pageNumber);
         // Preserve physical lines: a heading must not be confused with a TOC entry or body text.
         const lines: string[] = [];
         let line = '';

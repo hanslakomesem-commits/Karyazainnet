@@ -195,24 +195,10 @@ export default function App({
               email: updatedEmail,
             }));
           }
-          if (aiData.sections && Array.isArray(aiData.sections)) {
-            setSections(prev => {
-              return prev.map(sec => {
-                const aiSec = aiData.sections.find((s: any) => s.key === sec.key);
-                if (aiSec && aiSec.startPage > 0 && aiSec.endPage >= aiSec.startPage) {
-                  return {
-                    ...sec,
-                    startPage: aiSec.startPage,
-                    endPage: aiSec.endPage,
-                    pageCount: aiSec.endPage - aiSec.startPage + 1,
-                    detected: true,
-                    notes: `Terdeteksi: Halaman ${aiSec.startPage}–${aiSec.endPage}`,
-                  };
-                }
-                return sec;
-              });
-            });
-          }
+          // Server metadata may enrich the cover, but unverified server ranges
+          // must never overwrite locally validated physical page boundaries.
+          // Single-file and batch processing now share the same section detector.
+
         }
       } catch (aiErr) {
         console.warn('Penyempurnaan server dilewati; hasil deteksi lokal tetap tersedia:', aiErr);

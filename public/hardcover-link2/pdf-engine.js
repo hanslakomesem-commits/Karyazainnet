@@ -365,7 +365,7 @@ export function plainSpineYearLayout(mm,layout){
  return {size,x,y:layout.spine_year_y,margin};
 }
 
-async function generatePlainPDF(data,mm,variant=PLAIN_V1){
+async function generatePlainPDF(data,mm,variant=PLAIN_V1,blankSpine=false){
  mm=Number(mm);const segs=validate(data,mm);const conf=LAYOUT[mm],warnings=[];
  const doc=await PDFDocument.create();const src=await PDFDocument.load(MASTER);
  if(src.getPageCount()!==ALL.length)fail('Jumlah master PDF tidak sama dengan konfigurasi 19 ukuran.');
@@ -402,24 +402,27 @@ async function generatePlainPDF(data,mm,variant=PLAIN_V1){
  single(page,fonts,upper(data.bulan_tahun),12,placement.frontCX,placement.tahunY,395,'Tanggal',warnings,9.5);
  // Polos V1 dan Polos V2 harus TIDAK menampilkan gambar logo.
  // Logo aset UIN/UNIRA tetap tersedia untuk Cover CD, Warna, dan UNIRA.
- const spine=chooseSpine(fonts,segs,mm,warnings);
+ let spine=null,yearPlacement=null;
+ if(!blankSpine){
+ spine=chooseSpine(fonts,segs,mm,warnings);
  for(let i=0;i<spine.result.length;i++)renderLine(page,fonts,spine.result[i],spine.size,spine.xs[i],spine.cy??conf.spine_title_center_y,true);
  single(page,fonts,upper(data.jenis_dokumen),conf.spine_type_pt,conf.spine_type_x,conf.spine_type_y,135,'Jenis dokumen punggung',warnings,6,true);
  single(page,fonts,upper(data.nama),conf.spine_name_pt,conf.spine_name_x,conf.spine_name_y,175,'Nama punggung',warnings,6,true);
- const yearPlacement=(variant===PLAIN_V1||variant===PLAIN_V11)?plainSpineYearLayout(mm,conf):
+ yearPlacement=(variant===PLAIN_V1||variant===PLAIN_V11)?plainSpineYearLayout(mm,conf):
    {size:conf.spine_year_pt,x:conf.spine_year_x,y:conf.spine_year_y};
  // Untuk V1 jangan mengecilkan tahun 12 pt secara diam-diam. Jika tulisan
  // terlalu panjang, minta koreksi manual daripada merusak standar cetak.
  single(page,fonts,upper(data.bulan_tahun),yearPlacement.size,yearPlacement.x,yearPlacement.y,
    (variant===PLAIN_V1||variant===PLAIN_V11)?145:115,'Tanggal punggung',warnings,
    (variant===PLAIN_V1||variant===PLAIN_V11)?yearPlacement.size:6,true);
+ }
  const bytes=await doc.save({useObjectStreams:true});
  // This is a structural preflight, NOT a substitute for a pixel-perfect print proof.
  const reopened=await PDFDocument.load(bytes);
  if(reopened.getPageCount()!==1)fail('PDF hasil harus terdiri dari tepat satu halaman.');
  const p=reopened.getPage(0);
  if(Math.abs(p.getWidth()-pagePt.width)>.55||Math.abs(p.getHeight()-pagePt.height)>.55)fail('PDF hasil tidak berukuran 483 × 330 mm.');
- return {bytes:new Uint8Array(bytes),warnings,details:{mm,spine_font_pt:spine.size,spine_lines:spine.result.length,spine_title_center_y:spine.cy??conf.spine_title_center_y,spine_title_bounds_pt:spine.titleBoundsPt,plain_variant:variant,front_logo:false,spine_year_font_pt:yearPlacement.size}};
+ return {bytes:new Uint8Array(bytes),warnings,details:{mm,spine_font_pt:spine?.size??null,spine_lines:spine?.result.length??0,spine_title_center_y:blankSpine?null:(spine.cy??conf.spine_title_center_y),spine_title_bounds_pt:spine?.titleBoundsPt??null,plain_variant:variant,front_logo:false,spine_year_font_pt:yearPlacement?.size??null,blank_spine:blankSpine}};
 }
 
 
@@ -584,8 +587,8 @@ async function simplifyAllPlainGuides(bytes,mm,conf,variant){
 }
 
 const COLOR_TYPES=['merah','maroon','custom','customlogo1','customlogo2'];
-export const coverTypes=[...PLAIN_VARIANTS,...COLOR_TYPES,'unira','uim','dummybook','softips','covercd','coverartikel'];
-export const printSizes={polos:PLAIN_PRINT_MM,poloslogoatas:PLAIN_PRINT_MM,polosv11:PLAIN_PRINT_MM,polosv22:PLAIN_PRINT_MM,merah:COLOR_PRINT_MM,maroon:COLOR_PRINT_MM,custom:COLOR_PRINT_MM,customlogo1:UIM_PRINT_MM,customlogo2:COLOR_PRINT_MM,unira:UNIRA_PRINT_MM,uim:UIM_PRINT_MM,dummybook:DUMMY_PRINT_MM,softips:IPS_PRINT_MM,covercd:CD_PRINT_MM,coverartikel:COLOR_PRINT_MM};
+export const coverTypes=[...PLAIN_VARIANTS,...COLOR_TYPES,'unira','uim','dummybook','softips','covercd','coverartikel','artikelpolosv1'];
+export const printSizes={polos:PLAIN_PRINT_MM,poloslogoatas:PLAIN_PRINT_MM,polosv11:PLAIN_PRINT_MM,polosv22:PLAIN_PRINT_MM,merah:COLOR_PRINT_MM,maroon:COLOR_PRINT_MM,custom:COLOR_PRINT_MM,customlogo1:UIM_PRINT_MM,customlogo2:COLOR_PRINT_MM,unira:UNIRA_PRINT_MM,uim:UIM_PRINT_MM,dummybook:DUMMY_PRINT_MM,softips:IPS_PRINT_MM,covercd:CD_PRINT_MM,coverartikel:COLOR_PRINT_MM,artikelpolosv1:PLAIN_PRINT_MM};
 export function validateCoverMode(mode,customColor) {
  const type=String(mode||'polos').toLowerCase();
  if(!coverTypes.includes(type))fail('Pilihan jenis cover tidak dikenal.');
@@ -1424,8 +1427,11 @@ export async function generatePDF(data,mm,mode='polos',customColor=null,customLo
  if(c.type==='unira')return generateUniraPDF(data,mm);
  if(c.type==='uim')return generateUimPDF(data,mm);
  if(c.type==='customlogo1')return generateUimPDF(data,mm,{color:c.color,logo:customLogo});
- if(!PLAIN_VARIANTS.includes(c.type))return generateColorPDF(data,mm,c.type,c.color,customLogo);
- const plain=await generatePlainPDF(data,mm,c.type);
+ const articlePlain=c.type==='artikelpolosv1';
+ if(!articlePlain&&!PLAIN_VARIANTS.includes(c.type))return generateColorPDF(data,mm,c.type,c.color,customLogo);
+ const variant=articlePlain?PLAIN_V1:c.type;
+ if(articlePlain){mm=10;data={...data,jenis_dokumen:'ARTIKEL'};}
+ const plain=await generatePlainPDF(data,mm,variant,articlePlain);
  let out=await resizePlainToPrint(plain.bytes);
  let trim215=null;
  if(PLAIN_215_VARIANTS.includes(c.type)){
@@ -1433,7 +1439,7 @@ export async function generatePDF(data,mm,mode='polos',customColor=null,customLo
   out=adjusted.bytes;trim215=adjusted.geometry;
  }
  // V4.38: normalisasi garis fix PDF untuk keempat varian Polos, bukan 215 saja.
- const minimal=await simplifyAllPlainGuides(out,Number(mm),LAYOUT[Number(mm)],c.type);
+ const minimal=await simplifyAllPlainGuides(out,Number(mm),LAYOUT[Number(mm)],variant);
  out=minimal.bytes;
  const reopened=await PDFDocument.load(out);
  if(Math.abs(reopened.getPage(0).getWidth()-mmPt(480))>.3||Math.abs(reopened.getPage(0).getHeight()-mmPt(330))>.3)fail('PDF polos gagal validasi ukuran 480 × 330 mm.');

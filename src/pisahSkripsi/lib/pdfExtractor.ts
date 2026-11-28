@@ -7,6 +7,12 @@ import { backendUrl } from '../../utils/deploymentBridge';
 // Gunakan URL worker hasil build Vite secara langsung.
 // Jangan gunakan URL worker bawaan PDF.js.
 pdfjsLib.GlobalWorkerOptions.workerSrc = pdfWorker;
+function withDeadline<T>(promise: Promise<T>, ms: number, label: string): Promise<T> {
+  return new Promise<T>((resolve, reject) => {
+    const timer = setTimeout(() => reject(new Error(label + ' melewati batas waktu.')), ms);
+    promise.then(value => { clearTimeout(timer); resolve(value); }, error => { clearTimeout(timer); reject(error); });
+  });
+}
 function arrayBufferToBase64(buffer: ArrayBuffer): string {
   const bytes = new Uint8Array(buffer);
   let binary = '';
@@ -26,7 +32,8 @@ function arrayBufferToBase64(buffer: ArrayBuffer): string {
  */
 export async function extractPdfText(
   pdfBuffer: ArrayBuffer,
-  onProgress?: (current: number, total: number) => void
+  onProgress?: (current: number, total: number) => void,
+  onFallback?: () => void
 ): Promise<{ pages: PageTextInfo[]; pdfDoc: any }> {
   let browserError: unknown = null;
 
@@ -38,7 +45,7 @@ export async function extractPdfText(
       disableFontFace: true,
       isEvalSupported: false,
     });
-    const pdfDoc = await loadingTask.promise;
+    const pdfDoc = await withDeadline(loadingTask.promise, 12000, 'Inisialisasi PDF worker');
     const totalPages = pdfDoc.numPages;
     if (!totalPages || totalPages < 1) {
       throw new Error('File PDF tidak berisi halaman yang dapat dibaca.');
@@ -46,10 +53,10 @@ export async function extractPdfText(
 
     const pages: PageTextInfo[] = [];
     for (let pageNumber = 1; pageNumber <= totalPages; pageNumber++) {
-      const page = await pdfDoc.getPage(pageNumber);
+      const page = await withDeadline(pdfDoc.getPage(pageNumber), 10000, 'Membuka halaman ' + pageNumber);
       let text = '';
       try {
-        const textContent = await page.getTextContent();
+        const textContent = await withDeadline(page.getTextContent(), 10000, 'Ekstraksi halaman ' + pageNumber);
         // Preserve physical lines: a heading must not be confused with a TOC entry or body text.
         const lines: string[] = [];
         let line = '';
@@ -73,7 +80,7 @@ export async function extractPdfText(
         if (line.trim()) lines.push(line.trim());
         text = lines.join('\n');
       } catch (textError) {
-        console.warn('[ZAIN.NET Link 3] Teks halaman tidak terbaca:', pageNumber, textError);
+        throw textError;
       }
 
       pages.push({ pageNumber, text, isOcr: false });
@@ -83,7 +90,8 @@ export async function extractPdfText(
   } catch (error) {
     browserError = error;
     console.warn('[ZAIN.NET Link 3] PDF.js browser gagal; mencoba Render:', error);
-    try { await loadingTask?.destroy(); } catch { /* ignore cleanup failure */ }
+    try { if (loadingTask) void loadingTask.destroy().catch(() => {}); } catch { /* ignore cleanup failure */ }
+    onFallback?.();
   }
 
   // Browser fallback: ask Render to extract text, but do not fabricate page counts.
@@ -99,7 +107,7 @@ export async function extractPdfText(
     if (!response.ok) {
       throw new Error(`Server pemrosesan PDF mengembalikan HTTP ${response.status}.`);
     }
-    const data = await response.json();
+    const data = await withDeadline(response.json(), 20000, 'Membaca respons server PDF');
     if (!Array.isArray(data.pages) || data.pages.length === 0) {
       throw new Error('Server tidak mengembalikan halaman PDF.');
     }

@@ -5,15 +5,15 @@
  * Important: Tinos is not the commercial Times New Roman face used in the
  * supplied PDF. Production printing still requires a proof and font review.
  */
-import {colorGuideGeometry, SOURCE_SPINE, mmPoint} from './guide-geometry.js';
-import {threeLineReferenceStatus, withinSpine} from './color-spine-profile.js';
-import {getAutomaticUnicodeFonts,getAutomaticUnicodeRegular} from './font-unicode.js';
-import {getDummyArialFontBytes} from './font-arial-compatible.js';
-import {DUMMY_SIZES,DUMMY_PAGE,dummySpineGeometry,chooseDummyBackText} from './dummybook-layout.js';
-import {IPS_SIZES,IPS_REFERENCE,ipsSpineGeometry} from './soft-ips-layout.js';
-import {CD_PAGE_MM,CD_PAGE_PT,CD_LAYOUT,assertCDData,computeCDTitle} from './cover-cd-layout.js';
-import {canonicalUniversity,plainCoverIdentity,normalizeCoverAcademicIdentity} from './classifier.js';
-import {PLAIN_V1,PLAIN_V2,PLAIN_V11,PLAIN_V22,PLAIN_VARIANTS,PLAIN_215_VARIANTS,plainFrontLayout,plainFrontFits} from './plain-variant-layout.js';
+import {colorGuideGeometry, SOURCE_SPINE, mmPoint} from './guide-geometry.js?v=4.55';
+import {threeLineReferenceStatus, withinSpine} from './color-spine-profile.js?v=4.55';
+import {getAutomaticUnicodeFonts,getAutomaticUnicodeRegular} from './font-unicode.js?v=4.55';
+import {getDummyArialFontBytes} from './font-arial-compatible.js?v=4.55';
+import {DUMMY_SIZES,DUMMY_PAGE,dummySpineGeometry,chooseDummyBackText} from './dummybook-layout.js?v=4.55';
+import {IPS_SIZES,IPS_REFERENCE,ipsSpineGeometry} from './soft-ips-layout.js?v=4.55';
+import {CD_PAGE_MM,CD_PAGE_PT,CD_LAYOUT,assertCDData,computeCDTitle} from './cover-cd-layout.js?v=4.55';
+import {canonicalUniversity,plainCoverIdentity,normalizeCoverAcademicIdentity} from './classifier.js?v=4.55';
+import {PLAIN_V1,PLAIN_V2,PLAIN_V11,PLAIN_V22,PLAIN_VARIANTS,PLAIN_215_VARIANTS,plainFrontLayout,plainFrontFits} from './plain-variant-layout.js?v=4.55';
 const {PDFDocument, StandardFonts, degrees, rgb}=globalThis.PDFLib||{};
 const ALL=Array.from({length:19},(_,i)=>i+10);
 let LAYOUT=null,MASTER=null,COLOR_LOGO=null,UNIRA_MASTER=null,UNIRA_LOGO=null,UIM_LOGO=null,DUMMY_MASTER=null,IPS_MASTER=null;

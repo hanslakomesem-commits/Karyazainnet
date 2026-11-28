@@ -1868,57 +1868,55 @@ app.post('/api/convert-pdf-to-jpg', async (req, res) => {
 });
 
 // API: Ultra-fast server-side PDF page text extraction without heavy canvas rendering
+// Limit concurrent extraction on the memory-constrained Render instance.
+let pdfTextExtractionBusy = false;
 app.post('/api/extract-pdf-text', async (req, res) => {
+  if (pdfTextExtractionBusy) return res.status(503).json({error:'Server sedang membaca PDF lain. Coba kembali.'});
+  const { fileBase64 } = req.body || {};
+  if (typeof fileBase64 !== 'string' || !fileBase64) return res.status(400).json({error:'fileBase64 diperlukan'});
+  if (fileBase64.length > 28 * 1024 * 1024) return res.status(413).json({error:'PDF terlalu besar untuk server cadangan'});
+  pdfTextExtractionBusy = true;
+  let loadingTask: any;
   try {
-    const { fileBase64 } = req.body;
-    if (!fileBase64) {
-      return res.status(400).json({ error: 'fileBase64 diperlukan' });
-    }
     const buffer = Buffer.from(fileBase64, 'base64');
     const pdfjsLib = await import('pdfjs-dist/legacy/build/pdf.mjs');
-    const loadingTask = (pdfjsLib as any).getDocument({
-      data: new Uint8Array(buffer),
-      disableFontFace: true,
-      isEvalSupported: false,
-      useSystemFonts: true,
-      verbosity: 0,
+    loadingTask = pdfjsLib.getDocument({
+      data: new Uint8Array(buffer), disableFontFace: true, isEvalSupported: false,
+      useSystemFonts: true, useWasm: false, verbosity: 0,
     });
     const pdfDoc = await loadingTask.promise;
     const totalPages = pdfDoc.numPages;
-    const pages: { pageNumber: number; text: string }[] = [];
-
-    // Parallel batch extraction in chunks of 10 pages for lightning speed
-    const batchSize = 10;
-    for (let i = 1; i <= totalPages; i += batchSize) {
-      const batchPromises = [];
-      const end = Math.min(i + batchSize - 1, totalPages);
-      for (let p = i; p <= end; p++) {
-        batchPromises.push(
-          pdfDoc.getPage(p).then(async (page: any) => {
-            let text = '';
-            try {
-              const textContent = await page.getTextContent();
-              text = (textContent.items || []).map((it: any) => it.str || '').join(' ').trim();
-            } catch (e) {}
-            return { pageNumber: p, text };
-          }).catch(() => ({ pageNumber: p, text: '' }))
-        );
-      }
-      const batchResults = await Promise.all(batchPromises);
-      pages.push(...batchResults);
+    const pages: {pageNumber:number;text:string}[] = [];
+    // Read sequentially and release each page instead of holding ten pages in memory.
+    for (let p=1; p<=totalPages; p++) {
+      if (res.destroyed) return;
+      const page = await pdfDoc.getPage(p);
+      try {
+        const content = await page.getTextContent();
+        const lines: string[] = [];
+        let line = '';
+        let lastY: number | undefined;
+        for (const item of content.items as any[]) {
+          if (typeof item.str !== 'string') continue;
+          const y = item.transform?.[5];
+          if (line && typeof y === 'number' && typeof lastY === 'number' && Math.abs(y-lastY)>Math.max(2,(Number(item.height)||10)*0.3)) {
+            lines.push(line.trim()); line='';
+          }
+          if (item.str) line += (line?' ':'') + item.str;
+          if (typeof y === 'number') lastY=y;
+          if (item.hasEOL) { if(line.trim()) lines.push(line.trim()); line=''; lastY=undefined; }
+        }
+        if(line.trim()) lines.push(line.trim());
+        pages.push({pageNumber:p,text:lines.join('\n')});
+      } finally { page.cleanup(); }
     }
-    pages.sort((a, b) => a.pageNumber - b.pageNumber);
-
-    return res.json({
-      success: true,
-      totalPages,
-      pages,
-    });
-  } catch (error: any) {
-    console.error('extract-pdf-text error:', error);
-    return res.status(500).json({
-      error: error?.message || 'Gagal mengekstrak teks PDF di server',
-    });
+    return res.json({success:true,totalPages,pages});
+  } catch(error:any) {
+    console.error('extract-pdf-text error:',error);
+    if (!res.headersSent) return res.status(500).json({error:error?.message || 'Gagal mengekstrak teks PDF'});
+  } finally {
+    try { if(loadingTask) await loadingTask.destroy(); } catch {}
+    pdfTextExtractionBusy=false;
   }
 });
 

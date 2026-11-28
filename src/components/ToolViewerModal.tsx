@@ -1,3 +1,4 @@
+import { createPortal } from 'react-dom';
 import React, { useState, useEffect, useRef, lazy, Suspense } from 'react';
 import { X, Maximize2, Lock, ShieldCheck, RefreshCw } from 'lucide-react';
 import { ToolItem, UserRole, ToolMaintenanceItem, AppUser, UserActivityLogEntry } from '../types';
@@ -149,7 +150,7 @@ export const ToolViewerModal: React.FC<ToolViewerModalProps> = ({tool,userRole='
   if (isIframeTool(tool) && !isAdmin) return <div className="fixed inset-0 z-50 bg-slate-950 text-white p-10">Modul iframe khusus admin. <button onClick={onClose}>Kembali</button></div>;
   if (tool.id==='nota-1') return <NotaJilidView onBackToHome={onClose} />;
   if (tool.id==='toga-1') return <SewaTogaView onBackToHome={onClose} />;
-  return <div ref={containerRef} className="fixed inset-0 z-50 bg-slate-950 flex flex-col text-white">
+  return createPortal(<div ref={containerRef} className="zain-tool-overlay fixed inset-0 z-50 bg-slate-950 flex flex-col text-white" style={{position:"fixed",top:0,right:0,bottom:0,left:0,zIndex:2147483000,display:"flex",flexDirection:"column",backgroundColor:"#020617",color:"#fff",overflow:"hidden"}}>
     {completed && (
       <div className="fixed inset-0 z-[60] bg-slate-950/90 backdrop-blur-md flex flex-col items-center justify-center p-6 text-center animate-in fade-in duration-200">
         <div className="w-16 h-16 rounded-full bg-emerald-500/20 border-2 border-emerald-500 text-emerald-400 flex items-center justify-center mb-4">
@@ -165,14 +166,14 @@ export const ToolViewerModal: React.FC<ToolViewerModalProps> = ({tool,userRole='
         </div>
       </div>
     )}
-    <header className="p-3 flex items-center gap-3 border-b border-slate-700">
+    <header className="p-3 flex items-center gap-3 border-b border-slate-700" style={{backgroundColor:"#020617",color:"#fff",flexShrink:0,display:"flex",alignItems:"center",padding:"12px",gap:"12px"}}>
       <div className="flex-1"><strong>{tool.title}</strong><p role="status" className="text-xs mt-1 text-slate-300">{status}</p></div>
       <button title="Layar penuh" onClick={() => containerRef.current?.requestFullscreen?.()}><Maximize2 size={20}/></button>
       <button aria-label="Kembali ke menu" onClick={() => {
         onClose();
       }}><X size={24}/></button>
     </header>
-    <div className="flex-1 min-h-0 overflow-auto">
+    <div className="flex-1 min-h-0 overflow-auto" style={{flex:"1 1 0%",minHeight:0,overflow:"auto"}}>
 {tool.id === 'num-2' ||
         tool.id === 'num-3' ||
         tool.url === 'internal://skripsi-paginator' ||
@@ -319,5 +320,5 @@ export const ToolViewerModal: React.FC<ToolViewerModalProps> = ({tool,userRole='
           />
         )}
     </div>
-  </div>;
+  </div>, document.body);
 };

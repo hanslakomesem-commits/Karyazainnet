@@ -1,4 +1,6 @@
 import React, { useState, useRef, useMemo } from 'react';
+import { JOURNAL_MASTER_CATALOG } from '../journalConverter/data/journalTemplatesCatalog';
+import { applyJournalMasterToWord } from '../journalConverter/utils/journalTemplateService';
 import {
   FileText,
   Upload,
@@ -73,6 +75,8 @@ export function ArtikelGeminiView({ onBackToHome, onExportComplete, isStandalone
   const [analysis, setAnalysis] = useState<any>(null);
   const [plan, setPlan] = useState<ArticlePlan | null>(null);
   const [blob, setBlob] = useState<Blob | null>(null);
+  const [journalId, setJournalId] = useState('');
+  const [templateBusy, setTemplateBusy] = useState(false);
 
   // Form states (Hanya Nama, Prodi, Universitas sesuai revisi)
   const [mode, setMode] = useState<string>('contoh');
@@ -221,6 +225,19 @@ export function ArtikelGeminiView({ onBackToHome, onExportComplete, isStandalone
     }
   };
 
+  const exportWithMaster = async (word: Blob, d: ParsedDoc, a: any, p: ArticlePlan) => {
+    if (!journalId) return word;
+    const abs = extractAbstractSource(d, p);
+    const result = await applyJournalMasterToWord(word, journalId, {
+      title: a.meta?.title || '', author: author || a.meta?.author || '',
+      affiliation: [academicCase(prodi || a.meta?.prodi), academicCase(univ || a.meta?.univ)].filter(Boolean).join(', '),
+      email: '', abstractId: abs.paragraphs.join('\n\n'), abstractEn: englishAbstract,
+      keywordsId: (p.sections.find(s=>s.id==='abstract')?.items.filter(it=>it.role==='keywords').map(it=>itemText(d,it)).join(' ') || '').replace(/^(?:kata kunci|keywords)\s*:\s*/i,''), keywordsEn: englishKeywords,
+    });
+    if (result.warnings.length) setMsg({text: 'Catatan template: '+result.warnings.join('; '), type:'warn'});
+    return result.blob;
+  };
+
   // Main pipeline: Read DOCX -> Universal Detector -> Footnote Preservation -> Auto Download
   const runAnalysis = async () => {
     if (!file) return;
@@ -251,11 +268,14 @@ export function ArtikelGeminiView({ onBackToHome, onExportComplete, isStandalone
       setProgress(90);
       setMsg({ text: 'Membuat dokumen Word .DOCX lengkap dengan catatan kaki (footnote)...', type: 'info' });
 
-      const finalBlob = await updateBlob(parsed, evaluated, currentPlan);
+      const draft = await updateBlob(parsed, evaluated, currentPlan);
+      if (!draft) throw new Error('Draft Word gagal dibuat.');
+      if (journalId) setMsg({text:'Menerapkan master jurnal dan normalisasi Word...',type:'info'});
+      const finalBlob = await exportWithMaster(draft, parsed, evaluated, currentPlan);
 
       setProgress(100);
       const readyAuthor = shortAuthor(author || evaluated.meta.author);
-      const downloadName = `Artikel_${readyAuthor}.docx`;
+      const downloadName = `Artikel_${readyAuthor}${journalId ? '_'+journalId : ''}.docx`;
 
       setMsg({
         text: `Draft artikel selesai! Footnote skripsi tersinkronisasi 100%. File <b>${downloadName}</b> otomatis didownload. Mengalihkan kembali ke menu Web utama...`,
@@ -547,6 +567,14 @@ export function ArtikelGeminiView({ onBackToHome, onExportComplete, isStandalone
               </small>
             </div>
 
+            <div className="mt-4">
+              <label className="block text-xs font-bold text-slate-300 mb-1.5">Format artikel / template jurnal</label>
+              <select value={journalId} disabled={isAnalyzing || templateBusy || isTidying || isTidyingAll} onChange={e=>setJournalId(e.target.value)} className="w-full bg-[#081526] border border-[#2a4562] rounded-xl px-3 py-2 text-sm text-slate-200">
+                <option value="">Artikel biasa — tanpa template jurnal</option>
+                {JOURNAL_MASTER_CATALOG.map(t=><option key={t.id} value={t.id}>{t.name} — {t.prodiLabel}</option>)}
+              </select>
+              <p className="mt-2 text-xs text-slate-400">{JOURNAL_MASTER_CATALOG.find(t=>t.id===journalId)?.note || 'Format artikel standar tetap tersedia.'}</p>
+            </div>
             {/* Mode Artikel */}
             <div className="mt-4">
               <label className="block text-xs font-bold text-slate-300 mb-1.5">Mode Panjang Artikel</label>
@@ -776,16 +804,20 @@ export function ArtikelGeminiView({ onBackToHome, onExportComplete, isStandalone
 
                 <button
                   type="button"
-                  disabled={!blob || isTidyingAll}
-                  onClick={() => {
-                    if (blob) {
-                      const dlName = `Artikel_${shortAuthor(author || analysis?.meta?.author)}.docx`;
-                      saveBlob(blob, dlName);
+                  disabled={!blob || !doc || !plan || isTidyingAll || isAnalyzing || templateBusy}
+                  onClick={async () => {
+                    if (blob && doc && plan) {
+                      setTemplateBusy(true);
+                      try {
+                      const dlName = `Artikel_${shortAuthor(author || analysis?.meta?.author)}${journalId ? '_'+journalId : ''}.docx`;
+                      const output = await exportWithMaster(blob, doc, analysis, plan);
+                      saveBlob(output, dlName);
                       setMsg({
                         text: `File <b>${dlName}</b> berhasil didownload! Mengalihkan kembali ke menu Web utama...`,
                         type: 'ok',
                       });
                       onExportComplete?.(dlName);
+                      } catch(e:any) { setMsg({text:'Gagal menerapkan template: '+(e.message||String(e)),type:'warn'}); } finally {setTemplateBusy(false);}
                     }
                   }}
                   className="px-3 py-1.5 rounded-lg bg-emerald-500 hover:bg-emerald-400 text-slate-950 text-xs font-bold flex items-center gap-1.5 shadow-md shadow-emerald-500/20 disabled:opacity-40 disabled:cursor-not-allowed transition"

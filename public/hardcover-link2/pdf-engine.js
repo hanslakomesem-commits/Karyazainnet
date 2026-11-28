@@ -768,6 +768,7 @@ export function colorSpineMetadataLanes(mm, fontSize=Math.max(6,Math.min(9,Numbe
  throw new PDFPreflightError(`Tulisan identitas punggung warna ${mm} mm tidak muat bila disamakan dengan font/jarak judul ${fontSize} pt. Periksa ketebalan atau judul sebelum mencetak.`);
 }
 async function generateColorPDF(data,mm,mode,customColor,customLogo=null){
+ const textInk=['custom','customlogo2'].includes(mode)?hexRgb(/^#[0-9a-f]{6}$/i.test(data.custom_text_color||'')?data.custom_text_color:'#000000'):YELLOW;
  mm=Number(mm);
  const segs=validate(data,mm),warnings=[];
  const {type,color}=validateCoverMode(mode,customColor);
@@ -808,33 +809,33 @@ async function generateColorPDF(data,mm,mode,customColor,customLogo=null){
  const logoDetail=type==='customlogo2'?await embedCustomCoverLogo(doc,page,type,customLogo):null;
  const front=splitFrontTitle(fonts,segs);
  // Cover front layout follows *color reference*, NOT Serli/plain layout.
- for(let i=0;i<front.lines.length;i++)renderLine(page,fonts,front.lines[i],front.size,1000.7,120.2+i*13.29,false,YELLOW);
- single(page,fonts,upper(data.jenis_dokumen),17.9,1000.7,248.4,230,'Jenis dokumen warna',warnings,14,false,YELLOW);
- single(page,fonts,'Oleh',12,1000.7,614.8,165,'Label Oleh',warnings,12,false,YELLOW);
- single(page,fonts,norm(data.nama),12,1000.7,628.1,330,'Nama warna',warnings,8,false,YELLOW,nameUnderlineEnabled(data));
- single(page,fonts,`NIM. ${norm(data.nim)}`,12,1000.7,641.4,330,'NIM warna',warnings,9,false,YELLOW);
+ for(let i=0;i<front.lines.length;i++)renderLine(page,fonts,front.lines[i],front.size,1000.7,120.2+i*13.29,false,textInk);
+ single(page,fonts,upper(data.jenis_dokumen),17.9,1000.7,248.4,230,'Jenis dokumen warna',warnings,14,false,textInk);
+ single(page,fonts,'Oleh',12,1000.7,614.8,165,'Label Oleh',warnings,12,false,textInk);
+ single(page,fonts,norm(data.nama),12,1000.7,628.1,330,'Nama warna',warnings,8,false,textInk,nameUnderlineEnabled(data));
+ single(page,fonts,`NIM. ${norm(data.nim)}`,12,1000.7,641.4,330,'NIM warna',warnings,9,false,textInk);
  const hasCity=!!norm(data.kota),hasFaculty=!!norm(data.fakultas),cityShift=hasCity?13.3:0;
  const frontStudyTop=(hasFaculty?767.1:780.4)-cityShift;
  const programLine=resolveProgramJenjang(data,type);
- if(programLine)single(page,fonts,programLine,12,1000.7,frontStudyTop-13.29,395,'Program/Jenjang warna',warnings,8.5,false,YELLOW);
- single(page,fonts,`PROGRAM STUDI ${upper(data.prodi)}`,12,1000.7,frontStudyTop,395,'Prodi warna',warnings,9,false,YELLOW);
- if(hasFaculty)single(page,fonts,`FAKULTAS ${upper(data.fakultas)}`,12,1000.7,780.4-cityShift,395,'Fakultas warna',warnings,9,false,YELLOW);
- single(page,fonts,upper(canonicalUniversity(data.universitas)),12,1000.7,793.7-cityShift,395,'Universitas warna',warnings,9,false,YELLOW);
- if(hasCity)single(page,fonts,upper(data.kota),12,1000.7,793.7,395,'Kota warna',warnings,9,false,YELLOW);
+ if(programLine)single(page,fonts,programLine,12,1000.7,frontStudyTop-13.29,395,'Program/Jenjang warna',warnings,8.5,false,textInk);
+ single(page,fonts,`PROGRAM STUDI ${upper(data.prodi)}`,12,1000.7,frontStudyTop,395,'Prodi warna',warnings,9,false,textInk);
+ if(hasFaculty)single(page,fonts,`FAKULTAS ${upper(data.fakultas)}`,12,1000.7,780.4-cityShift,395,'Fakultas warna',warnings,9,false,textInk);
+ single(page,fonts,upper(canonicalUniversity(data.universitas)),12,1000.7,793.7-cityShift,395,'Universitas warna',warnings,9,false,textInk);
+ if(hasCity)single(page,fonts,upper(data.kota),12,1000.7,793.7,395,'Kota warna',warnings,9,false,textInk);
  // Original colored samples print the YEAR only, not the month name.
  const yearMatch=norm(data.bulan_tahun).match(/\b\d{4}\b/u);
  const year=yearMatch?yearMatch[0]:norm(data.bulan_tahun);
- single(page,fonts,year,12,1000.7,807,250,'Tahun warna',warnings,9,false,YELLOW);
+ single(page,fonts,year,12,1000.7,807,250,'Tahun warna',warnings,9,false,textInk);
  const spine=colorSpine(fonts,segs,mm,warnings);
- for(let i=0;i<spine.lines.length;i++)renderLine(page,fonts,spine.lines[i],spine.size,spine.x[i],spine.fromTop[i],true,YELLOW);
+ for(let i=0;i<spine.lines.length;i++)renderLine(page,fonts,spine.lines[i],spine.size,spine.x[i],spine.fromTop[i],true,textInk);
  // Two vertical lanes for document type and name, and a separate year below.
  // These are calculated from the ACTUAL available width for each order.
  const metadata=colorSpineMetadataLanes(mm,spine.size);
  if(Math.abs(metadata.size-spine.size)>.01)
   warnings.push(`Font nama/jenis dokumen punggung warna disesuaikan ke ${metadata.size} pt.`);
- single(page,fonts,upper(data.jenis_dokumen),metadata.size,metadata.typeX,661,100,'Jenis dokumen punggung warna',warnings,6,true,YELLOW);
- single(page,fonts,upper(data.nama),metadata.size,metadata.nameX,661,175,'Nama punggung warna',warnings,6,true,YELLOW);
- single(page,fonts,year,Math.min(8,metadata.size),spine.middle,798,75,'Tahun punggung warna',warnings,6,true,YELLOW);
+ single(page,fonts,upper(data.jenis_dokumen),metadata.size,metadata.typeX,661,100,'Jenis dokumen punggung warna',warnings,6,true,textInk);
+ single(page,fonts,upper(data.nama),metadata.size,metadata.nameX,661,175,'Nama punggung warna',warnings,6,true,textInk);
+ single(page,fonts,year,Math.min(8,metadata.size),spine.middle,798,75,'Tahun punggung warna',warnings,6,true,textInk);
  const out=new Uint8Array(await doc.save({useObjectStreams:true}));
  const reread=await PDFDocument.load(out);
  if(reread.getPageCount()!==1||Math.abs(reread.getPage(0).getWidth()-mmPt(475))>.3||Math.abs(reread.getPage(0).getHeight()-mmPt(320))>.3)fail('PDF warna gagal validasi ukuran 475 × 320 mm.');
@@ -1028,6 +1029,7 @@ export function chooseUimSpine(fonts,segs,mm,warnings){
  fail(`Judul terlalu panjang untuk punggung UIM ${mm} mm, meskipun tiga baris 6 pt.`);
 }
 async function generateUimPDF(data,mm,custom=null){
+ const textInk=custom?hexRgb(/^#[0-9a-f]{6}$/i.test(data.custom_text_color||'')?data.custom_text_color:'#000000'):YELLOW;
  mm=Number(mm);const segs=validate(data,mm),warnings=[];
  const doc=await PDFDocument.create();
  const page=doc.addPage([mmPt(475),mmPt(320)]);
@@ -1049,11 +1051,11 @@ async function generateUimPDF(data,mm,custom=null){
   if(lines.length<=5){title={lines,size};break;}
  }
  if(!title)fail('Judul depan UIM terlalu panjang (lebih dari 5 baris).');
- title.lines.forEach((line,i)=>renderLine(page,fonts,line,title.size,cx,121.5+i*13.29,false,YELLOW));
- single(page,fonts,upper(data.jenis_dokumen),17.9,cx,250.5,230,'Jenis dokumen UIM',warnings,13,false,YELLOW);
- single(page,fonts,'Oleh',12,cx,343.8,160,'Oleh UIM',warnings,11,false,YELLOW);
- single(page,fonts,upper(data.nama),12,cx,357.1,370,'Nama UIM',warnings,8,false,YELLOW,nameUnderlineEnabled(data));
- single(page,fonts,`NIM. ${norm(data.nim)}`,12,cx,370.4,355,'NIM UIM',warnings,9,false,YELLOW);
+ title.lines.forEach((line,i)=>renderLine(page,fonts,line,title.size,cx,121.5+i*13.29,false,textInk));
+ single(page,fonts,upper(data.jenis_dokumen),17.9,cx,250.5,230,'Jenis dokumen UIM',warnings,13,false,textInk);
+ single(page,fonts,'Oleh',12,cx,343.8,160,'Oleh UIM',warnings,11,false,textInk);
+ single(page,fonts,upper(data.nama),12,cx,357.1,370,'Nama UIM',warnings,8,false,textInk,nameUnderlineEnabled(data));
+ single(page,fonts,`NIM. ${norm(data.nim)}`,12,cx,370.4,355,'NIM UIM',warnings,9,false,textInk);
  const faculty=!!norm(data.fakultas),city=!!norm(data.kota),gap=13.29;
  const frontStack=[];
  const programLine=resolveProgramJenjang(data,custom?'customlogo1':'uim');
@@ -1066,15 +1068,15 @@ async function generateUimPDF(data,mm,custom=null){
  if(city)frontStack.push(upper(data.kota));
  frontStack.push((norm(data.bulan_tahun).match(/\b\d{4}\b/u)||[])[0]||norm(data.bulan_tahun));
  const baseTop=793.2-(frontStack.length-1)*gap;
- for(let i=0;i<frontStack.length;i++)single(page,fonts,frontStack[i],12,cx,baseTop+i*gap,390,`Identitas depan UIM baris ${i+1}`,warnings,8.5,false,YELLOW);
+ for(let i=0;i<frontStack.length;i++)single(page,fonts,frontStack[i],12,cx,baseTop+i*gap,390,`Identitas depan UIM baris ${i+1}`,warnings,8.5,false,textInk);
  const spine=chooseUimSpine(fonts,segs,mm,warnings);
- spine.lines.forEach((line,i)=>renderLine(page,fonts,line,spine.size,spine.xs[i],spine.centerTop,true,YELLOW));
+ spine.lines.forEach((line,i)=>renderLine(page,fonts,line,spine.size,spine.xs[i],spine.centerTop,true,textInk));
  const metaSize=mm<=12?7:9,metaPitch=metaSize*1.11;
  if(!withinSpine(metaSize,2,geom.right-geom.left,1.1))fail('Nama & jenis dokumen UIM tidak muat di punggung.');
- single(page,fonts,upper(data.jenis_dokumen),metaSize,geom.center+metaPitch/2,673,105,'Jenis dokumen punggung UIM',warnings,6,true,YELLOW);
- single(page,fonts,upper(data.nama),metaSize,geom.center-metaPitch/2,673,180,'Nama punggung UIM',warnings,6,true,YELLOW);
+ single(page,fonts,upper(data.jenis_dokumen),metaSize,geom.center+metaPitch/2,673,105,'Jenis dokumen punggung UIM',warnings,6,true,textInk);
+ single(page,fonts,upper(data.nama),metaSize,geom.center-metaPitch/2,673,180,'Nama punggung UIM',warnings,6,true,textInk);
  const year=(norm(data.bulan_tahun).match(/\b\d{4}\b/u)||[])[0]||norm(data.bulan_tahun);
- single(page,fonts,year,mm<=11?9.5:10,geom.center,803,70,'Tahun punggung UIM',warnings,8,true,YELLOW);
+ single(page,fonts,year,mm<=11?9.5:10,geom.center,803,70,'Tahun punggung UIM',warnings,8,true,textInk);
  const bytes=new Uint8Array(await doc.save({useObjectStreams:true}));
  const check=await PDFDocument.load(bytes);
  if(check.getPageCount()!==1||Math.abs(check.getPage(0).getWidth()-mmPt(475))>.35||Math.abs(check.getPage(0).getHeight()-mmPt(320))>.35)fail('UIM: verifikasi ukuran kertas gagal.');

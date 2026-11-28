@@ -597,7 +597,8 @@ async function requireArabicFont(){
  if(!arabicFontReady)arabicFontReady=(async()=>{const face=new FontFace('ZainTraditionalArabic','local("Traditional Arabic Bold"), local("TraditionalArabic-Bold"), local("Traditional Arabic")',{weight:'bold'});await face.load();document.fonts.add(face);return face;})().catch(()=>{arabicFontReady=null;throw Error('Font Traditional Arabic tidak tersedia. Unggah font Traditional Arabic Bold milik Anda pada pengaturan Cover B. Arab V1.');});
  return arabicFontReady;
 }
-async function generateArabicCover(data,mm){
+async function generateArabicCover(data,mm,mode='coverbarabv1'){
+ const identityOffset=mode==='coverbarabv2'?232.96:0;
  mm=Number(mm);if(!ALL.includes(mm))fail('Ketebalan harus 10–28 mm.');
  for(const key of ['judul','nama','nim','prodi','universitas','jenis_dokumen','bulan_tahun'])if(!norm(data[key]))fail('Kolom '+key+' belum diisi.');
  await requireArabicFont();
@@ -631,9 +632,9 @@ async function generateArabicCover(data,mm){
  const rows=wrap(data.judul,18,530);if(rows.length>4)fail('Judul Arab melebihi empat baris master.');
  for(let i=0;i<rows.length;i++)await line(rows[i],18,cx,117+i*24,530,false,14);
  await line(data.jenis_dokumen,24,cx,232,440,false,18);
- await line('إعداد الطالب:',18,cx,322,450);
- await line(data.nama,18,cx,352,500);
- await line('رقم قيد الطالب: '+digits(data.nim),18,cx,383,500);
+ await line('إعداد الطالب:',18,cx,322+identityOffset,450);
+ await line(data.nama,18,cx,352+identityOffset,500);
+ await line('رقم قيد الطالب: '+digits(data.nim),18,cx,383+identityOffset,500);
  const prodi=clean(data.prodi),faculty=clean(data.fakultas);
  const footer=[/^قسم\s/u.test(prodi)?prodi:'قسم '+prodi,faculty?(/^(?:من\s+)?كلية\s/u.test(faculty)?faculty:'من كلية '+faculty):'',data.universitas,data.kota,digits(data.bulan_tahun)].filter(Boolean);
  for(let i=0;i<footer.length;i++)await line(footer[i],18,cx,807-(footer.length-1-i)*30.35,550);
@@ -647,11 +648,11 @@ async function generateArabicCover(data,mm){
  await line(data.nama,8,center+4.5,291,125,true,7);
  await line(digits(data.bulan_tahun),10,center,119,120,true,8);
  canvas.width=0;canvas.height=0;
- return {bytes:await doc.save(),warnings:['Teks Arab dirender RTL menggunakan font lokal Traditional Arabic pada 576 dpi; periksa hasil cetak pertama.'],details:{mode:'coverbarabv1',mm,paper_mm:COLOR_PRINT_MM,spine_lines:spineRows.length,spine_font_pt:spineSize,guide_left:left,guide_right:right}};
+ return {bytes:await doc.save(),warnings:['Teks Arab dirender RTL menggunakan font lokal Traditional Arabic pada 576 dpi; periksa hasil cetak pertama.'],details:{mode,mm,paper_mm:COLOR_PRINT_MM,spine_lines:spineRows.length,spine_font_pt:spineSize,guide_left:left,guide_right:right}};
 }
 
-export const coverTypes=[...PLAIN_VARIANTS,...COLOR_TYPES,'unira','uim','dummybook','softips','covercd','coverartikel','artikelpolosv1','coverbarabv1'];
-export const printSizes={polos:PLAIN_PRINT_MM,poloslogoatas:PLAIN_PRINT_MM,polosv11:PLAIN_PRINT_MM,polosv22:PLAIN_PRINT_MM,merah:COLOR_PRINT_MM,maroon:COLOR_PRINT_MM,custom:COLOR_PRINT_MM,customlogo1:UIM_PRINT_MM,customlogo2:COLOR_PRINT_MM,unira:UNIRA_PRINT_MM,uim:UIM_PRINT_MM,dummybook:DUMMY_PRINT_MM,softips:IPS_PRINT_MM,covercd:CD_PRINT_MM,coverartikel:COLOR_PRINT_MM,artikelpolosv1:PLAIN_PRINT_MM,coverbarabv1:COLOR_PRINT_MM};
+export const coverTypes=[...PLAIN_VARIANTS,...COLOR_TYPES,'unira','uim','dummybook','softips','covercd','coverartikel','artikelpolosv1','coverbarabv1','coverbarabv2'];
+export const printSizes={polos:PLAIN_PRINT_MM,poloslogoatas:PLAIN_PRINT_MM,polosv11:PLAIN_PRINT_MM,polosv22:PLAIN_PRINT_MM,merah:COLOR_PRINT_MM,maroon:COLOR_PRINT_MM,custom:COLOR_PRINT_MM,customlogo1:UIM_PRINT_MM,customlogo2:COLOR_PRINT_MM,unira:UNIRA_PRINT_MM,uim:UIM_PRINT_MM,dummybook:DUMMY_PRINT_MM,softips:IPS_PRINT_MM,covercd:CD_PRINT_MM,coverartikel:COLOR_PRINT_MM,artikelpolosv1:PLAIN_PRINT_MM,coverbarabv1:COLOR_PRINT_MM,coverbarabv2:COLOR_PRINT_MM};
 export function validateCoverMode(mode,customColor) {
  const type=String(mode||'polos').toLowerCase();
  if(!coverTypes.includes(type))fail('Pilihan jenis cover tidak dikenal.');
@@ -1482,7 +1483,7 @@ async function generateArticleCoverPDF(data){
 /** Main public API, backward-compatible with V3.8 */
 export async function generatePDF(data,mm,mode='polos',customColor=null,customLogo=null){
  // Normalisasi satu kali sebelum semua jenis template menambahkan label.
- if(mode==='coverbarabv1')return generateArabicCover(data,mm);
+ if(['coverbarabv1','coverbarabv2'].includes(mode))return generateArabicCover(data,mm,mode);
  data=normalizeCoverAcademicIdentity(data);
  await ensureAssets();
  const c=validateCoverMode(mode,customColor);

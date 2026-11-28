@@ -1,11 +1,11 @@
 /* ZAIN.NET • pembaca PDF & DOCX di perangkat pengguna. Tidak ada layanan OCR berbayar. */
-import {categorize,institutionLooksIncomplete} from './classifier.js';
-import {recognizeLocalResult, prepareOCRZones, setOCRProgress} from './ocr-fast.js?v=4.47';
-import {normalizedLines, mergeZones} from './ocr-zones.js?v=4.47';
-import {scanNameUnderline,underlineScore,pdfNameBox} from './name-underline.js?v=4.47';
-import {alignTitleFormatting,pdfFontLooksItalic,titleHasTransliteration} from './title-format.js?v=4.47';
-import {readCoverWithGemini} from './gemini-cover-ocr.js?v=4.48';
-export {setOCRProgress} from './ocr-fast.js';
+import {categorize,institutionLooksIncomplete} from './classifier.js?v=4.55';
+import {recognizeLocalResult, prepareOCRZones, setOCRProgress} from './ocr-fast.js?v=4.55';
+import {normalizedLines, mergeZones} from './ocr-zones.js?v=4.55';
+import {scanNameUnderline,underlineScore,pdfNameBox} from './name-underline.js?v=4.55';
+import {alignTitleFormatting,pdfFontLooksItalic,titleHasTransliteration} from './title-format.js?v=4.55';
+import {readCoverWithGemini} from './gemini-cover-ocr.js?v=4.55';
+export {setOCRProgress} from './ocr-fast.js?v=4.55';
 
 export function withTimeout(promise,ms,label){
  let t;return Promise.race([Promise.resolve(promise),new Promise((_,reject)=>{t=setTimeout(()=>reject(new Error(`${label}: waktu proses melewati ${Math.round(ms/1000)} detik. Coba file lebih kecil atau ulangi.`)),ms);})]).finally(()=>clearTimeout(t));

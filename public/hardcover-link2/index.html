@@ -56,6 +56,7 @@
     <label class="field"><span>Judul dokumen <i>*</i></span><div class="rich-toolbar"><button type="button" class="format-btn" id="italicButton" title="Pilih beberapa kata lalu tekan Italic"><em>I</em> Italic</button><button type="button" class="format-btn" id="clearFormatting">Hapus italic</button><span>Pilih kata → Italic</span></div><div id="titleEditor" class="rich-editor" contenteditable="true" role="textbox" aria-label="Judul skripsi, bisa mengatur italic" spellcheck="false"></div><small>V4.37: Italic dari Word dan PDF yang memiliki bukti font dicoba dipertahankan; pada foto/scan periksa italic secara manual. Karakter transliterasi ā, ḥ, ṣ, ḍ, ṭ, ẓ, ‘, ’ tidak disederhanakan.</small></label>
     <p class="template-msg hidden" id="cdCoverHint">Cover CD: <strong>nama, NIM, dan judul wajib</strong>. Prodi serta bulan/tahun bersifat opsional seperti pada Word contoh. Kolom fakultas, universitas, dan jenis dokumen tidak dicetak pada Cover CD. Tidak perlu memilih ketebalan.</p>
     <p class="template-msg hidden" id="articleCoverHint">Cover Artikel: kertas <strong>475 × 320 mm</strong>, sampul depan di kanan dan belakang putih kosong; <strong>tanpa punggung dan tanpa logo, tetapi empat garis tanda kecil wajib tetap ada (2 atas, 2 bawah)</strong>. Tulisan ARTIKEL otomatis. Judul, nama, NIM, prodi, fakultas, universitas dan bulan/tahun mengikuti PDF referensi.</p>
+    <p class="template-msg hidden" id="artikelPolosHint">Artikel Polos V1: master 217 mm, kertas 480 × 330 mm, ketebalan otomatis 10 mm. Garis master tetap; seluruh tulisan punggung kosong. Jenis dokumen otomatis ARTIKEL.</p>
     <div class="fields-grid">
      <label class="field"><span>Nama mahasiswa <i>*</i></span><input name="nama" placeholder="Nama lengkap" required/></label>
      <label class="field"><span>Format nama pada sampul</span><span class="check-row"><input type="checkbox" name="nama_garis_bawah" id="nameUnderline"/><span><u>Garis bawah nama</u> (sesuai sumber)</span></span><small>Dicetak tepat di bawah nama mahasiswa pada cover depan. Bisa diubah manual jika foto/scan sulit dikenali.</small></label>
@@ -112,6 +113,7 @@
    <button class="cover-style" type="button" data-cover-style="softips"><span class="swatch swatch-softips"></span><strong>Soft Cover IPS</strong><small>330 × 210 mm • 5–10 mm</small></button>
    <button class="cover-style" type="button" data-cover-style="covercd"><span class="swatch swatch-cd"></span><strong>Cover CD</strong><small>137 × 137 mm • tanpa punggung</small></button>
    <button class="cover-style" type="button" data-cover-style="coverartikel"><span class="swatch swatch-plain"></span><strong>Cover Artikel — Tanpa Punggung</strong><small>475 × 320 mm • putih, tanpa logo</small></button>
+   <button class="cover-style" type="button" data-cover-style="artikelpolosv1"><span class="swatch swatch-plain"></span><strong>Artikel Polos V1 — 217 mm</strong><small>480 × 330 mm • punggung 10 mm kosong • tanpa logo</small></button>
     <a class="cover-style" href="./custom-scan.html" style="text-decoration:none;color:inherit;display:flex;flex-direction:column;justify-content:center"><span class="swatch" style="background:linear-gradient(90deg,#f8fafc 50%,#1458a8 50%)"></span><strong>Custom Scan — Ikuti Layout Asli</strong><small>Kampus lain • Rekonstruksi semua baris & posisi dari scan, editor bebas</small></a>
   </div>
   <label class="custom-color-row hidden" id="customColorRow">Warna latar cover: <input type="color" id="customColorPicker" value="#1458A8" aria-label="Pilih warna latar custom" /><span id="customColorCode">#1458A8</span></label>
@@ -167,7 +169,7 @@
     if(notice){notice.className='notice error';notice.textContent='Kesalahan proses: '+(event.reason?.message||String(event.reason));}
   });
 </script>
-<script type="module" src="./app.js?v=4.50"></script>
+<script type="module" src="./app.js?v=4.51"></script>
 <script>
 (function(){
  const dialog=document.getElementById('scanInspectDialog'),body=document.getElementById('scanInspectBody'),zoom=document.getElementById('scanInspectZoom');

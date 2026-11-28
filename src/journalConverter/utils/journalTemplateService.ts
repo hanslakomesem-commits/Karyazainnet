@@ -72,30 +72,27 @@ async function normalizeWithLibreOffice(draft: Blob, templateId: string): Promis
 export async function buildTemplateArticleWord(
   article: JournalArticle, templateId: string,
 ): Promise<TemplateBuildResult> {
+  return applyJournalMasterToWord(await buildJournalDocx(article), templateId, {
+    title: article.metadata.judul || '', author: article.metadata.nama || '',
+    affiliation: [article.metadata.prodi, article.metadata.instansi].filter(Boolean).join(', '),
+    email: article.metadata.email || '', abstractId: article.abstract.abstrakIndo || '',
+    abstractEn: article.abstract.abstrakEnglish || '', keywordsId: (article.abstract.keywordsIndo || []).join(', '),
+    keywordsEn: (article.abstract.keywordsEnglish || []).join(', '),
+  });
+}
+
+export async function applyJournalMasterToWord(word: Blob, templateId: string, metadata: Record<string,string>): Promise<TemplateBuildResult> {
   const selected = findJournalMaster(templateId);
   if (!selected) throw new Error('Pilih jurnal yang tersedia terlebih dahulu.');
-  const [word, master, rulesResp, engine] = await Promise.all([
-    buildJournalDocx(article), loadFile(assetUrl(selected.docx)),
+  const [master, rulesResp, engine] = await Promise.all([
+    loadFile(assetUrl(selected.docx)),
     fetch(assetUrl('rules.json')), loadEngine(),
   ]);
   if (!rulesResp.ok) throw new Error('Aturan jurnal gagal dimuat.');
   const rules = await rulesResp.json() as Record<string, Record<string, unknown>>;
   const rule = rules[templateId];
   if (!rule) throw new Error('Aturan jurnal terpilih tidak ditemukan.');
-  const metadata = {
-    title: article.metadata.judul || '',
-    author: article.metadata.nama || '',
-    affiliation: [article.metadata.prodi, article.metadata.instansi].filter(Boolean).join(', '),
-    email: article.metadata.email || '',
-    abstractId: article.abstract.abstrakIndo || '',
-    abstractEn: article.abstract.abstrakEnglish || '',
-    keywordsId: (article.abstract.keywordsIndo || []).join(', '),
-    keywordsEn: (article.abstract.keywordsEnglish || []).join(', '),
-    // Journal editorial metadata must not be invented:
-    phone: '', doi: '', volume: '', issue: '', publicationDate: '',
-    received: '', revised: '', accepted: '', published: '',
-  };
-  const interim = await engine.build(await word.arrayBuffer(), master, rule, metadata);
+  const interim = await engine.build(await word.arrayBuffer(), master, rule, {...metadata, phone:'', doi:'', volume:'', issue:'', publicationDate:'', received:'', revised:'', accepted:'', published:''});
   if (!interim.blob || interim.blob.size < 1000) throw new Error('Mesin template menghasilkan file kosong.');
   const saved = await normalizeWithLibreOffice(interim.blob, templateId);
   const warnings = Array.isArray(interim.details?.warnings) ? interim.details.warnings : [];

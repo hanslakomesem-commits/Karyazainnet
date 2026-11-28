@@ -50,10 +50,28 @@ export async function extractPdfText(
       let text = '';
       try {
         const textContent = await page.getTextContent();
-        text = (textContent.items || [])
-          .map((item: any) => item.str || '')
-          .join(' ')
-          .trim();
+        // Preserve physical lines: a heading must not be confused with a TOC entry or body text.
+        const lines: string[] = [];
+        let line = '';
+        let lastY: number | undefined;
+        for (const item of textContent.items as any[]) {
+          if (typeof item.str !== 'string') continue;
+          const y = item.transform?.[5];
+          const tolerance = Math.max(2, (Number(item.height) || 10) * 0.3);
+          if (line && typeof y === 'number' && typeof lastY === 'number' && Math.abs(y - lastY) > tolerance) {
+            lines.push(line.trim());
+            line = '';
+          }
+          if (item.str) line += (line ? ' ' : '') + item.str;
+          if (typeof y === 'number') lastY = y;
+          if (item.hasEOL) {
+            if (line.trim()) lines.push(line.trim());
+            line = '';
+            lastY = undefined;
+          }
+        }
+        if (line.trim()) lines.push(line.trim());
+        text = lines.join('\n');
       } catch (textError) {
         console.warn('[ZAIN.NET Link 3] Teks halaman tidak terbaca:', pageNumber, textError);
       }

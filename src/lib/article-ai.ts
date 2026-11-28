@@ -906,14 +906,27 @@ export function generatePlan(doc: ParsedDoc, analysis: any, opts: any = {}): Art
     );
     if (boundaries.length) end = Math.min(...boundaries);
     const arr: PlanItem[] = [];
-    for (let i = abs + 1; i < Math.min(end, abs + 28); i++) {
+    const keys: PlanItem[] = [];
+    let bodyStarted = false;
+    const authorKey = norm(analysis.meta?.author || '').toLowerCase();
+    for (let i = abs + 1; i < end; i++) {
       if (items[i].type !== 'p' || !norm(items[i].text)) continue;
       const t = norm(items[i].text);
-      if (/^(?:KATA\s+PENGANTAR|DAFTAR\s+ISI|BAB\s+I\b)$/i.test(t)) break;
-      arr.push({ index: i, role: /^KATA\s*KUNCI\b/i.test(t) ? 'keywords' : 'body', source: 'Abstrak', footnoteIds: items[i]?.footnoteIds || [] });
-      if (arr.reduce((n, x) => n + wc(items[x.index!].text), 0) > 650) break;
+      if (/^(?:ABSTRACT|ABSTRAK|KATA\s+PENGANTAR|DAFTAR\s+(?:ISI|TABEL|GAMBAR|LAMPIRAN)|PEDOMAN\s+TRANSLITERASI|BAB\s+[IVXLCDM0-9]+(?:\s|$)|PENDAHULUAN|LEMBAR\s+(?:PERSETUJUAN|PENGESAHAN))$/i.test(t) || /^BAB\s+[IVXLCDM0-9]+\b/i.test(t)) break;
+      const isKey = /^KATA\s*KUNCI\b/i.test(t);
+      // Remove only leading bibliographic identity, not substantive abstract paragraphs.
+      const citationIdentity = !bodyStarted && !isKey &&
+        /\b(?:19|20)\d{2}\b/.test(t) &&
+        /\b(?:SKRIPSI|TESIS|DISERTASI|THESIS)\b/i.test(t) &&
+        (/\b(?:PROGRAM\s+STUDI|PRODI|FAKULTAS|UNIVERSITAS|INSTITUT)\b/i.test(t) ||
+          (!!authorKey && t.toLowerCase().startsWith(authorKey)));
+      if (citationIdentity) continue;
+      if (!bodyStarted && !isKey && /^(?:NAMA|NIM|PROGRAM\s+STUDI|FAKULTAS|UNIVERSITAS|PEMBIMBING)\s*:/i.test(t)) continue;
+      const item: PlanItem = { index: i, role: isKey ? 'keywords' : 'body', source: 'Abstrak', footnoteIds: items[i]?.footnoteIds || [] };
+      if (isKey) keys.push(item);
+      else { arr.push(item); bodyStarted = true; }
     }
-    if (arr.length) sections.push({ id: 'abstract', title: 'ABSTRAK', items: arr });
+    if (arr.length || keys.length) sections.push({ id: 'abstract', title: 'ABSTRAK', items: [...arr, ...keys] });
   }
 
 function isThesisTitleDeclaration(text: string) {

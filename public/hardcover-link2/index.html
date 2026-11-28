@@ -165,13 +165,19 @@
     if(window.__zainnetAppBooted)return;
     const notice=document.getElementById('notice');
     if(notice){notice.className='notice error';notice.textContent='Aplikasi tidak berhasil memuat kode JavaScript. Periksa seluruh file JS di root GitHub (app.js, document-reader.js, classifier.js, ocr-fast.js, ocr-zones.js, pdf-engine.js). Refresh Ctrl+F5 setelah upload lengkap.';}
-  },4000));
+  },20000));
   window.addEventListener('unhandledrejection',event=>{
     const notice=document.getElementById('notice');
     if(notice){notice.className='notice error';notice.textContent='Kesalahan proses: '+(event.reason?.message||String(event.reason));}
   });
 </script>
-<script type="module" src="./app.js?v=4.53"></script>
+<script type="module">
+import('./app.js?v=4.54').catch(error=>{
+ const notice=document.getElementById('notice');
+ if(notice){notice.className='notice error';notice.textContent='Gagal memuat aplikasi V4.54: '+String(error?.stack||error?.message||error);}
+ window.__zainnetAppBooted=true;
+});
+</script>
 <script>
 (function(){
  const dialog=document.getElementById('scanInspectDialog'),body=document.getElementById('scanInspectBody'),zoom=document.getElementById('scanInspectZoom');

@@ -5,17 +5,18 @@
  * Important: Tinos is not the commercial Times New Roman face used in the
  * supplied PDF. Production printing still requires a proof and font review.
  */
-import {colorGuideGeometry, SOURCE_SPINE, mmPoint} from './guide-geometry.js?v=4.55';
-import {threeLineReferenceStatus, withinSpine} from './color-spine-profile.js?v=4.55';
+import {colorGuideGeometry, SOURCE_SPINE, mmPoint} from './guide-geometry.js?v=4.58';
+import {threeLineReferenceStatus, withinSpine} from './color-spine-profile.js?v=4.58';
 import {getAutomaticUnicodeFonts,getAutomaticUnicodeRegular} from './font-unicode.js?v=4.55';
 import {getDummyArialFontBytes} from './font-arial-compatible.js?v=4.55';
-import {DUMMY_SIZES,DUMMY_PAGE,dummySpineGeometry,chooseDummyBackText} from './dummybook-layout.js?v=4.55';
-import {IPS_SIZES,IPS_REFERENCE,ipsSpineGeometry} from './soft-ips-layout.js?v=4.55';
+import {DUMMY_SIZES,DUMMY_PAGE,dummySpineGeometry,chooseDummyBackText} from './dummybook-layout.js?v=4.58';
+import {IPS_SIZES,IPS_REFERENCE,ipsSpineGeometry} from './soft-ips-layout.js?v=4.58';
 import {CD_PAGE_MM,CD_PAGE_PT,CD_LAYOUT,assertCDData,computeCDTitle} from './cover-cd-layout.js?v=4.55';
 import {canonicalUniversity,plainCoverIdentity,normalizeCoverAcademicIdentity} from './classifier.js?v=4.55';
 import {PLAIN_V1,PLAIN_V2,PLAIN_V11,PLAIN_V22,PLAIN_VARIANTS,PLAIN_215_VARIANTS,plainFrontLayout,plainFrontFits} from './plain-variant-layout.js?v=4.55';
 const {PDFDocument, StandardFonts, degrees, rgb}=globalThis.PDFLib||{};
-const ALL=Array.from({length:19},(_,i)=>i+10);
+const ALL=Array.from({length:23},(_,i)=>i+6);
+const narrowMin=mm=>mm===6?4:mm<10?5:6;
 let LAYOUT=null,MASTER=null,COLOR_LOGO=null,UNIRA_MASTER=null,UNIRA_LOGO=null,UIM_LOGO=null,DUMMY_MASTER=null,IPS_MASTER=null;
 const pagePt={width:483*72/25.4,height:330*72/25.4};
 const PLAIN_PRINT_MM={width:480,height:330};
@@ -42,7 +43,11 @@ async function ensureAssets(){
  if(!PDFDocument)throw Error('Pustaka pdf-lib gagal dimuat. Cek internet untuk memuat pustaka statis CDN, kemudian refresh.');
  const [lo,ma,colorLogo,uimLogo,unira,uniraLogo]=await Promise.all([
   loadAsset('./assets/layout.json','json'),loadAsset('./assets/masters.pdf'),loadAsset('./uin_madura_logo_clean.png?v=4.44'),loadAsset('./uim_logo_clean.png?v=4.44'),loadAsset('./assets/unira_clean.pdf'),loadAsset('./assets/unira_logo_custom.png?v=4.22')]);
- LAYOUT=lo.templates;MASTER=ma;COLOR_LOGO=colorLogo;UIM_LOGO=uimLogo;UNIRA_MASTER=unira;UNIRA_LOGO=uniraLogo;
+ LAYOUT={...lo.templates};
+ // 6–9mm: keep the 10mm front and source page; redraw the fold marks at exact PRINT width.
+ for(let mm=6;mm<10;mm++){const ref=LAYOUT[10],right=ref.right,left=right-mmPt(mm)/(480/483),center=(left+right)/2,meta=mm===6?5:6;
+  LAYOUT[mm]={...ref,left,right,observed_mm:mm/(480/483),spine_type_x:center+meta*.555,spine_name_x:center-meta*.555,spine_type_pt:meta,spine_name_pt:meta,spine_year_x:center,spine_year_pt:8};}
+ MASTER=ma;COLOR_LOGO=colorLogo;UIM_LOGO=uimLogo;UNIRA_MASTER=unira;UNIRA_LOGO=uniraLogo;
 }
 export async function checkAssets(){await ensureAssets();return {thicknesses:ALL};}
 const NEAR=0.18;
@@ -310,12 +315,12 @@ export function plainSpineTitleGeometry(lengthsPt,layout){
 }
 export function chooseSpine(fonts,segs,mm,warnings,layout=LAYOUT?.[mm]){
  if(!layout)fail(`Data kalibrasi punggung ${mm} mm belum tersedia.`);
- const base=mm===10?8:9;
+ const base=mm<=10?8:9;
  const cy=layout.spine_title_center_y;
  if(!Number.isFinite(cy))fail(`Posisi punggung polos ${mm} mm tidak ditemukan.`);
  const maxLen=2*Math.min(cy-PLAIN_SPINE_TITLE_SAFE_TOP_PT,
                               PLAIN_SPINE_TITLE_SAFE_BOTTOM_PT-cy)-2*PLAIN_SPINE_TITLE_MARGIN_PT;
- for(const {rows,size} of spineRowPreferences(base,6,mm)){
+ for(const {rows,size} of spineRowPreferences(base,narrowMin(mm),mm)){
   try{
    const result=spineRows(fonts,segs,size,maxLen,rows,rows);
    const xs=spinePositions(size,mm,result.length,layout);
@@ -326,7 +331,7 @@ export function chooseSpine(fonts,segs,mm,warnings,layout=LAYOUT?.[mm]){
    return {result,xs,size,cy:geometry.centerTopPt,titleBoundsPt:{top:Math.min(...geometry.topPt),bottom:Math.max(...geometry.bottomPt)}};
   }catch(e){if(!(e instanceof PDFPreflightError))throw e;}
  }
- fail(`Judul tidak muat dalam zona aman punggung POLOS ${mm} mm (minimal 6 pt, maksimal 3 baris). Periksa judul sebelum dicetak.`);
+ fail(`Judul tidak muat dalam zona aman punggung POLOS ${mm} mm (minimal ${narrowMin(mm)} pt, maksimal 3 baris). Periksa judul sebelum dicetak.`);
 }
 export function nameUnderlineEnabled(data){return data?.nama_garis_bawah===true || data?.nama_garis_bawah==='true';}
 function single(page,fonts,text,size,cx,y,maxWidth,label,warnings,minFont=size,rotated=false,ink=BLACK,underline=false){
@@ -352,11 +357,11 @@ function single(page,fonts,text,size,cx,y,maxWidth,label,warnings,minFont=size,r
  */
 export function plainSpineYearLayout(mm,layout){
  mm=Number(mm);
- if(!Number.isInteger(mm)||mm<10||mm>28||!layout||
+ if(!Number.isInteger(mm)||mm<6||mm>28||!layout||
      !Number.isFinite(layout.left)||!Number.isFinite(layout.right)||
      !Number.isFinite(layout.spine_year_x)||!Number.isFinite(layout.spine_year_y))
     throw new PDFPreflightError('Kalibrasi tahun punggung Polos tidak tersedia.');
- const size=mm===10?10.5:mm===11?11:12;
+ const size=mm<10?Math.min(10,mm+2):mm===10?10.5:mm===11?11:12;
  const x=mm<=11?(layout.left+layout.right)/2:layout.spine_year_x;
  const margin=1.0;
  // Konservatif: ruang horizontal per sisi minimal 0.6 x font + 1 pt.
@@ -367,8 +372,9 @@ export function plainSpineYearLayout(mm,layout){
 
 async function generatePlainPDF(data,mm,variant=PLAIN_V1,blankSpine=false){
  mm=Number(mm);const segs=validate(data,mm);const conf=LAYOUT[mm],warnings=[];
+ if(mm<10)warnings.push(`Polos ${mm} mm: garis lipatan dihitung geometris dari master 10 mm; cetak uji skala 100%.`);
  const doc=await PDFDocument.create();const src=await PDFDocument.load(MASTER);
- if(src.getPageCount()!==ALL.length)fail('Jumlah master PDF tidak sama dengan konfigurasi 19 ukuran.');
+ if(src.getPageCount()!==19)fail('Jumlah master PDF tidak sama dengan konfigurasi 19 ukuran.');
  const [page]=await doc.copyPages(src,[conf.page]);doc.addPage(page);
  if(Math.abs(page.getWidth()-pagePt.width)>.55||Math.abs(page.getHeight()-pagePt.height)>.55)fail('Ukuran master bukan 483 × 330 mm.');
  const fonts=await getFonts(doc,warnings);
@@ -406,8 +412,8 @@ async function generatePlainPDF(data,mm,variant=PLAIN_V1,blankSpine=false){
  if(!blankSpine){
  spine=chooseSpine(fonts,segs,mm,warnings);
  for(let i=0;i<spine.result.length;i++)renderLine(page,fonts,spine.result[i],spine.size,spine.xs[i],spine.cy??conf.spine_title_center_y,true);
- single(page,fonts,upper(data.jenis_dokumen),conf.spine_type_pt,conf.spine_type_x,conf.spine_type_y,135,'Jenis dokumen punggung',warnings,6,true);
- single(page,fonts,upper(data.nama),conf.spine_name_pt,conf.spine_name_x,conf.spine_name_y,175,'Nama punggung',warnings,6,true);
+ single(page,fonts,upper(data.jenis_dokumen),conf.spine_type_pt,conf.spine_type_x,conf.spine_type_y,135,'Jenis dokumen punggung',warnings,narrowMin(mm),true);
+ single(page,fonts,upper(data.nama),conf.spine_name_pt,conf.spine_name_x,conf.spine_name_y,175,'Nama punggung',warnings,narrowMin(mm),true);
  yearPlacement=(variant===PLAIN_V1||variant===PLAIN_V11)?plainSpineYearLayout(mm,conf):
    {size:conf.spine_year_pt,x:conf.spine_year_x,y:conf.spine_year_y};
  // Untuk V1 jangan mengecilkan tahun 12 pt secara diam-diam. Jika tulisan
@@ -599,7 +605,7 @@ async function requireArabicFont(){
 }
 async function generateArabicCover(data,mm,mode='coverbarabv1'){
  const identityOffset=mode==='coverbarabv2'?232.96:0;
- mm=Number(mm);if(!ALL.includes(mm))fail('Ketebalan harus 10–28 mm.');
+ mm=Number(mm);if(!ALL.includes(mm))fail('Ketebalan harus 6–28 mm.');
  for(const key of ['judul','nama','nim','prodi','universitas','jenis_dokumen','bulan_tahun'])if(!norm(data[key]))fail('Kolom '+key+' belum diisi.');
  await requireArabicFont();
  const doc=await PDFDocument.create(),w=mmPt(475),h=mmPt(320),page=doc.addPage([w,h]);
@@ -638,15 +644,15 @@ async function generateArabicCover(data,mm,mode='coverbarabv1'){
  const prodi=clean(data.prodi),faculty=clean(data.fakultas);
  const footer=[/^قسم\s/u.test(prodi)?prodi:'قسم '+prodi,faculty?(/^(?:من\s+)?كلية\s/u.test(faculty)?faculty:'من كلية '+faculty):'',data.universitas,data.kota,digits(data.bulan_tahun)].filter(Boolean);
  for(let i=0;i<footer.length;i++)await line(footer[i],18,cx,807-(footer.length-1-i)*30.35,550);
- const spineSize=mm<=12?8:9;
- let spineRows=wrap(data.judul,spineSize,400);
- if(spineRows.length>3)fail('Judul punggung Arab melebihi tiga baris. Periksa judul atau pilih punggung lebih lebar.');
- const pitch=spineSize+1;
- if(spineRows.length*pitch>mmPt(mm)-3)fail('Judul punggung tidak muat pada ketebalan terpilih.');
+ let spineSize=mm<=12?8:9,spineRows=[],pitch=0;
+ for(;spineSize>=narrowMin(mm);spineSize-=.5){const candidate=wrap(data.judul,spineSize,400),step=spineSize*1.2;
+  if(candidate.length<=3&&candidate.every(s=>measure(s,spineSize)<=400)&&(candidate.length-1)*step+spineSize*1.25<=mmPt(mm)-2){spineRows=candidate;pitch=step;break;}}
+ if(!spineRows.length)fail('Judul punggung Arab tidak muat pada ketebalan terpilih. Periksa judul atau pilih punggung lebih lebar.');
  for(let i=0;i<spineRows.length;i++)await line(spineRows[i],spineSize,center+(i-(spineRows.length-1)/2)*pitch,595,400,true,spineSize);
- await line(data.jenis_dokumen,8,center-4.5,291,125,true,7);
- await line(data.nama,8,center+4.5,291,125,true,7);
- await line(digits(data.bulan_tahun),10,center,119,120,true,8);
+ const meta=mm<10?Math.min(6,spineSize):8,metaPitch=mm<10?meta*1.2:9;
+ await line(data.jenis_dokumen,meta,center-metaPitch/2,291,125,true,mm<10?narrowMin(mm):7);
+ await line(data.nama,meta,center+metaPitch/2,291,125,true,mm<10?narrowMin(mm):7);
+ await line(digits(data.bulan_tahun),mm<10?8:10,center,119,120,true,mm<10?6:8);
  canvas.width=0;canvas.height=0;
  return {bytes:await doc.save(),warnings:['Teks Arab dirender RTL menggunakan font lokal Traditional Arabic pada 576 dpi; periksa hasil cetak pertama.'],details:{mode,mm,paper_mm:COLOR_PRINT_MM,spine_lines:spineRows.length,spine_font_pt:spineSize,guide_left:left,guide_right:right}};
 }
@@ -766,11 +772,11 @@ export function colorTitleMaxLengthPt(safety=2){
  */
 export function colorSpine(fonts,segs,mm,warnings){
  const {right,left,center:middle}=colorGuideGeometry(mm);
- const base=mm===10?8:9;
+ const base=mm<=10?8:9;
  const maxLineLength=colorTitleMaxLengthPt();
  const centerTop=COLOR_SPINE_TITLE_CENTER_TOP_PT;
  let lastError='';
- for(const choice of colorSpinePreferences(mm,base,6)){
+ for(const choice of colorSpinePreferences(mm,base,narrowMin(mm))){
   try{
    const lines=spineRows(fonts,segs,choice.size,maxLineLength,choice.rows,choice.rows);
    if(!withinSpine(choice.size,lines.length,right-left,1.1))continue;
@@ -897,9 +903,9 @@ async function generateColorPDF(data,mm,mode,customColor,customLogo=null){
  const metadata=colorSpineMetadataLanes(mm,spine.size);
  if(Math.abs(metadata.size-spine.size)>.01)
   warnings.push(`Font nama/jenis dokumen punggung warna disesuaikan ke ${metadata.size} pt.`);
- single(page,fonts,upper(data.jenis_dokumen),metadata.size,metadata.typeX,661,100,'Jenis dokumen punggung warna',warnings,6,true,textInk);
- single(page,fonts,upper(data.nama),metadata.size,metadata.nameX,661,175,'Nama punggung warna',warnings,6,true,textInk);
- single(page,fonts,year,Math.min(8,metadata.size),spine.middle,798,75,'Tahun punggung warna',warnings,6,true,textInk);
+ single(page,fonts,upper(data.jenis_dokumen),metadata.size,metadata.typeX,661,100,'Jenis dokumen punggung warna',warnings,narrowMin(mm),true,textInk);
+ single(page,fonts,upper(data.nama),metadata.size,metadata.nameX,661,175,'Nama punggung warna',warnings,narrowMin(mm),true,textInk);
+ single(page,fonts,year,Math.min(8,metadata.size),spine.middle,798,75,'Tahun punggung warna',warnings,narrowMin(mm),true,textInk);
  const out=new Uint8Array(await doc.save({useObjectStreams:true}));
  const reread=await PDFDocument.load(out);
  if(reread.getPageCount()!==1||Math.abs(reread.getPage(0).getWidth()-mmPt(475))>.3||Math.abs(reread.getPage(0).getHeight()-mmPt(320))>.3)fail('PDF warna gagal validasi ukuran 475 × 320 mm.');
@@ -926,7 +932,7 @@ export const UNIRA_REFERENCE=Object.freeze({
 });
 export function uniraSpineGeometry(mm){
  mm=Number(mm);
- if(!ALL.includes(mm))throw new PDFPreflightError('UNIRA: ketebalan hanya 10–28 mm.');
+ if(!ALL.includes(mm))throw new PDFPreflightError('UNIRA: ketebalan hanya 6–28 mm.');
  const u=UNIRA_REFERENCE,delta=mmPt(mm-u.baseMm);
  const leftGuides=u.leftGuides.map(v=>v-delta),rightGuides=[...u.rightGuides];
  const left=leftGuides.at(-1),right=rightGuides[0],center=(left+right)/2;
@@ -958,7 +964,7 @@ export function chooseUniraSpine(fonts,segs,mm,warnings){
  const geom=uniraSpineGeometry(mm),u=UNIRA_REFERENCE;
  const base=mm<=12?8:9;
  const maxLen=2*Math.min(u.spineTitleCenterTopPt-u.spineSafeTopPt,u.spineSafeBottomPt-u.spineTitleCenterTopPt)-4;
- for(const {rows,size} of colorSpinePreferences(mm,base,6)){
+ for(const {rows,size} of colorSpinePreferences(mm,base,narrowMin(mm))){
   try{
    const lines=spineRows(fonts,segs,size,maxLen,rows,rows);
    if(!withinSpine(size,lines.length,geom.right-geom.left,1.2))continue;
@@ -1008,10 +1014,10 @@ async function generateUniraPDF(data,mm){
  const spine=chooseUniraSpine(fonts,segs,mm,warnings);
  for(let i=0;i<spine.lines.length;i++)renderLine(page,fonts,spine.lines[i],spine.size,spine.xs[i],spine.centerTop,true,BLACK);
  single(page,fonts,upper(data.jenis_dokumen),8,g.center,116.4,140,'Jenis dokumen punggung UNIRA',warnings,6,true,BLACK);
- const metaSize=mm<=12?6.9:9;
- const pitch=mm<=12?6.2:Math.min(9,mmPt(mm)/3.1);
- single(page,fonts,upper(data.nama),metaSize,g.center+pitch/2,673,180,'Nama punggung UNIRA',warnings,6,true,BLACK);
- single(page,fonts,`NPM. ${norm(data.nim)}`,metaSize,g.center-pitch/2,673,175,'NPM punggung UNIRA',warnings,6,true,BLACK);
+ const metaSize=mm<10?Math.min(6,spine.size):mm<=12?6.9:9;
+ const pitch=mm<10?metaSize*1.11:mm<=12?6.2:Math.min(9,mmPt(mm)/3.1);
+ single(page,fonts,upper(data.nama),metaSize,g.center+pitch/2,673,180,'Nama punggung UNIRA',warnings,narrowMin(mm),true,BLACK);
+ single(page,fonts,`NPM. ${norm(data.nim)}`,metaSize,g.center-pitch/2,673,175,'NPM punggung UNIRA',warnings,narrowMin(mm),true,BLACK);
  // User-supplied replacement UNIVERSITY MADURA crest with transparency.
  // Embed PNG alpha natively; do not composite to black or white backgrounds.
  // Spine media stay fixed vertically across 10–28 mm; only X tracks center.
@@ -1046,7 +1052,7 @@ export const UIM_REFERENCE=Object.freeze({
 const UIM_BACKGROUND=MAROON;
 export function uimSpineGeometry(mm){
  mm=Number(mm);
- if(!ALL.includes(mm))throw new PDFPreflightError('UIM: ketebalan hanya 10–28 mm.');
+ if(!ALL.includes(mm))throw new PDFPreflightError('UIM: ketebalan hanya 6–28 mm.');
  const r=UIM_REFERENCE,delta=mmPt(mm-r.baseMm);
  const leftGuides=r.leftGuides.map(x=>x-delta),rightGuides=[...r.rightGuides];
  const left=leftGuides.at(-1),right=rightGuides[0],center=(left+right)/2;
@@ -1078,7 +1084,7 @@ export function drawUimGuides(page,mm,warnings=[],background=UIM_BACKGROUND,inse
 export function chooseUimSpine(fonts,segs,mm,warnings){
  const g=uimSpineGeometry(mm),u=UIM_REFERENCE;
  const base=mm<=12?8:9,maxLen=2*Math.min(u.spineTitleCenterTopPt-u.spineSafeTopPt,u.spineSafeBottomPt-u.spineTitleCenterTopPt)-4;
- for(const {rows,size} of colorSpinePreferences(mm,base,6)){
+ for(const {rows,size} of colorSpinePreferences(mm,base,narrowMin(mm))){
   try{
    const lines=spineRows(fonts,segs,size,maxLen,rows,rows);
    if(!withinSpine(size,lines.length,g.right-g.left,1.1))continue;
@@ -1135,10 +1141,10 @@ async function generateUimPDF(data,mm,custom=null){
  for(let i=0;i<frontStack.length;i++)single(page,fonts,frontStack[i],12,cx,baseTop+i*gap,390,`Identitas depan UIM baris ${i+1}`,warnings,8.5,false,textInk);
  const spine=chooseUimSpine(fonts,segs,mm,warnings);
  spine.lines.forEach((line,i)=>renderLine(page,fonts,line,spine.size,spine.xs[i],spine.centerTop,true,textInk));
- const metaSize=mm<=12?7:9,metaPitch=metaSize*1.11;
+ const metaSize=mm<10?Math.min(6,spine.size):mm<=12?7:9,metaPitch=metaSize*1.11;
  if(!withinSpine(metaSize,2,geom.right-geom.left,1.1))fail('Nama & jenis dokumen UIM tidak muat di punggung.');
- single(page,fonts,upper(data.jenis_dokumen),metaSize,geom.center+metaPitch/2,673,105,'Jenis dokumen punggung UIM',warnings,6,true,textInk);
- single(page,fonts,upper(data.nama),metaSize,geom.center-metaPitch/2,673,180,'Nama punggung UIM',warnings,6,true,textInk);
+ single(page,fonts,upper(data.jenis_dokumen),metaSize,geom.center+metaPitch/2,673,105,'Jenis dokumen punggung UIM',warnings,narrowMin(mm),true,textInk);
+ single(page,fonts,upper(data.nama),metaSize,geom.center-metaPitch/2,673,180,'Nama punggung UIM',warnings,narrowMin(mm),true,textInk);
  const year=(norm(data.bulan_tahun).match(/\b\d{4}\b/u)||[])[0]||norm(data.bulan_tahun);
  single(page,fonts,year,mm<=11?9.5:10,geom.center,803,70,'Tahun punggung UIM',warnings,8,true,textInk);
  const bytes=new Uint8Array(await doc.save({useObjectStreams:true}));
@@ -1196,7 +1202,7 @@ function drawJustifiedBackLine(page,font,line,size,x,y,width,justify){
  for(const w of words){page.drawText(w,{x:pos,y:page.getHeight()-y,size,font,color:BLACK});pos+=font.widthOfTextAtSize(w,size)+gap;}
 }
 async function generateDummyPDF(data,mm){
- mm=Number(mm);if(!DUMMY_SIZES.includes(mm))fail('Dummybook hanya tersedia ukuran 5–10 mm.');
+ mm=Number(mm);if(!DUMMY_SIZES.includes(mm))fail('Dummybook hanya tersedia ukuran 6–28 mm.');
  const segs=validate(data,10),warnings=[];
  const pars=String(data.abstract_text||'').split(/\n\s*\n/u).map(p=>p.replace(/\s+/gu,' ').trim()).filter(Boolean);
  if(!pars.length)fail('Abstrak belum ada. Baca abstrak asli dari PDF/DOCX lengkap atau isi kolom abstrak.');
@@ -1206,6 +1212,14 @@ async function generateDummyPDF(data,mm){
  if(src.getPageCount()!==6)fail('Master Dummybook baru harus berisi enam pilihan ukuran 5–10 mm.');
  const g=dummySpineGeometry(mm);
  const [page]=await doc.copyPages(src,[g.page]);doc.addPage(page);
+ if(mm>10){
+  // New marks on blank top/bottom print strips; front master stays fixed.
+  const h=page.getHeight(),w=page.getWidth(),white=rgb(1,1,1);
+  page.drawRectangle({x:0,y:0,width:w,height:65,color:white});page.drawRectangle({x:0,y:h-65,width:w,height:65,color:white});
+  const outerL=Math.max(12,g.left-mmPt(190)),outerR=Math.min(w-12,g.right+mmPt(190));
+  for(const x of [outerL,g.left-mmPt(7),g.left,g.right,g.right+mmPt(7),outerR])for(const y of [30,h-35])page.drawLine({start:{x,y},end:{x,y:y+5},thickness:.7,color:BLACK});
+  warnings.push(`Dummybook ${mm} mm: penanda baru dihitung dari master 10 mm. Sisi belakang menyesuaikan ruang kertas 420 mm; wajib cetak uji 100%.`);
+ }
  if(Math.abs(page.getWidth()-DUMMY_PAGE.widthPt)>.6||Math.abs(page.getHeight()-DUMMY_PAGE.heightPt)>.6)fail('Master Dummybook bukan 420×297 mm.');
  const fonts=await getDummyFonts(doc,warnings);
  const spine=dummyTitleSpine(fonts,segs,mm,warnings);
@@ -1319,7 +1333,7 @@ function ipsGuides(page,g){
 export function ipsSpine(fonts,segs,mm,warnings=[]){return ipsTitleSpine(fonts,segs,mm,warnings);}
 async function generateSoftIPSPDF(data,mm){
  mm=Number(mm);
- if(!IPS_SIZES.includes(mm))fail('Soft Cover IPS: punggung tersedia 5–10 mm.');
+ if(!IPS_SIZES.includes(mm))fail('Soft Cover IPS: punggung tersedia 6–28 mm.');
  const segs=validate(data,10),warnings=[];
  if(!IPS_MASTER)IPS_MASTER=await loadAsset('./assets/soft_ips_clean.pdf');
  const src=await PDFDocument.load(IPS_MASTER),doc=await PDFDocument.create();
@@ -1360,6 +1374,7 @@ async function generateSoftIPSPDF(data,mm){
  single(page,fonts,upper(data.jenis_dokumen),metaPt,g.center+metaPitch/2,391,88,'Jenis punggung IPS',warnings,3.5,true,BLACK);
  single(page,fonts,year,metaPt,g.center,493,78,'Tahun punggung IPS',warnings,3.5,true,BLACK);
  if(mm!==5)warnings.push(`Ketebalan IPS ${mm} mm dihitung dari referensi 5 mm. Wajib cetak uji skala 100%.`);
+ if(g.outerAdjusted)warnings.push('Tanda potong luar kiri IPS digeser agar tetap di dalam kertas; lebar panel belakang berkurang, lipatan punggung tetap tepat.');
  const bytes=new Uint8Array(await doc.save({useObjectStreams:true}));
  const verify=await PDFDocument.load(bytes);
  if(verify.getPageCount()!==1||Math.abs(verify.getPage(0).getWidth()-IPS_REFERENCE.pageWidthPt)>.4||Math.abs(verify.getPage(0).getHeight()-IPS_REFERENCE.pageHeightPt)>.4)fail('Hasil PDF Soft Cover IPS gagal verifikasi halaman dan ukuran.');
@@ -1497,7 +1512,7 @@ export async function generatePDF(data,mm,mode='polos',customColor=null,customLo
  const articlePlain=c.type==='artikelpolosv1';
  if(!articlePlain&&!PLAIN_VARIANTS.includes(c.type))return generateColorPDF(data,mm,c.type,c.color,customLogo);
  const variant=articlePlain?PLAIN_V1:c.type;
- if(articlePlain){mm=10;data={...data,jenis_dokumen:'ARTIKEL'};}
+ if(articlePlain){data={...data,jenis_dokumen:'ARTIKEL'};}
  const plain=await generatePlainPDF(data,mm,variant,articlePlain);
  let out=await resizePlainToPrint(plain.bytes);
  let trim215=null;

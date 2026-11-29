@@ -27,13 +27,13 @@ export const COLOR_THREE_LINE_REFS=Object.freeze([
 export const MEASURED_THREE_LINE_SIZES=new Set(COLOR_THREE_LINE_REFS.map(r=>r.mm));
 export function threeLineReferenceStatus(mm){
  const t=Number(mm);
- if(!Number.isInteger(t)||t<10||t>28)throw Error('Ketebalan harus 10–28 mm.');
+ if(!Number.isInteger(t)||t<6||t>28)throw Error('Ketebalan harus 6–28 mm.');
  const ref=COLOR_THREE_LINE_REFS.find(r=>r.mm===t);
  return {mm:t,referenceAvailable:!!ref,referencePage:ref?.page??null,
    sampleFontPt:ref?.sampleFontPt??null, source:ref?.source??null,
    sourcePage:ref?.sourcePage??null, measuredWidthMm:ref?.measuredWidthMm??null,
    paper:'475 × 320 mm',titleRows:3,frontLayout:'PILIHAN WARNA.pdf',
-   warning:ref?.frontShiftMm?`Contoh ${t} mm menggeser cover depan ${ref.frontShiftMm} mm. Hanya data punggungnya dipakai; depan tetap master warna lama.`:null};
+   warning:!ref?`Ukuran ${t} mm dihitung geometris, belum memiliki PDF acuan; cetak uji 100%.`:ref?.frontShiftMm?`Contoh ${t} mm menggeser cover depan ${ref.frontShiftMm} mm. Hanya data punggungnya dipakai; depan tetap master warna lama.`:null};
 }
 /** Real font body may extend either side of the baseline on a rotated row. */
 export function spineTextSpan(size,count,pitchRatio=1.11,fontBodyRatio=1.15){

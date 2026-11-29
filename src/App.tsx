@@ -1477,6 +1477,51 @@ function AcademicHubMainApp({ onNavigateToPath, initialToolId }: { onNavigateToP
   // ZAINNET_LINK7_QUOTA_SERVER_GUARD_20261112
   // Wallet purchase: atomically debit money AND credit quota in Supabase.
   // Never save { __academic_increment: 1 } into academic_documents as a JSON value.
+  // Always verify the current account with Auth before reading Link 7 quota or paying.
+  // Recover only through the SDK; never authorize with a cached role, quota or token alone.
+  const verifyLink7Identity = async (expectedUid: string) => {
+    const client = database();
+    const failLogin = () => {
+      setCheckoutTarget(null);
+      setActiveTool(null);
+      setShowLoginModal(true);
+      return new Error('Sesi akun Supabase sudah tidak berlaku. Silakan keluar dan masuk kembali dengan akun reseller yang sama.');
+    };
+    const authRejected = (e: any) => e?.status === 401 || e?.status === 403 ||
+      ['bad_jwt','session_expired','session_not_found','refresh_token_not_found','refresh_token_already_used'].includes(e?.code) ||
+      e?.name === 'AuthSessionMissingError';
+    const describe = (e: any) => e?.message || 'Periksa koneksi internet.';
+    const first = await client.auth.getSession();
+    if (first.error) {
+      if (authRejected(first.error)) throw failLogin();
+      throw new Error('Sesi belum bisa diperiksa: '+describe(first.error));
+    }
+    let session = first.data.session;
+    if (!session || session.user.id !== expectedUid) throw failLogin();
+    let verified = await client.auth.getUser(session.access_token);
+    if (verified.error && authRejected(verified.error)) {
+      // The SDK serializes refreshes and persists the rotated token.
+      const refreshed = await client.auth.refreshSession();
+      if (refreshed.error) {
+        if (authRejected(refreshed.error)) throw failLogin();
+        throw new Error('Pembaruan sesi gagal: '+describe(refreshed.error));
+      }
+      session = refreshed.data.session;
+      if (!session || session.user.id !== expectedUid) throw failLogin();
+      verified = await client.auth.getUser(session.access_token);
+    } else if (verified.error && (verified.error.status === 0 || verified.error.status >= 500 ||
+      verified.error.name === 'AuthRetryableFetchError')) {
+      // One retry of the read-only identity request, not of a payment.
+      verified = await client.auth.getUser(session.access_token);
+    }
+    if (verified.error) {
+      if (authRejected(verified.error)) throw failLogin();
+      throw new Error('Server Auth Supabase belum dapat dihubungi: '+describe(verified.error));
+    }
+    if (!verified.data.user || verified.data.user.id !== expectedUid) throw failLogin();
+    return verified.data.user;
+  };
+
   const handlePayWithWallet = async (target: CheckoutTarget, quantity: number, totalCost: number) => {
     if (!user) { setShowLoginModal(true); return; }
     if (target.type !== 'tool' && target.type !== 'category') {
@@ -1485,6 +1530,7 @@ function AcademicHubMainApp({ onNavigateToPath, initialToolId }: { onNavigateToP
     }
     const orderId = `WALLET-${Date.now().toString(36).toUpperCase()}-${Math.floor(100 + Math.random() * 900)}`;
     try {
+      if (target.type === 'tool' && String(target.id) === 'art-7') await verifyLink7Identity(user.uid);
       const { data, error } = await database().rpc('academic_wallet_purchase', {
         p_id: orderId, p_kind: target.type, p_item: String(target.id),
         p_quantity: quantity, p_expected_total: totalCost,
@@ -1522,8 +1568,7 @@ function AcademicHubMainApp({ onNavigateToPath, initialToolId }: { onNavigateToP
     if (userRole === 'admin' && verifiedAdminUid === user.uid) { setActiveTool(tool); return; }
     try {
       const client = database();
-      const { data: identity, error: identityError } = await client.auth.getUser();
-      if (identityError || identity.user?.id !== user.uid) throw new Error('Login Supabase perlu diperbarui.');
+      const identity = await verifyLink7Identity(user.uid);
       const [quotaRes, trialRes] = await Promise.all([
         client.from('academic_documents').select('payload').eq('path', `users/${user.uid}/data/quotas`).maybeSingle(),
         client.from('academic_documents').select('payload').eq('path', `users/${user.uid}/data/reseller_trials`).maybeSingle(),
@@ -1535,7 +1580,7 @@ function AcademicHubMainApp({ onNavigateToPath, initialToolId }: { onNavigateToP
       const trialData = (trialRes.data?.payload || {}) as ResellerTrials;
       const usedRaw = (trialData as any)[tool.id];
       const used = typeof usedRaw === 'number' && Number.isSafeInteger(usedRaw) && usedRaw >= 0 ? usedRaw : 0;
-      const free = identity.user?.app_metadata?.academic_role === 'reseller' && used < RESELLER_MAX_FREE_TRIALS;
+      const free = identity.app_metadata?.academic_role === 'reseller' && used < RESELLER_MAX_FREE_TRIALS;
       setUserQuotas({ ...fresh, [tool.id]: paid });
       setResellerTrials(trialData);
       if (paid > 0 || free) setActiveTool(tool);

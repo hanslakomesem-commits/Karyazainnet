@@ -3,7 +3,7 @@
  * Only the first six reference pages (spines 5..10 mm) are used.
  * Source pages retain original front cover art, crop marks and guides.
  */
-export const DUMMY_SIZES=Object.freeze([5,6,7,8,9,10]);
+export const DUMMY_SIZES=Object.freeze(Array.from({length:23},(_,i)=>i+6));
 export const DUMMY_PAGE=Object.freeze({
  widthPt:420*72/25.4,heightPt:297*72/25.4,
  backXPt:174.8,backWidthPt:300,backTopPt:264,backBottomPt:579,
@@ -15,8 +15,8 @@ const refs=[
  [586.5951,609.2722],[583.4769,608.9888],[580.9258,609.2722]
 ];
 export function dummySpineGeometry(mm){
- mm=Number(mm);if(!DUMMY_SIZES.includes(mm))throw Error('Punggung Dummybook hanya 5–10 mm');
- const page=mm-5,[left,right]=refs[page],widthPt=right-left;
+ mm=Number(mm);if(!DUMMY_SIZES.includes(mm))throw Error('Punggung Dummybook hanya 6–28 mm');
+ const page=Math.min(mm,10)-5,[sourceLeft,right]=refs[page],left=mm>10?right-mm*72/25.4:sourceLeft,widthPt=right-left;
  if(Math.abs(widthPt*25.4/72-mm)>.06)throw Error('Ukuran punggung tidak cocok dengan PDF referensi');
  return {mm,left,right,center:(left+right)/2,widthPt,page};
 }

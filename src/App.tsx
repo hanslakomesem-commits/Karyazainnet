@@ -330,6 +330,34 @@ function AcademicHubMainApp({ onNavigateToPath, initialToolId }: { onNavigateToP
 
   // Active tool opened in iframe modal
   const [activeTool, setActiveTool] = useState<ToolItem | null>(null);
+  const [link7Hold,setLink7Hold]=useState<{id:string;uid:string;amount:number;expiresAt:string}|null>(null);
+  const link7HoldRef=useRef<typeof link7Hold>(null);
+  const [link7RefundBusy,setLink7RefundBusy]=useState(false);
+  const updateLink7Hold=(hold:typeof link7Hold)=>{link7HoldRef.current=hold;setLink7Hold(hold);};
+  useEffect(()=>{
+    let active=true;
+    const uid=user?.uid;
+    updateLink7Hold(null);
+    if(uid) void (async()=>{
+      const {data,error}=await database().rpc('academic_link7_current');
+      if(active&&!error&&data?.id)updateLink7Hold({...data,uid});
+    })().catch(console.warn);
+    return()=>{active=false;};
+  },[user?.uid]);
+  const refundLink7Hold=async()=>{
+    const hold=link7HoldRef.current;
+    if(!hold||hold.uid!==user?.uid||link7RefundBusy)return;
+    setLink7RefundBusy(true);
+    try{
+      const {data,error}=await database().rpc('academic_link7_cancel',{p_id:hold.id});
+      if(error)throw error;
+      setUserWalletBalance(Number(data.balance));
+      localStorage.setItem('zain_wallet_'+hold.uid,String(data.balance));
+      updateLink7Hold(null);
+      alert(data.status==='refunded'?'Saldo transaksi Link 7 sudah dikembalikan.':'Transaksi ini sudah selesai; saldo tidak dikembalikan.');
+    }catch(e:any){alert('Pengembalian saldo belum terkonfirmasi: '+(e?.message||'Periksa koneksi.'));}
+    finally{setLink7RefundBusy(false);}
+  };
 
   // Modal peringatan modul berbasis link iframe khusus admin
   const [selectedIframeLockedTool, setSelectedIframeLockedTool] = useState<ToolItem | null>(null);
@@ -1380,10 +1408,21 @@ function AcademicHubMainApp({ onNavigateToPath, initialToolId }: { onNavigateToP
         throw new Error('Identitas sesi tidak sesuai dengan akun Supabase.');
       }
       const verifiedSession = { ...finished, status: 'completed', completedAt: Date.now() };
-      const { data, error } = await database().rpc('academic_complete_session', {
-        p_session: verifiedSession,
-        p_details: details || (tool.id === 'plag-2' ? 'Revisi Menu 5 Link 2 siap; unduhan DOCX diminta' : 'Paket artikel Link 7 siap; unduhan ZIP diminta')
-      });
+      const hold=tool.id==='art-7'&&link7HoldRef.current?.uid===user.uid?link7HoldRef.current:null;
+      const p_details=details||(tool.id==='plag-2'?'Revisi Menu 5 Link 2 siap; unduhan DOCX diminta':'Unduhan artikel Link 7 dikonfirmasi pengguna');
+      const { data, error } = hold
+        ? await database().rpc('academic_link7_finish',{p_id:hold.id,p_session:verifiedSession,p_details})
+        : await database().rpc('academic_complete_session',{p_session:verifiedSession,p_details});
+      if(!error&&hold){
+        updateLink7Hold(null);
+        setUserWalletBalance(Number(data.balance));
+        localStorage.setItem('zain_wallet_'+user.uid,String(data.balance));
+        if(data.purchase){
+          setPurchases(prev=>[data.purchase,...prev.filter(p=>p.id!==data.purchase.id)]);
+          setAllPurchasesForAdmin(prev=>[data.purchase,...prev.filter(p=>p.id!==data.purchase.id)]);
+        }
+        void getDoc(doc(db,'users',user.uid,'data','loyalty')).then(l=>setLoyalty({...defaultLoyalty,...(l.data()||{})})).catch(console.warn);
+      }
       if (error) throw error;
       if (data?.quotas) {
         setUserQuotas(data.quotas);
@@ -1530,7 +1569,23 @@ function AcademicHubMainApp({ onNavigateToPath, initialToolId }: { onNavigateToP
     }
     const orderId = `WALLET-${Date.now().toString(36).toUpperCase()}-${Math.floor(100 + Math.random() * 900)}`;
     try {
-      if (target.type === 'tool' && String(target.id) === 'art-7') await verifyLink7Identity(user.uid);
+      if (target.type === 'tool' && String(target.id) === 'art-7') {
+        await verifyLink7Identity(user.uid);
+        if(quantity!==1)throw new Error('Pembayaran saldo Link 7 menggunakan satu transaksi per artikel. Pilih jumlah 1x.');
+        // Refuse to place a hold until the backend supports its authorization.
+        const probe=await fetch('/api/journal7/reservation-support',{cache:'no-store'});
+        if(!probe.ok||!(await probe.json()).link7WalletHold)throw new Error('Server aturan saldo baru belum siap. Saldo tidak dipotong.');
+        const {data:hold,error:holdError}=await database().rpc('academic_link7_hold',{p_expected_total:totalCost});
+        if(holdError||!hold?.id)throw holdError||new Error('Saldo tertahan belum terverifikasi.');
+        updateLink7Hold({...hold,uid:user.uid});
+        if(Number.isFinite(Number(hold.balance)))setUserWalletBalance(Number(hold.balance));
+        if(hold.existing)throw new Error('Ada transaksi Link 7 belum selesai. Batalkan melalui pemberitahuan di Beranda untuk mengembalikan saldo.');
+        const tool=categoriesData.flatMap(cat=>cat.tools).find(t=>t.id==='art-7');
+        if(!tool)throw new Error('Modul Link 7 belum ditemukan. Batalkan transaksi melalui Beranda.');
+        setCheckoutTarget(null);
+        setActiveTool(tool);
+        return;
+      }
       const { data, error } = await database().rpc('academic_wallet_purchase', {
         p_id: orderId, p_kind: target.type, p_item: String(target.id),
         p_quantity: quantity, p_expected_total: totalCost,
@@ -1559,6 +1614,7 @@ function AcademicHubMainApp({ onNavigateToPath, initialToolId }: { onNavigateToP
     } catch (err: any) {
       console.error('Server wallet purchase failed:', err);
       alert('Pembelian gagal diverifikasi oleh Supabase: ' + (err?.message || 'Periksa koneksi.'));
+      throw err;
     }
   };
 
@@ -2171,6 +2227,11 @@ function AcademicHubMainApp({ onNavigateToPath, initialToolId }: { onNavigateToP
       />
 
 
+      {link7Hold&&link7Hold.uid===user?.uid&&!activeTool&&<div className="fixed bottom-20 left-3 right-3 sm:left-auto sm:w-96 z-40 rounded-xl border border-amber-300 bg-amber-50 p-4 text-slate-900 shadow-lg" role="status">
+        <strong className="text-sm">Transaksi Link 7 belum dikonfirmasi</strong>
+        <p className="mt-1 text-xs">Rp{Number(link7Hold.amount).toLocaleString('id-ID')} masih tertahan. Batalkan untuk mengembalikan saldo, atau tunggu pengembalian otomatis setelah batas waktu transaksi.</p>
+        <button type="button" disabled={link7RefundBusy} onClick={()=>void refundLink7Hold()} className="mt-3 w-full rounded-lg bg-amber-800 text-white py-2 text-sm font-bold disabled:opacity-50">{link7RefundBusy?'Memproses...':'Batalkan & Kembalikan Saldo'}</button>
+      </div>}
       {/* Floating WhatsApp Support Widget */}
       <WhatsAppSupportWidget user={user} />
 
@@ -2188,6 +2249,8 @@ function AcademicHubMainApp({ onNavigateToPath, initialToolId }: { onNavigateToP
             window.dispatchEvent(new PopStateEvent('popstate'));
           }
         }}
+        link7HoldId={activeTool.id==='art-7'&&link7Hold?.uid===user?.uid?link7Hold.id:undefined}
+        onCancelLink7={refundLink7Hold}
         onFinishCreation={handleConsumeQuota}
       /></Suspense>}
 

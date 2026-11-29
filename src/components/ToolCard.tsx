@@ -66,8 +66,8 @@ export const ToolCard: React.FC<ToolCardProps> = ({
     return () => window.removeEventListener('zain_session_updated', handleUpdate);
   }, [tool.id, userId]);
 
-  const isInProgressSession = session?.status === 'in_progress';
-  const isReadySession = session?.status === 'ready';
+  const isInProgressSession = tool.id !== 'art-7' && session?.status === 'in_progress';
+  const isReadySession = tool.id !== 'art-7' && session?.status === 'ready';
   const isCompletedSession = session?.status === 'completed';
 
   // Maintenance check

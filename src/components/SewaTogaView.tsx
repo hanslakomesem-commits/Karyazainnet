@@ -18,6 +18,7 @@ interface SewaTogaViewProps {
 export const SewaTogaView: React.FC<SewaTogaViewProps> = ({ onBackToHome, publicBooking = false }) => {
   const [iframeKey, setIframeKey] = useState(0);
   const [isLoading, setIsLoading] = useState(true);
+  const [loadProblem,setLoadProblem]=useState(false);
   const [isFullscreen, setIsFullscreen] = useState(false);
   const [embedMode, setEmbedMode] = useState<'proxy' | 'direct'>('proxy');
   const containerRef = useRef<HTMLDivElement>(null);
@@ -27,6 +28,17 @@ export const SewaTogaView: React.FC<SewaTogaViewProps> = ({ onBackToHome, public
   const PROXY_URL = '/proxy-sewatoga';
   // Public bookings use the isolated upstream customer site, never the admin proxy.
   const iframeSrc = !publicBooking && embedMode === 'proxy' ? backendUrl(PROXY_URL) : DIRECT_URL;
+
+  // Iframe navigation failures do not consistently fire onError on mobile.
+  useEffect(()=>{
+    if(!isLoading)return;
+    const timeout=setTimeout(()=>{
+      if(!publicBooking && embedMode==='proxy'){
+        setEmbedMode('direct');setIframeKey(k=>k+1);
+      }else{setIsLoading(false);setLoadProblem(true);}
+    },18000);
+    return()=>clearTimeout(timeout);
+  },[isLoading,iframeKey,embedMode,publicBooking]);
 
   // Listen to fullscreen change
   useEffect(() => {
@@ -52,6 +64,7 @@ export const SewaTogaView: React.FC<SewaTogaViewProps> = ({ onBackToHome, public
   };
 
   const handleReload = () => {
+    setLoadProblem(false);
     setIsLoading(true);
     setIframeKey((prev) => prev + 1);
   };
@@ -68,7 +81,7 @@ export const SewaTogaView: React.FC<SewaTogaViewProps> = ({ onBackToHome, public
   return (
     <div 
       ref={containerRef}
-      className="fixed inset-0 z-50 w-screen h-screen bg-slate-950 overflow-hidden select-none flex flex-col"
+      className="fixed inset-0 z-50 w-full h-full bg-slate-950 overflow-hidden select-none flex flex-col" style={{height:"100dvh"}}
     >
       {/* Discreet floating action controls without revealing external domain/iframe branding */}
       <div className="absolute top-3 right-3 z-30 flex items-center gap-1.5 pointer-events-auto">
@@ -117,6 +130,11 @@ export const SewaTogaView: React.FC<SewaTogaViewProps> = ({ onBackToHome, public
         )}
 
         {publicBooking && <a href={DIRECT_URL} target="_blank" rel="noopener noreferrer" className="absolute bottom-3 right-3 z-30 rounded-lg bg-slate-900 text-white px-3 py-2 text-xs shadow-lg">Buka pendaftaran langsung</a>}
+        {loadProblem && <div role="alert" className="absolute inset-0 z-20 bg-slate-950 text-white flex flex-col items-center justify-center p-6 gap-3 text-center">
+          <p>Layanan Sewa Toga belum berhasil dimuat. Periksa koneksi atau buka langsung.</p>
+          <button onClick={handleReload} className="rounded-lg bg-blue-700 px-4 py-2">Muat Ulang</button>
+          <a href={DIRECT_URL} target="_blank" rel="noopener noreferrer" className="rounded-lg bg-slate-700 px-4 py-2">Buka Langsung</a>
+        </div>}
         {/* Embedded Content */}
         <iframe
           key={`${iframeKey}-${embedMode}`}
@@ -127,13 +145,12 @@ export const SewaTogaView: React.FC<SewaTogaViewProps> = ({ onBackToHome, public
           allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share; camera; microphone; print"
           allowFullScreen
           onLoad={() => {
-            setIsLoading(false);
+            setIsLoading(false);setLoadProblem(false);
           }}
           onError={() => {
-            setIsLoading(false);
-            if (embedMode === 'proxy') {
-              setEmbedMode('direct');
-            }
+            if (!publicBooking && embedMode === 'proxy') {
+              setIsLoading(true);setLoadProblem(false);setEmbedMode('direct');setIframeKey(k=>k+1);
+            }else{setIsLoading(false);setLoadProblem(true);}
           }}
         />
       </div>

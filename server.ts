@@ -105,7 +105,7 @@ app.use((req, res, next) => {
 // Browser UI requests this once and keeps it in sessionStorage (not a URL).
 // For wider production use replace the shared secret with verified user roles.
 const sensitiveAdminPath = (req: express.Request) => {
-  const p = req.path;
+  const p = req.path.replace(/\/+$/,'').toLowerCase();
   return p === '/api/export-code' ||
     p === '/api/journal7/download-source-code' ||
     p === '/api/download-source-code' ||
@@ -246,6 +246,23 @@ function resolveIncrements(existing: any, incoming: any): any {
 // Memory cache loaded at startup
 const academicDocsMap = loadDiskAcademicDocuments();
 
+// Account and financial records are Supabase-only. Never serve them from the
+// historical unauthenticated disk-cache API. Keep legacy files intact for
+// administrator reconciliation; do not expose them to browser requests.
+function protectedAcademicRoot(p:string):boolean{
+  return ['users','transactions','wallets_by_email','auth_accounts','settings'].includes(p.trim().split('/')[0].toLowerCase());
+}
+app.use('/api/academic',(req,res,next)=>{
+  const route=req.path.replace(/\/+$/,'').toLowerCase();
+  if(!['/document','/documents','/write-document'].includes(route))return next();
+  const target=route==='/write-document'?req.body?.path:route==='/documents'?req.query?.parent_path:req.query?.path;
+  if(typeof target!=='string'||!target.trim()||protectedAcademicRoot(target)){
+    res.setHeader('Cache-Control','no-store');
+    return res.status(410).json({error:'Gunakan akses Supabase untuk dokumen akun dan transaksi.'});
+  }
+  return next();
+});
+
 async function syncFromSupabaseInitial(map: Map<string, AcademicDocRow>): Promise<void> {
   try {
     const url = process.env.SUPABASE_URL || process.env.VITE_SUPABASE_URL || 'https://pxseiytikiulxincoolh.supabase.co';
@@ -255,7 +272,7 @@ async function syncFromSupabaseInitial(map: Map<string, AcademicDocRow>): Promis
     if (!error && Array.isArray(data) && data.length > 0) {
       let added = 0;
       data.forEach((row: any) => {
-        if (row && row.path && !map.has(row.path)) {
+        if (row && row.path && !protectedAcademicRoot(row.path) && !map.has(row.path)) {
           map.set(row.path, {
             path: row.path,
             parent_path: row.parent_path || (row.path.includes('/') ? row.path.substring(0, row.path.lastIndexOf('/')) : ''),

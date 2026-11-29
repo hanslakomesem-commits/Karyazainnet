@@ -135,6 +135,31 @@ import {
   FileCheck
 } from 'lucide-react';
 
+function readWalletBalance(data: any): number | null {
+  if (typeof data?.balance === 'number' && Number.isFinite(data.balance) && data.balance >= 0) return data.balance;
+  if (data?.balance != null) return null;
+  if (typeof data?.walletBalance === 'number' && Number.isFinite(data.walletBalance) && data.walletBalance >= 0) return data.walletBalance;
+  return null;
+}
+
+async function assertLink7ReservationSupport(response: Response): Promise<void> {
+  const message = 'Server aturan saldo baru belum siap. Saldo tidak dipotong.';
+  if (!response.ok || !(response.headers.get('content-type') || '').toLowerCase().includes('application/json')) throw new Error(message);
+  let data;
+  try { data = await response.json(); } catch { throw new Error(message); }
+  if (data?.link7WalletHold !== 1 && data?.link7WalletHold !== true) throw new Error(message);
+}
+
+function resolveLink7HoldId(toolId: string, sessionId: string, hold: {uid:string;id:string}|null, uid:string): string|null{
+  if(toolId!=='art-7')return null;
+  const prefix='sess-art-7-';
+  const candidate=String(sessionId||'').startsWith(prefix)?String(sessionId).slice(prefix.length):'';
+  const uuid=/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+  if(uuid.test(candidate))return candidate;
+  if(hold?.uid===uid&&hold?.id)throw new Error('Identitas reservasi artikel tidak sesuai. Batalkan atau lanjutkan transaksi yang benar.');
+  return null;
+}
+
 function AcademicHubMainApp({ onNavigateToPath, initialToolId }: { onNavigateToPath?: (path: string) => void; initialToolId?: string }) {
   // Security epoch enforcement: Automatically log out all accounts that were logged in before password reset
   if (typeof window !== 'undefined') {
@@ -436,25 +461,12 @@ function AcademicHubMainApp({ onNavigateToPath, initialToolId }: { onNavigateToP
       const walletRef = doc(db, 'users', user.uid, 'data', 'wallet');
       const unsubscribeWallet = onSnapshot(walletRef, (snap) => {
         if (snap.exists()) {
-          const data = snap.data();
-          let incomingBal: number | null = null;
-          if (typeof data?.balance === 'number') {
-            incomingBal = data.balance;
-          } else if (data?.balance && typeof data.balance.__academic_increment === 'number') {
-            incomingBal = data.balance.__academic_increment;
-          } else if (typeof data?.walletBalance === 'number') {
-            incomingBal = data.walletBalance;
-          }
+          const incomingBal = readWalletBalance(snap.data());
           if (incomingBal !== null) {
-            setUserWalletBalance((prev) => {
-              if (incomingBal === 0 && prev > 0) return prev;
-              return incomingBal;
-            });
-            if (incomingBal > 0) {
-              localStorage.setItem(`zain_wallet_${user.uid}`, incomingBal.toString());
-              if (user.email) {
-                localStorage.setItem(`zain_wallet_${user.email}`, incomingBal.toString());
-              }
+            setUserWalletBalance(incomingBal);
+            localStorage.setItem(`zain_wallet_${user.uid}`, incomingBal.toString());
+            if (user.email) {
+              localStorage.setItem(`zain_wallet_${user.email}`, incomingBal.toString());
             }
           }
         }
@@ -491,47 +503,9 @@ function AcademicHubMainApp({ onNavigateToPath, initialToolId }: { onNavigateToP
     }
   }, [user?.uid]);
 
-  // Auto-reconcile wallet balance: Ensure user never loses credited top-up balance
-  useEffect(() => {
-    if (!user || user.uid === 'guest') return;
-    const completedTopups = purchases.filter(p => p.itemType === 'topup' && (p.status === 'completed' || p.status === 'settlement'));
-    if (completedTopups.length === 0) return;
+  // Wallet balance is authoritative in Supabase. Never reconstruct it from
+  // purchase history: pending reservations and refunds are not purchase rows.
 
-    const totalTopup = completedTopups.reduce((sum, p) => sum + (p.amountPaid || p.originalAmount || 0), 0);
-    const walletSpent = purchases
-      .filter(p => p.itemType !== 'topup' && (p.paymentType === 'wallet_balance' || p.method === 'wallet' || p.method === 'wallet_balance'))
-      .reduce((sum, p) => sum + (p.amountPaid || 0), 0);
-
-    const netCredit = Math.max(0, totalTopup - walletSpent);
-    if (netCredit > 0 && userWalletBalance < netCredit) {
-      setUserWalletBalance(netCredit);
-      localStorage.setItem(`zain_wallet_${user.uid}`, netCredit.toString());
-      if (user.email) localStorage.setItem(`zain_wallet_${user.email}`, netCredit.toString());
-
-      // Persist restored balance to Supabase
-      setDoc(doc(db, 'users', user.uid, 'data', 'wallet'), {
-        userId: user.uid,
-        userEmail: user.email || '',
-        balance: netCredit,
-        updatedAt: Date.now()
-      }, { merge: true }).catch(() => {});
-
-      setDoc(doc(db, 'users', user.uid), {
-        walletBalance: netCredit,
-        updatedAt: new Date().toISOString()
-      }, { merge: true }).catch(() => {});
-
-      if (user.email) {
-        const emailDocId = user.email.trim().toLowerCase().replace(/[^a-zA-Z0-9]/g, '_');
-        setDoc(doc(db, 'wallets_by_email', emailDocId), {
-          userId: user.uid,
-          userEmail: user.email,
-          balance: netCredit,
-          updatedAt: Date.now()
-        }, { merge: true }).catch(() => {});
-      }
-    }
-  }, [user?.uid, user?.email, purchases, userWalletBalance]);
 
   // Load global roles config, dynamic prices, QRIS config & listen to Auth state
   useEffect(() => {
@@ -706,227 +680,94 @@ function AcademicHubMainApp({ onNavigateToPath, initialToolId }: { onNavigateToP
 
     window.addEventListener('popstate', handlePopState);
 
+    let authRevision=0;
+    let hydratedUid:string|null|undefined;
     const unsubscribe = onAuthStateChanged(auth, async (currentUser) => {
-      // ZAINNET_SUPABASE_ADMIN_AUTH_V1: trust only Supabase Auth's app_metadata claim.
-      const validAdmin = !!currentUser && !!currentUser.uid &&
-        currentUser.email?.trim().toLowerCase() === 'hanslakomesem@gmail.com' &&
-        (currentUser as any).role === 'admin' && !(currentUser as any).isCustomAuth;
-      setVerifiedAdminUid(validAdmin ? currentUser.uid : null);
-      setUser(currentUser);
-      if (currentUser) {
-        void hydrateUserSessions(currentUser.uid).catch(console.warn);
-        setIsGuest(false);
-        setShowLoginModal(false);
-        
-        // Sync user profile to Firestore
-        try {
-          const userDocRef = doc(db, 'users', currentUser.uid);
-          await setDoc(userDocRef, {
-            uid: currentUser.uid,
-            email: currentUser.email,
-            displayName: currentUser.displayName,
-            photoURL: currentUser.photoURL,
-            lastLoginAt: new Date().toISOString()
-          }, { merge: true });
-
-          // Load user favorites from Firestore
-          const favsCol = collection(db, 'users', currentUser.uid, 'favorites');
-          const favsSnap = await getDocs(favsCol);
-          const favSet = new Set<string>();
-          favsSnap.forEach((d) => favSet.add(d.id));
-          setFavorites(favSet);
-
-          // Load user documents from Firestore & migrate guest documents if any
-          const docsCol = collection(db, 'users', currentUser.uid, 'documents');
-          const docsSnap = await getDocs(docsCol);
-          const userDocsList: UserDocumentItem[] = [];
-          docsSnap.forEach((d) => {
-            userDocsList.push(d.data() as UserDocumentItem);
-          });
-
-          // Check if user had drafted documents as guest
-          const guestDocsRaw = localStorage.getItem('zain_user_documents');
-          if (guestDocsRaw) {
-            try {
-              const guestDocs: UserDocumentItem[] = JSON.parse(guestDocsRaw);
-              for (const gDoc of guestDocs) {
-                if (!userDocsList.some((d) => d.id === gDoc.id)) {
-                  const syncedDoc = { ...gDoc, userId: currentUser.uid };
-                  userDocsList.push(syncedDoc);
-                  await setDoc(doc(db, 'users', currentUser.uid, 'documents', syncedDoc.id), syncedDoc, { merge: true });
+      const uid=currentUser?.uid||null;
+      const revision=++authRevision;
+      const isCurrent=()=>revision===authRevision&&(auth.currentUser?.uid||null)===uid;
+      if(!isCurrent())return;
+      const switched=hydratedUid!==uid;
+      hydratedUid=uid;
+      if(switched){
+        setUserWalletBalance(0);setUserQuotas({});setResellerTrials({});
+        setLoyalty(defaultLoyalty);setPurchases([]);setAllPurchasesForAdmin([]);
+        setFavorites(new Set());setDocuments([]);setCheckoutTarget(null);
+        setActiveTool(null);processedPurchaseIdsRef.current.clear();
+      }
+      const validAdmin=!!currentUser&&!!uid&&
+        currentUser.email?.trim().toLowerCase()==='hanslakomesem@gmail.com'&&
+        (currentUser as any).role==='admin'&&!(currentUser as any).isCustomAuth;
+      setVerifiedAdminUid(validAdmin?uid:null);setUser(currentUser);
+      if(currentUser&&uid){
+        setIsGuest(false);setShowLoginModal(false);
+        void hydrateUserSessions(uid).catch(console.warn);
+        // Profile failure must not block a valid login or wallet read.
+        void setDoc(doc(db,'users',uid),{
+          uid,email:currentUser.email,displayName:currentUser.displayName,
+          photoURL:currentUser.photoURL,lastLoginAt:new Date().toISOString()
+        },{merge:true}).catch(console.warn);
+        try{
+          const [favs,docs,quotas,loyaltyData,trials,wallet,purchaseData]=await Promise.allSettled([
+            getDocs(collection(db,'users',uid,'favorites')),
+            getDocs(collection(db,'users',uid,'documents')),
+            getDoc(doc(db,'users',uid,'data','quotas')),
+            getDoc(doc(db,'users',uid,'data','loyalty')),
+            getDoc(doc(db,'users',uid,'data','reseller_trials')),
+            getDoc(doc(db,'users',uid,'data','wallet')),
+            getDocs(collection(db,'users',uid,'purchases'))
+          ]);
+          if(!isCurrent())return;
+          if(favs.status==='fulfilled')setFavorites(new Set(favs.value.docs.map(d=>d.id)));
+          if(quotas.status==='fulfilled'){
+            const fresh=(quotas.value.data()||{}) as UserQuotas;
+            setUserQuotas(fresh);localStorage.setItem('zain_quotas_'+uid,JSON.stringify(fresh));
+          }
+          if(loyaltyData.status==='fulfilled')setLoyalty({...defaultLoyalty,...(loyaltyData.value.data()||{})});
+          if(trials.status==='fulfilled')setResellerTrials((trials.value.data()||{}) as ResellerTrials);
+          if(wallet.status==='fulfilled'){
+            const balance=readWalletBalance(wallet.value.data());
+            // An absent server wallet is empty, never restored from a legacy
+            // profile or browser cache. Reconciliation belongs to the admin.
+            if(balance!==null||!wallet.value.exists()){
+              const confirmed=balance??0;
+              setUserWalletBalance(confirmed);
+              localStorage.setItem('zain_wallet_'+uid,String(confirmed));
+              if(currentUser.email)localStorage.setItem('zain_wallet_'+currentUser.email,String(confirmed));
+            }
+          }
+          if(purchaseData.status==='fulfilled'){
+            setPurchases(purchaseData.value.docs.map(d=>d.data() as UserPurchase).sort((a,b)=>b.purchasedAt-a.purchasedAt));
+          }
+          if(docs.status==='fulfilled'){
+            const list=docs.value.docs.map(d=>d.data() as UserDocumentItem);
+            const guestDocsRaw=localStorage.getItem('zain_user_documents');
+            if(guestDocsRaw){
+              try{
+                for(const guestDoc of JSON.parse(guestDocsRaw) as UserDocumentItem[]){
+                  if(!isCurrent())return;
+                  if(!list.some(d=>d.id===guestDoc.id)){
+                    const synced={...guestDoc,userId:uid};
+                    await setDoc(doc(db,'users',uid,'documents',synced.id),synced,{merge:true});
+                    list.push(synced);
+                  }
                 }
-              }
-              localStorage.removeItem('zain_user_documents');
-            } catch (e) {}
-          }
-
-          if (userDocsList.length > 0) {
-            setDocuments(userDocsList);
-            localStorage.setItem(`zain_docs_${currentUser.uid}`, JSON.stringify(userDocsList));
-          }
-
-          // Load user quotas from Firestore & sync local state if fresh
-          const quotaDocRef = doc(db, 'users', currentUser.uid, 'data', 'quotas');
-          const quotaSnap = await getDoc(quotaDocRef);
-          let loadedQuotas: UserQuotas = {};
-
-          if (quotaSnap.exists()) {
-            loadedQuotas = (quotaSnap.data() as UserQuotas) || {};
-          } else {
-            // Fallback from localStorage
-            const localQuotas = localStorage.getItem(`zain_quotas_${currentUser.uid}`);
-            const guestQuotas = localStorage.getItem('zain_guest_quotas');
-            const quotasToUse = localQuotas || guestQuotas;
-            if (quotasToUse) {
-              try {
-                loadedQuotas = JSON.parse(quotasToUse);
-                // Sync to Firestore immediately
-                await setDoc(quotaDocRef, loadedQuotas, { merge: true });
-                localStorage.removeItem('zain_guest_quotas');
-              } catch (e) {}
+                if(isCurrent())localStorage.removeItem('zain_user_documents');
+              }catch(e){console.warn('Guest document migration deferred:',e);}
             }
+            if(!isCurrent())return;
+            setDocuments(list);
+            localStorage.setItem('zain_docs_'+uid,JSON.stringify(list));
           }
-          setUserQuotas(loadedQuotas);
-
-          // Load user loyalty from Firestore
-          const loyaltyDocRef = doc(db, 'users', currentUser.uid, 'data', 'loyalty');
-          const loyaltySnap = await getDoc(loyaltyDocRef);
-          let loadedLoyalty: UserLoyalty = defaultLoyalty;
-
-          if (loyaltySnap.exists()) {
-            loadedLoyalty = { ...defaultLoyalty, ...(loyaltySnap.data() as UserLoyalty) };
-          } else {
-            const localLoyalty = localStorage.getItem(`zain_loyalty_${currentUser.uid}`) || localStorage.getItem('zain_guest_loyalty');
-            if (localLoyalty) {
-              try {
-                loadedLoyalty = { ...defaultLoyalty, ...JSON.parse(localLoyalty) };
-                await setDoc(loyaltyDocRef, loadedLoyalty, { merge: true });
-                localStorage.removeItem('zain_guest_loyalty');
-              } catch (e) {}
-            }
-          }
-          setLoyalty(loadedLoyalty);
-
-          // Load reseller trials from Firestore
-          const trialsDocRef = doc(db, 'users', currentUser.uid, 'data', 'reseller_trials');
-          const trialsSnap = await getDoc(trialsDocRef);
-          let loadedTrials: ResellerTrials = {};
-
-          if (trialsSnap.exists()) {
-            loadedTrials = (trialsSnap.data() as ResellerTrials) || {};
-          } else {
-            const localTrials = localStorage.getItem(`zain_reseller_trials_${currentUser.uid}`) || localStorage.getItem('zain_guest_reseller_trials');
-            if (localTrials) {
-              try {
-                loadedTrials = JSON.parse(localTrials);
-                await setDoc(trialsDocRef, loadedTrials, { merge: true });
-                localStorage.removeItem('zain_guest_reseller_trials');
-              } catch (e) {}
-            }
-          }
-          setResellerTrials(loadedTrials);
-
-          // Load user wallet balance from Firestore/Supabase
-          try {
-            let loadedBal: number | null = null;
-            const walletDocRef = doc(db, 'users', currentUser.uid, 'data', 'wallet');
-            const walletSnap = await getDoc(walletDocRef);
-            if (walletSnap.exists()) {
-              const wData = walletSnap.data();
-              if (typeof wData?.balance === 'number') loadedBal = wData.balance;
-              else if (wData?.balance && typeof wData.balance.__academic_increment === 'number') loadedBal = wData.balance.__academic_increment;
-            }
-            if (loadedBal === null) {
-              const userSnap = await getDoc(doc(db, 'users', currentUser.uid));
-              if (userSnap.exists() && typeof userSnap.data()?.walletBalance === 'number') {
-                loadedBal = userSnap.data().walletBalance;
-              }
-            }
-            if (loadedBal === null && currentUser.email) {
-              const emailDocId = currentUser.email.trim().toLowerCase().replace(/[^a-zA-Z0-9]/g, '_');
-              const eSnap = await getDoc(doc(db, 'wallets_by_email', emailDocId));
-              if (eSnap.exists() && typeof eSnap.data()?.balance === 'number') {
-                loadedBal = eSnap.data().balance;
-              }
-            }
-            if (loadedBal === null) {
-              const localWallet = localStorage.getItem(`zain_wallet_${currentUser.uid}`) || (currentUser.email ? localStorage.getItem(`zain_wallet_${currentUser.email}`) : null);
-              if (localWallet) loadedBal = Number(localWallet) || 0;
-            }
-            if (loadedBal !== null) {
-              setUserWalletBalance(loadedBal);
-              localStorage.setItem(`zain_wallet_${currentUser.uid}`, loadedBal.toString());
-              if (currentUser.email) localStorage.setItem(`zain_wallet_${currentUser.email}`, loadedBal.toString());
-            }
-          } catch (wErr) {
-            console.warn('Could not load wallet from Firestore:', wErr);
-          }
-
-          // Load user purchases
-          const purchCol = collection(db, 'users', currentUser.uid, 'purchases');
-          const purchSnap = await getDocs(purchCol);
-          const purchList: UserPurchase[] = [];
-
-          purchSnap.forEach((d) => {
-            const data = d.data() as UserPurchase;
-            purchList.push(data);
-          });
-
-          // Sort latest first
-          purchList.sort((a, b) => b.purchasedAt - a.purchasedAt);
-          setPurchases(purchList);
-
-          // Load all global transactions if admin
-          try {
-            const allTrxCol = collection(db, 'transactions');
-            const allTrxSnap = await getDocs(allTrxCol);
-            const globalPurchList: UserPurchase[] = [];
-            allTrxSnap.forEach((d) => {
-              globalPurchList.push(d.data() as UserPurchase);
-            });
-            if (globalPurchList.length > 0) {
-              globalPurchList.sort((a, b) => b.purchasedAt - a.purchasedAt);
-              setAllPurchasesForAdmin(globalPurchList);
-            }
-          } catch (e) {
-            console.warn('Could not load global transactions:', e);
-          }
-        } catch (err) {
-          console.warn('Could not sync data from Firestore:', err);
-          // Fallback to local storage
-          const localPurch = localStorage.getItem(`zain_purch_${currentUser.uid}`);
-          if (localPurch) {
-            try {
-              setPurchases(JSON.parse(localPurch));
-            } catch (e) {}
-          }
-          const localQuotas = localStorage.getItem(`zain_quotas_${currentUser.uid}`);
-          if (localQuotas) {
-            try {
-              setUserQuotas(JSON.parse(localQuotas));
-            } catch (e) {}
-          }
-          const localLoyalty = localStorage.getItem(`zain_loyalty_${currentUser.uid}`);
-          if (localLoyalty) {
-            try {
-              setLoyalty({ ...defaultLoyalty, ...JSON.parse(localLoyalty) });
-            } catch (e) {}
-          }
-          const localTrials = localStorage.getItem(`zain_reseller_trials_${currentUser.uid}`);
-          if (localTrials) {
-            try {
-              setResellerTrials(JSON.parse(localTrials));
-            } catch (e) {}
-          }
-        }
+          // Global transaction history is loaded by the admin-only subscription.
+          // Never hydrate balances or quotas from editable browser caches.
+        }catch(err){console.warn('Supabase account hydration failed:',err);}
+        finally{if(isCurrent())setAuthLoading(false);}
+      }else{
         setAuthLoading(false);
-      } else {
-        setAuthLoading(false);
-        // Legacy browser-only sessions can never sign anyone in.
         localStorage.removeItem('zain_custom_auth_user');
         localStorage.removeItem('admin_logged_in');
         localStorage.removeItem('zain_admin_logged_in');
-
         // Guest mode fallback
         const guestPurch = localStorage.getItem('zain_guest_purch');
         if (guestPurch) {
@@ -956,6 +797,7 @@ function AcademicHubMainApp({ onNavigateToPath, initialToolId }: { onNavigateToP
     });
 
     return () => {
+      authRevision++;
       unsubscribe();
       window.removeEventListener('popstate', handlePopState);
     };
@@ -1401,22 +1243,25 @@ function AcademicHubMainApp({ onNavigateToPath, initialToolId }: { onNavigateToP
     // ZAINNET_LINK7_DOWNLOAD_SYNC_FIX_20261112: Supabase RPC is atomic and
     // idempotent per session ID. Never write a decremented local quota first:
     // that caused a second charge when academic_complete_session also debited.
-    if (tool.id === 'art-7' || tool.id === 'plag-2') {
-      if (!user?.uid) throw new Error('Masuk ke akun Supabase untuk menyelesaikan transaksi.');
+    if (user?.uid) {
       const finished = getSessionForTool(tool.id, user.uid);
       if (!finished || finished.userId !== user.uid) {
         throw new Error('Identitas sesi tidak sesuai dengan akun Supabase.');
       }
       const verifiedSession = { ...finished, status: 'completed', completedAt: Date.now() };
-      const hold=tool.id==='art-7'&&link7HoldRef.current?.uid===user.uid?link7HoldRef.current:null;
-      const p_details=details||(tool.id==='plag-2'?'Revisi Menu 5 Link 2 siap; unduhan DOCX diminta':'Unduhan artikel Link 7 dikonfirmasi pengguna');
-      const { data, error } = hold
-        ? await database().rpc('academic_link7_finish',{p_id:hold.id,p_session:verifiedSession,p_details})
+      const holdId=resolveLink7HoldId(tool.id,verifiedSession.id,link7HoldRef.current,user.uid);
+      const p_details=details||(tool.id==='art-7'?'Unduhan artikel Link 7 dikonfirmasi pengguna':'Hasil berhasil dibuat & transaksi selesai');
+      const { data, error } = holdId
+        ? await database().rpc('academic_link7_finish',{p_id:holdId,p_session:verifiedSession,p_details})
         : await database().rpc('academic_complete_session',{p_session:verifiedSession,p_details});
-      if(!error&&hold){
-        updateLink7Hold(null);
-        setUserWalletBalance(Number(data.balance));
-        localStorage.setItem('zain_wallet_'+user.uid,String(data.balance));
+      if(!error&&holdId){
+        if(link7HoldRef.current?.id===holdId)updateLink7Hold(null);
+        const balance = readWalletBalance(data);
+        if(balance!==null){
+          setUserWalletBalance(balance);
+          localStorage.setItem('zain_wallet_'+user.uid,String(balance));
+          if(user.email)localStorage.setItem('zain_wallet_'+user.email,String(balance));
+        }
         if(data.purchase){
           setPurchases(prev=>[data.purchase,...prev.filter(p=>p.id!==data.purchase.id)]);
           setAllPurchasesForAdmin(prev=>[data.purchase,...prev.filter(p=>p.id!==data.purchase.id)]);
@@ -1438,49 +1283,12 @@ function AcademicHubMainApp({ onNavigateToPath, initialToolId }: { onNavigateToP
       return; // Admins have unlimited free access
     }
 
-    // Always immediately deduct 1 quota locally and in storage to prevent re-use
-    const currentQ = userQuotas[tool.id] || 0;
-    const newQ = Math.max(0, currentQ - 1);
-    const updatedQuotas = { ...userQuotas, [tool.id]: newQ };
+    // Only legacy guest sessions have local-only quota. Signed-in users use
+    // the idempotent Supabase RPC above, never a client-side balance write.
+    if(tool.id==='art-7'||tool.id==='plag-2')throw new Error('Masuk ke akun Supabase untuk menyelesaikan transaksi.');
+    const updatedQuotas = { ...userQuotas, [tool.id]: Math.max(0,(userQuotas[tool.id]||0)-1) };
     setUserQuotas(updatedQuotas);
-
-    if (user?.uid) {
-      localStorage.setItem(`zain_quotas_${user.uid}`, JSON.stringify(updatedQuotas));
-      try {
-        await setDoc(doc(db, 'users', user.uid, 'data', 'quotas'), {
-          [tool.id]: newQ,
-          updatedAt: Date.now()
-        }, { merge: true });
-      } catch (err) {}
-    } else {
-      localStorage.setItem('zain_guest_quotas', JSON.stringify(updatedQuotas));
-    }
-
-    // Also deduct reseller trial if tool was using a reseller trial
-    if (userRole === 'reseller' && (resellerTrials[tool.id] || 0) < RESELLER_MAX_FREE_TRIALS) {
-      const currentTrial = resellerTrials[tool.id] || 0;
-      const updatedTrials = { ...resellerTrials, [tool.id]: currentTrial + 1 };
-      setResellerTrials(updatedTrials);
-      if (user?.uid) {
-        localStorage.setItem(`zain_reseller_trials_${user.uid}`, JSON.stringify(updatedTrials));
-      }
-    }
-
-    if (user) {
-      try {
-        const session = getSessionForTool(tool.id, user.uid);
-        if (session) {
-          const { data } = await database().rpc('academic_complete_session', {
-            p_session: session,
-            p_details: details || 'Hasil berhasil dibuat & transaksi selesai'
-          });
-          if (data?.quotas) setUserQuotas(data.quotas);
-          if (data?.trials) setResellerTrials(data.trials);
-        }
-      } catch (rpcErr) {
-        console.warn('academic_complete_session notice:', rpcErr);
-      }
-    }
+    localStorage.setItem('zain_guest_quotas',JSON.stringify(updatedQuotas));
   };
 
   // Toggle favorite
@@ -1574,11 +1382,16 @@ function AcademicHubMainApp({ onNavigateToPath, initialToolId }: { onNavigateToP
         if(quantity!==1)throw new Error('Pembayaran saldo Link 7 menggunakan satu transaksi per artikel. Pilih jumlah 1x.');
         // Refuse to place a hold until the backend supports its authorization.
         const probe=await fetch('/api/journal7/reservation-support',{cache:'no-store'});
-        if(!probe.ok||!(await probe.json()).link7WalletHold)throw new Error('Server aturan saldo baru belum siap. Saldo tidak dipotong.');
+        await assertLink7ReservationSupport(probe);
         const {data:hold,error:holdError}=await database().rpc('academic_link7_hold',{p_expected_total:totalCost});
         if(holdError||!hold?.id)throw holdError||new Error('Saldo tertahan belum terverifikasi.');
         updateLink7Hold({...hold,uid:user.uid});
-        if(Number.isFinite(Number(hold.balance)))setUserWalletBalance(Number(hold.balance));
+        const reservedBalance = readWalletBalance(hold);
+        if(reservedBalance !== null) {
+          setUserWalletBalance(reservedBalance);
+          localStorage.setItem('zain_wallet_'+user.uid,String(reservedBalance));
+          if(user.email) localStorage.setItem('zain_wallet_'+user.email,String(reservedBalance));
+        }
         if(hold.existing)throw new Error('Ada transaksi Link 7 belum selesai. Batalkan melalui pemberitahuan di Beranda untuk mengembalikan saldo.');
         const tool=categoriesData.flatMap(cat=>cat.tools).find(t=>t.id==='art-7');
         if(!tool)throw new Error('Modul Link 7 belum ditemukan. Batalkan transaksi melalui Beranda.');

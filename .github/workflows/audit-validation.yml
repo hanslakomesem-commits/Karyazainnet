@@ -1,0 +1,28 @@
+name: Audit validation (no deploy)
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: ['audit/wallet-safety-20261129']
+permissions:
+  contents: read
+concurrency:
+  group: audit-validation-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Install locked dependencies
+        run: npm ci --no-audit --no-fund
+      - name: Regression tests
+        run: npm test
+      - name: TypeScript check
+        run: npm run lint
+      - name: Production build check (no publishing)
+        run: npm run build

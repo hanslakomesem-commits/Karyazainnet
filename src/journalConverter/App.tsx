@@ -22,6 +22,10 @@ interface JournalConverterAppProps {
 }
 
 // ZAINNET_LINK7_DOWNLOAD_SYNC_FIX_20261112
+function canConfirmDownload(filename:string,zipFilename:string|undefined,hasWord:boolean):boolean {
+  return !!filename && (!hasWord || (!!zipFilename && filename===zipFilename));
+}
+
 export default function App({ onGenerationStarted, onArticleComplete, onDownloadsConfirmed, reservationId }: JournalConverterAppProps) {
   const [activeTab, setActiveTab] = useState<'upload' | 'preview' | 'footnotes'>('upload');
   const [article, setArticle] = useState<JournalArticle | null>(null);
@@ -50,10 +54,14 @@ export default function App({ onGenerationStarted, onArticleComplete, onDownload
   };
   const confirmSavedDownload=async(filename:string)=>{
     if(!filename||confirmBusy.current||downloadConfirmed)return;
+    if(!canConfirmDownload(filename,zipReadyAssets.current?.filename,!!sourceThesis.word)){
+      setConfirmError('Paket ZIP lengkap belum dikonfirmasi. Unduh ZIP 5 file terlebih dahulu.');return;
+    }
     confirmBusy.current=true;setConfirmingDownload(true);setConfirmError('');
     try{
-      const ok=await onArticleComplete?.(filename);
-      if(ok===false)throw new Error('Konfirmasi transaksi belum tersimpan. Silakan coba konfirmasi kembali.');
+      if(!onArticleComplete)throw new Error('Konfirmasi transaksi belum tersedia.');
+      const ok=await onArticleComplete(filename);
+      if(ok!==true)throw new Error('Konfirmasi transaksi belum tersimpan. Silakan coba konfirmasi kembali.');
       if(mountedRef.current){setDownloadConfirmed(true);onDownloadsConfirmed?.();}
     }catch(e:any){if(mountedRef.current)setConfirmError(e?.message||'Gagal mengonfirmasi unduhan.');}
     finally{confirmBusy.current=false;if(mountedRef.current)setConfirmingDownload(false);}
@@ -293,6 +301,12 @@ export default function App({ onGenerationStarted, onArticleComplete, onDownload
         if (word.size < 200 || cover.size < 200) {
           throw new Error('Word artikel atau Cover CD tidak berhasil dibuat.');
         }
+        // LibreOffice handles only one conversion at a time. Wait for this
+        // job's early thesis conversion before sending the article conversion.
+        if(thesisPdfJob.current?.file===originalWord){
+          setWordPairMessage('Menunggu PDF skripsi sebelum mengonversi PDF artikel...');
+          await thesisPdfJob.current.promise;
+        }
         setWordPairMessage('Word artikel selesai. Mengonversi PDF artikel di server LibreOffice...');
         const pdf = await convertWordToPdf(word, 'Artikel.docx');
         assets = { article: readyArticle, templateId, word, pdf, cover };
@@ -352,7 +366,12 @@ export default function App({ onGenerationStarted, onArticleComplete, onDownload
         setWordPairMessage('ZIP berhasil disimpan melalui dialog penyimpanan.');
         await confirmSavedDownload(cached.filename);
       }catch(e:any){
-        if(e?.name!=='AbortError'&&mountedRef.current)setConfirmError(e?.message||'Gagal menyimpan ZIP. Coba unduh kembali.');
+        if((e?.name==='SecurityError'||e?.name==='NotSupportedError')&&mountedRef.current){
+          try{
+            await requestDownload(cached.blob,cached.filename);
+            setWordPairPhase('requested');setWordPairMessage('Unduhan ZIP diminta. Periksa folder Download dan konfirmasi setelah tersimpan.');
+          }catch(fallback:any){setConfirmError(fallback?.message||'Unduhan tidak tersedia.');}
+        }else if(e?.name!=='AbortError'&&mountedRef.current)setConfirmError(e?.message||'Gagal menyimpan ZIP. Coba unduh kembali.');
       }finally{zipBusy.current=false;if(mountedRef.current)setIsDownloadingZip(false);}
       return;
     }
@@ -360,7 +379,7 @@ export default function App({ onGenerationStarted, onArticleComplete, onDownload
   };
 
   const confirmZipDownload = () => {
-    if(downloadRequested)void confirmSavedDownload(downloadRequested);
+    if(downloadRequested && !zipBusy.current)void confirmSavedDownload(downloadRequested);
   };
 
   // Handle Journal AI Generation (Multi-stage process to prevent JSON truncation/timeouts)
@@ -370,7 +389,7 @@ export default function App({ onGenerationStarted, onArticleComplete, onDownload
     if (articleMode === 'template' && !findJournalMaster(templateId)) {
       setErrorMsg('Pilih master jurnal yang tersedia terlebih dahulu.'); return;
     }
-    if (generationBusy.current) return; // Prevent double-click / duplicate charge.
+    if (generationBusy.current || zipBusy.current || confirmBusy.current) return; // Prevent overlapping jobs.
     generationBusy.current = true;
     const settings = JSON.stringify({
       metadata: input.metadata, footnoteStyle: input.footnoteStyle,
@@ -535,7 +554,7 @@ export default function App({ onGenerationStarted, onArticleComplete, onDownload
 
   // Handle Word Export (.docx artikel)
   const handleDownloadDocx = async () => {
-    if (!article) return;
+    if (!article || zipBusy.current || confirmBusy.current) return;
     setIsDownloadingDocx(true);
     try {
       const formatted=await getArticleWord(article);
@@ -543,8 +562,14 @@ export default function App({ onGenerationStarted, onArticleComplete, onDownload
       const filename=selected
         ? 'Artikel_'+selected.name.replace(/[^a-zA-Z0-9_-]+/g,'_')+'_'+makeSafeWordFileName(article.metadata.nama)+'.docx'
         : 'Artikel_'+makeSafeWordFileName(article.metadata.nama)+'.docx';
-      await requestDownload(formatted,filename);
-      setWordPairMessage('Artikel Word telah diminta ke browser. Konfirmasi setelah file benar-benar tersimpan.');
+      if(sourceThesis.word){
+        await verifyDownloadReservation();
+        triggerBundleDownload(formatted,filename);
+        setWordPairMessage('Artikel Word diminta. Selesaikan transaksi setelah ZIP lengkap tersimpan.');
+      }else{
+        await requestDownload(formatted,filename);
+        setWordPairMessage('Artikel Word telah diminta ke browser. Konfirmasi setelah file benar-benar tersimpan.');
+      }
     } catch (err: any) {
       console.error('Docx Export Error:', err);
       alert('Gagal mengunduh file Word artikel: ' + (err?.message || 'Harap coba lagi.'));
@@ -690,8 +715,8 @@ export default function App({ onGenerationStarted, onArticleComplete, onDownload
                 className="w-full sm:w-auto min-h-11 rounded-lg bg-emerald-600 hover:bg-emerald-500 px-4 py-2 text-sm font-bold disabled:opacity-50">
                 {isDownloadingZip || wordPairPhase === 'preparing' ? 'Sedang menyiapkan...' : 'Unduh Ulang ZIP'}
               </button>
-              {downloadRequested && (
-                <button type="button" onClick={confirmZipDownload} disabled={confirmingDownload || downloadConfirmed} className="w-full sm:w-auto min-h-11 rounded-lg bg-blue-600 hover:bg-blue-500 px-4 py-2 text-sm font-bold disabled:opacity-50">
+              {canConfirmDownload(downloadRequested,zipReadyAssets.current?.filename,!!sourceThesis.word) && (
+                <button type="button" onClick={confirmZipDownload} disabled={confirmingDownload || downloadConfirmed || isDownloadingZip || wordPairPhase==='preparing'} className="w-full sm:w-auto min-h-11 rounded-lg bg-blue-600 hover:bg-blue-500 px-4 py-2 text-sm font-bold disabled:opacity-50">
                    {downloadConfirmed?'Unduhan dikonfirmasi':confirmingDownload?'Memverifikasi transaksi...':'File Sudah Tersimpan — Selesaikan Transaksi'}
                 </button>
               )}

@@ -96,7 +96,8 @@ export const recordSessionInProgress = (
   currentLogs: UserActivityLogEntry[] = [],
   activeSeconds: number = 0,
   interactionCount: number = 0,
-  notes: string = 'Pengguna membuka modul. Transaksi dalam proses pembuatan.'
+  notes: string = 'Pengguna membuka modul. Transaksi dalam proses pembuatan.',
+  freshId?: string
 ): UserSessionRecord => {
   const existing = getSessionForTool(tool.id, userId);
   const now = Date.now();
@@ -104,7 +105,7 @@ export const recordSessionInProgress = (
 
   // If previous session was completed, allocate a brand new session/job ID
   const isPreviousCompleted = existing?.status === 'completed';
-  const sessionId = !isPreviousCompleted && existing?.id ? existing.id : `sess-${tool.id}-${now}`;
+  const sessionId = freshId || (!isPreviousCompleted && existing?.id ? existing.id : `sess-${tool.id}-${now}`);
 
   const updatedLogs: UserActivityLogEntry[] = [
     ...currentLogs,
@@ -264,7 +265,8 @@ export const recordSessionCompleted = (
   userId: string | undefined,
   downloadInfo: { fileName: string; reason: string },
   currentLogs: UserActivityLogEntry[] = [],
-  activeSeconds: number = 0
+  activeSeconds: number = 0,
+  alreadySavedOnServer: boolean = false
 ): UserSessionRecord => {
   const existing = getSessionForTool(tool.id, userId);
   const now = Date.now();
@@ -310,6 +312,8 @@ export const recordSessionCompleted = (
   };
 
   saveUserSession(session);
+
+  if (alreadySavedOnServer) return session;
 
   // Queue to persistent outbox for Supabase synchronization
   try {

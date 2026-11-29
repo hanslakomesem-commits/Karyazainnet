@@ -2249,7 +2249,7 @@ function AcademicHubMainApp({ onNavigateToPath, initialToolId }: { onNavigateToP
             window.dispatchEvent(new PopStateEvent('popstate'));
           }
         }}
-        link7HoldId={activeTool.id==='art-7'&&link7Hold?.uid===user?.uid?link7Hold.id:undefined}
+        link7HoldId={activeTool.id==='art-7'&&link7Hold&&link7Hold.uid===user?.uid?link7Hold.id:undefined}
         onCancelLink7={refundLink7Hold}
         onFinishCreation={handleConsumeQuota}
       /></Suspense>}

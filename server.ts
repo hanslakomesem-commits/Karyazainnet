@@ -521,11 +521,11 @@ app.all(['/proxy-notajilid', '/proxy-notajilid/*'], async (req, res) => {
   }
 });
 
-// Proxy endpoint for /proxy-sewatoga to stream https://03c702f0.sewatoga.pages.dev/ without X-Frame-Options or CSP blocking
+// Proxy endpoint for /proxy-sewatoga to stream https://sewatoga.pages.dev/ without X-Frame-Options or CSP blocking
 app.all(['/proxy-sewatoga', '/proxy-sewatoga/*'], async (req, res) => {
   try {
     const rawSubPath = req.originalUrl.replace(/^\/proxy-sewatoga/, '') || '/';
-    const targetUrl = new URL(rawSubPath, 'https://03c702f0.sewatoga.pages.dev').toString();
+    const targetUrl = new URL(rawSubPath, 'https://sewatoga.pages.dev').toString();
 
     const forwardHeaders: Record<string, string> = {
       'User-Agent': (req.headers['user-agent'] as string) || 'Mozilla/5.0 (Windows NT 10.0; Win64; x64)',
@@ -560,7 +560,7 @@ app.all(['/proxy-sewatoga', '/proxy-sewatoga/*'], async (req, res) => {
       let html = await response.text();
       // Ensure relative links/scripts resolve directly against sewatoga base domain
       if (!html.includes('<base ')) {
-        html = html.replace('<head>', '<head><base href="https://03c702f0.sewatoga.pages.dev/">');
+        html = html.replace('<head>', '<head><base href="https://sewatoga.pages.dev/">');
       }
       return res.send(html);
     } else {

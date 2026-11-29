@@ -5,7 +5,7 @@ import { JournalPreview } from './components/JournalPreview';
 import { SectionEditorModal } from './components/SectionEditorModal';
 import { FootnoteManager } from './components/FootnoteManager';
 import { SkripsiInput, JournalArticle, FootnoteItem } from './types/journal';
-import { buildJournalDocx, exportJournalToDocx } from './utils/docxExport';
+import { buildJournalDocx } from './utils/docxExport';
 import { triggerBundleDownload, downloadCoverCdOnly, buildFiveFileBundle, convertWordToPdf } from './utils/bundleExport';
 import { buildCoverCdDocx } from './utils/coverCdExport';
 import { database } from '../storage/client'; // ZAINNET_LINK7_QUOTA_SERVER_GUARD_20261112
@@ -16,14 +16,48 @@ import { buildTemplateArticleWord } from './utils/journalTemplateService';
 
 interface JournalConverterAppProps {
   onGenerationStarted?: () => void;
-  onArticleComplete?: (fileName: string) => void;
+  onArticleComplete?: (fileName: string) => boolean | void | Promise<boolean | void>;
+  reservationId?: string;
   onDownloadsConfirmed?: () => void;
 }
 
 // ZAINNET_LINK7_DOWNLOAD_SYNC_FIX_20261112
-export default function App({ onGenerationStarted, onArticleComplete, onDownloadsConfirmed }: JournalConverterAppProps) {
+export default function App({ onGenerationStarted, onArticleComplete, onDownloadsConfirmed, reservationId }: JournalConverterAppProps) {
   const [activeTab, setActiveTab] = useState<'upload' | 'preview' | 'footnotes'>('upload');
   const [article, setArticle] = useState<JournalArticle | null>(null);
+  const mountedRef=useRef(true);
+  useEffect(()=>{mountedRef.current=true;return()=>{mountedRef.current=false;};},[]);
+  const [downloadRequested,setDownloadRequested]=useState('');
+  const [downloadConfirmed,setDownloadConfirmed]=useState(false);
+  const [confirmingDownload,setConfirmingDownload]=useState(false);
+  const [confirmError,setConfirmError]=useState('');
+  const confirmBusy=useRef(false);
+  const verifyDownloadReservation=async()=>{
+    if(!mountedRef.current)throw new Error('Proses telah ditutup.');
+    if(reservationId){
+      const {data,error}=await database().rpc('academic_link7_current');
+      if(error)throw error;
+      if(data?.id!==reservationId)throw new Error('Transaksi telah dibatalkan atau kedaluwarsa. Kembali ke menu utama.');
+    }
+    if(!mountedRef.current)throw new Error('Proses telah ditutup.');
+  };
+  const requestDownload=async(blob:Blob,filename:string)=>{
+    if(!blob.size)throw new Error('Berkas kosong.');
+    await verifyDownloadReservation();
+    triggerBundleDownload(blob,filename);
+    setDownloadRequested(filename);
+    setConfirmError('');
+  };
+  const confirmSavedDownload=async(filename:string)=>{
+    if(!filename||confirmBusy.current||downloadConfirmed)return;
+    confirmBusy.current=true;setConfirmingDownload(true);setConfirmError('');
+    try{
+      const ok=await onArticleComplete?.(filename);
+      if(ok===false)throw new Error('Konfirmasi transaksi belum tersimpan. Silakan coba konfirmasi kembali.');
+      if(mountedRef.current){setDownloadConfirmed(true);onDownloadsConfirmed?.();}
+    }catch(e:any){if(mountedRef.current)setConfirmError(e?.message||'Gagal mengonfirmasi unduhan.');}
+    finally{confirmBusy.current=false;if(mountedRef.current)setConfirmingDownload(false);}
+  };
   // ZAINNET_LINK7_DUA_MODE_TEMPLATE_V1
   const [articleMode, setArticleMode] = useState<'choose' | 'normal' | 'template'>('choose');
   const [selectedJournalId, setSelectedJournalId] = useState('');
@@ -180,6 +214,7 @@ export default function App({ onGenerationStarted, onArticleComplete, onDownload
           }
           const requestHeaders = new Headers(options.headers);
           requestHeaders.set('Authorization', `Bearer ${session.access_token}`);
+          if(reservationId)requestHeaders.set('X-Zain-Link7-Reservation',reservationId);
           const res = await fetch(targetUrl, { ...options, headers: requestHeaders });
           if (res.status === 404) continue; // URL kedua hanya jika endpoint pertama tidak ada.
           matchedEndpoint = true;
@@ -243,10 +278,9 @@ export default function App({ onGenerationStarted, onArticleComplete, onDownload
     try {
       const cached = zipReadyAssets.current;
       if (cached && cached.article === readyArticle && cached.templateId === templateId && cached.thesis === originalWord) {
-        triggerBundleDownload(cached.blob, cached.filename);
+        await requestDownload(cached.blob, cached.filename);
         setWordPairPhase('requested');
         setWordPairMessage('ZIP lengkap kembali diminta ke browser. Periksa folder Download.');
-        onArticleComplete?.(cached.filename);
         return true;
       }
 
@@ -282,12 +316,11 @@ export default function App({ onGenerationStarted, onArticleComplete, onDownload
       setZipLayoutWarnings(layoutWarnings);
       setZipAutoFixed(autoFixedCount);
       zipReadyAssets.current = { article: readyArticle, templateId, thesis: originalWord, blob, filename };
-      triggerBundleDownload(blob, filename);
+      await requestDownload(blob, filename);
       setWordPairPhase('requested');
       setWordPairMessage(`ZIP 5 file sudah dibuat dan unduhannya diminta otomatis: ${filename}. Periksa folder Download. Bila Chrome memblokirnya, tekan Unduh Ulang ZIP tanpa memulai penyusunan ulang.`);
       setZipMessage('ZIP selesai dibuat. Tidak ada unduhan Word/PDF terpisah yang berjalan otomatis.');
-      // Report completion only after the entire ZIP exists and the browser download was requested.
-      onArticleComplete?.(filename);
+      // The browser download request is not proof of a saved file. Await confirmation.
       return true;
     } catch (err: any) {
       console.error('[ZAIN.NET Link 7] Auto ZIP:', err);
@@ -302,17 +335,32 @@ export default function App({ onGenerationStarted, onArticleComplete, onDownload
   };
 
   const retryZipDownload = async () => {
-    if (!article || zipBusy.current) return;
-    const requested = await prepareAndDownloadZip(article, sourceThesis.word);
-    // The cached ZIP is clicked synchronously in the user's gesture, which
-    // makes this path more reliable on Firefox/Chrome than background auto-save.
-    if (requested) onDownloadsConfirmed?.();
+    if (!article || zipBusy.current || confirmBusy.current) return;
+    const cached=zipReadyAssets.current;
+    const templateId=articleMode==='template'?selectedJournalId:'';
+    const picker=(window as any).showSaveFilePicker;
+    if(cached && cached.article===article && cached.templateId===templateId && cached.thesis===sourceThesis.word && typeof picker==='function'){
+      // Supported desktop browsers provide a genuine write-completion signal.
+      zipBusy.current=true;setIsDownloadingZip(true);
+      try{
+        const handle=await picker.call(window,{suggestedName:cached.filename,types:[{description:'Paket ZIP',accept:{'application/zip':['.zip']}}]});
+        await verifyDownloadReservation();
+        const stream=await handle.createWritable();
+        try{await stream.write(cached.blob);await stream.close();}catch(e){try{await stream.abort();}catch{}throw e;}
+        if(!mountedRef.current)return;
+        setDownloadRequested(cached.filename);setWordPairPhase('requested');
+        setWordPairMessage('ZIP berhasil disimpan melalui dialog penyimpanan.');
+        await confirmSavedDownload(cached.filename);
+      }catch(e:any){
+        if(e?.name!=='AbortError'&&mountedRef.current)setConfirmError(e?.message||'Gagal menyimpan ZIP. Coba unduh kembali.');
+      }finally{zipBusy.current=false;if(mountedRef.current)setIsDownloadingZip(false);}
+      return;
+    }
+    await prepareAndDownloadZip(article, sourceThesis.word);
   };
 
   const confirmZipDownload = () => {
-    if (wordPairPhase !== 'requested') return;
-    // The OS download manager is not inspectable from a website.
-    onDownloadsConfirmed?.();
+    if(downloadRequested)void confirmSavedDownload(downloadRequested);
   };
 
   // Handle Journal AI Generation (Multi-stage process to prevent JSON truncation/timeouts)
@@ -345,6 +393,7 @@ export default function App({ onGenerationStarted, onArticleComplete, onDownload
     articleReadyAssets.current = null;
     zipReadyAssets.current = null;
     setWordPairPhase('idle');
+    setDownloadRequested('');setDownloadConfirmed(false);setConfirmError('');
     if (original?.name.toLowerCase().endsWith('.docx')) {
       startThesisPdfInParallel(original);
     }
@@ -489,15 +538,13 @@ export default function App({ onGenerationStarted, onArticleComplete, onDownload
     if (!article) return;
     setIsDownloadingDocx(true);
     try {
-      if (articleMode === 'template') {
-        setWordPairMessage('Menyiapkan Word artikel sesuai master jurnal...');
-        const formatted = await getArticleWord(article);
-        const selected = findJournalMaster(selectedJournalId);
-        triggerBundleDownload(formatted, `Artikel_${selected?.name.replace(/[^a-zA-Z0-9_-]+/g, '_') || 'Jurnal'}_${makeSafeWordFileName(article.metadata.nama)}.docx`);
-      } else {
-        await exportJournalToDocx(article);
-      }
-      // Re-download does not re-record the session or consume another quota.
+      const formatted=await getArticleWord(article);
+      const selected=articleMode==='template'?findJournalMaster(selectedJournalId):null;
+      const filename=selected
+        ? 'Artikel_'+selected.name.replace(/[^a-zA-Z0-9_-]+/g,'_')+'_'+makeSafeWordFileName(article.metadata.nama)+'.docx'
+        : 'Artikel_'+makeSafeWordFileName(article.metadata.nama)+'.docx';
+      await requestDownload(formatted,filename);
+      setWordPairMessage('Artikel Word telah diminta ke browser. Konfirmasi setelah file benar-benar tersimpan.');
     } catch (err: any) {
       console.error('Docx Export Error:', err);
       alert('Gagal mengunduh file Word artikel: ' + (err?.message || 'Harap coba lagi.'));
@@ -529,6 +576,7 @@ export default function App({ onGenerationStarted, onArticleComplete, onDownload
     if (!article) return;
     setIsDownloadingCoverCd(true);
     try {
+      await verifyDownloadReservation();
       await downloadCoverCdOnly(article);
     } catch (err: any) {
       console.error('Cover CD Export Error:', err);
@@ -634,7 +682,7 @@ export default function App({ onGenerationStarted, onArticleComplete, onDownload
               <span aria-hidden="true" className="text-emerald-300 text-xl shrink-0">{wordPairPhase === 'requested' ? '✓' : '📦'}</span>
               <div className="min-w-0 flex-1">
                 <h2 className="text-sm sm:text-base font-bold leading-snug break-words">{wordPairPhase === 'requested' ? 'ZIP 5 File Siap' : wordPairPhase === 'error' ? 'ZIP Belum Berhasil' : 'Menyiapkan ZIP 5 File'}</h2>
-                <p className="text-xs sm:text-sm text-slate-200 mt-1 break-words">{wordPairPhase === 'requested' ? 'Unduhan otomatis sudah dicoba. Periksa folder Download. Bila terblokir, tekan Unduh Ulang ZIP sebelum kembali otomatis.' : wordPairMessage}</p>
+                <p className="text-xs sm:text-sm text-slate-200 mt-1 break-words">{wordPairPhase === 'requested' ? 'Unduhan telah diminta. Periksa folder Download, kemudian konfirmasi setelah berkas benar-benar tersimpan. Jika belum ada, tekan Unduh Ulang ZIP.' : wordPairMessage}</p>
               </div>
             </div>
             <div className="mt-3 flex flex-col sm:flex-row gap-2">
@@ -642,13 +690,15 @@ export default function App({ onGenerationStarted, onArticleComplete, onDownload
                 className="w-full sm:w-auto min-h-11 rounded-lg bg-emerald-600 hover:bg-emerald-500 px-4 py-2 text-sm font-bold disabled:opacity-50">
                 {isDownloadingZip || wordPairPhase === 'preparing' ? 'Sedang menyiapkan...' : 'Unduh Ulang ZIP'}
               </button>
-              {wordPairPhase === 'requested' && (
-                <button type="button" onClick={confirmZipDownload} className="w-full sm:w-auto min-h-11 rounded-lg border border-slate-500 px-4 py-2 text-sm font-semibold">
-                   ZIP Sudah Tersimpan — Kembali
+              {downloadRequested && (
+                <button type="button" onClick={confirmZipDownload} disabled={confirmingDownload || downloadConfirmed} className="w-full sm:w-auto min-h-11 rounded-lg bg-blue-600 hover:bg-blue-500 px-4 py-2 text-sm font-bold disabled:opacity-50">
+                   {downloadConfirmed?'Unduhan dikonfirmasi':confirmingDownload?'Memverifikasi transaksi...':'File Sudah Tersimpan — Selesaikan Transaksi'}
                 </button>
               )}
             </div>
-            <p className="mt-2 text-[11px] leading-relaxed text-slate-300">Periksa folder Download. Jika Chrome memblokir unduhan otomatis, tekan Unduh Ulang ZIP sebelum kembali.</p>
+            {downloadRequested&&<p className="mt-2 text-xs text-cyan-200 break-words">Berkas yang diminta: {downloadRequested}</p>}
+            {confirmError&&<p className="mt-2 text-xs text-red-300">{confirmError}</p>}
+            <p className="mt-2 text-[11px] leading-relaxed text-slate-300">Periksa folder Download. Klik konfirmasi hanya jika file artikel atau ZIP sudah tersimpan. Jika belum berhasil, coba unduh ulang atau tutup modul untuk membatalkan transaksi saldo yang tertahan.</p>
             <details className="mt-2 text-xs text-slate-300">
               <summary className="cursor-pointer py-1">Rincian paket dan pemeriksaan</summary>
               <div className="mt-2 space-y-2 break-words">

@@ -2049,9 +2049,9 @@ function AcademicHubMainApp({ onNavigateToPath, initialToolId }: { onNavigateToP
                   }
                   if (tool.url === '/sewatoga' || tool.id === 'toga-1') {
                     if (onNavigateToPath) {
-                      onNavigateToPath('/sewatoga');
+                      onNavigateToPath('/sewatoga-admin');
                     } else {
-                      window.history.pushState(null, '', '/sewatoga');
+                      window.history.pushState(null, '', '/sewatoga-admin');
                       window.dispatchEvent(new PopStateEvent('popstate'));
                     }
                     return;
@@ -2516,7 +2516,14 @@ export default function App() {
   }
 
   const isSewaToga = currentPath === '/sewatoga' || currentPath === '/sewa-toga' || searchParams.get('view') === 'sewatoga' || searchParams.get('view') === 'sewa-toga';
-  if (isSewaToga) {
+  const isSewaTogaAdmin = currentPath === '/sewatoga-admin' || searchParams.get('view') === 'sewatoga-admin';
+  if (isSewaToga && !isSewaTogaAdmin) {
+    return <SewaTogaView publicBooking onBackToHome={() => {
+      window.history.pushState(null, '', '/');
+      setCurrentPath('');
+    }} />;
+  }
+  if (isSewaTogaAdmin) {
     if (!isAdmin) {
       return (
         <IframeLockedPageView 

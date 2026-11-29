@@ -10,7 +10,7 @@ import { triggerBundleDownload, downloadCoverCdOnly, buildFiveFileBundle, conver
 import { buildCoverCdDocx } from './utils/coverCdExport';
 import { database } from '../storage/client'; // ZAINNET_LINK7_QUOTA_SERVER_GUARD_20261112
 import { isSuspiciousFilenameTitle, isValidThesisTitle, extractMetadataFromSkripsiText } from './components/SkripsiUploader';
-import { AlertCircle } from 'lucide-react';
+import { AlertCircle, Loader2, FileText, Archive } from 'lucide-react';
 import { JOURNAL_MASTER_CATALOG, findJournalMaster } from './data/journalTemplatesCatalog';
 import { buildTemplateArticleWord } from './utils/journalTemplateService';
 
@@ -69,6 +69,14 @@ export default function App({ onGenerationStarted, onArticleComplete, onDownload
   // ZAINNET_LINK7_ZIP5_20261111: File objects remain in browser memory, not backend storage.
   const [sourceThesis, setSourceThesis] = useState<{ word: File | null; pdf: File | null }>({ word: null, pdf: null });
   const [isDownloadingZip, setIsDownloadingZip] = useState(false);
+  const [zipElapsedSeconds, setZipElapsedSeconds] = useState(0);
+  useEffect(() => {
+    if (!isDownloadingZip) { setZipElapsedSeconds(0); return; }
+    const start = Date.now();
+    setZipElapsedSeconds(0);
+    const timer = setInterval(() => setZipElapsedSeconds(Math.floor((Date.now()-start)/1000)),1000);
+    return () => clearInterval(timer);
+  }, [isDownloadingZip]);
   // ZAINNET_LINK7_LAYOUT_WARN_NONBLOCK_20261111
   const [zipLayoutWarnings, setZipLayoutWarnings] = useState<string[]>([]);
   const [zipAutoFixed, setZipAutoFixed] = useState(0);
@@ -230,6 +238,7 @@ export default function App({ onGenerationStarted, onArticleComplete, onDownload
     setIsDownloadingZip(true);
     setWordPairPhase('preparing');
     setWordPairMessage('Artikel selesai. Menyiapkan 5 file dan mengunduh satu ZIP otomatis...');
+    setZipMessage('');
     const templateId = articleMode === 'template' ? selectedJournalId : '';
     try {
       const cached = zipReadyAssets.current;
@@ -574,6 +583,33 @@ export default function App({ onGenerationStarted, onArticleComplete, onDownload
       footnotes: updatedFootnotes,
     });
   };
+
+  // During automatic ZIP preparation, show a dedicated, mobile-friendly workspace.
+  // No article editor or individual download controls can interrupt this phase.
+  if (isDownloadingZip || wordPairPhase === 'preparing') {
+    const compression = /^Mengemas ZIP: (\d+)%$/.exec(zipMessage);
+    const files = ['Skripsi Word (.docx)', 'Skripsi PDF (.pdf)', 'Artikel Word (.docx)', 'Artikel PDF (.pdf)', 'Cover CD siap print (.docx)'];
+    return (
+      <main className="min-h-screen bg-slate-100 px-4 py-8 sm:py-12 flex items-start justify-center font-sans text-slate-900">
+        <section role="status" aria-live="polite" aria-busy="true" className="w-full max-w-lg bg-white rounded-2xl border border-slate-200 shadow-sm p-5 sm:p-8 text-center">
+          <div className="mx-auto w-16 h-16 flex items-center justify-center rounded-full bg-blue-50 text-blue-600"><Loader2 className="w-9 h-9 animate-spin" aria-hidden="true"/></div>
+          <p className="mt-5 text-xs font-bold tracking-widest text-emerald-700">PENYUSUNAN ARTIKEL SELESAI</p>
+          <h1 className="mt-2 text-xl sm:text-2xl font-extrabold text-slate-900">Menyiapkan Unduhan ZIP</h1>
+          <p className="mt-3 text-sm sm:text-base leading-relaxed text-slate-600">Mohon menunggu sebentar. Saat ini sistem sedang menyiapkan file skripsi PDF dan Word, artikel PDF dan Word, serta file Cover CD siap print.</p>
+          <div className="mt-5 rounded-xl border border-slate-200 bg-slate-50 p-3 sm:p-4 text-left">
+            <p className="text-xs font-bold text-slate-500 uppercase tracking-wide mb-2">Isi paket lengkap 5 file</p>
+            <ul className="space-y-2">{files.map(name=><li key={name} className="flex items-center gap-2 text-sm font-medium text-slate-700"><FileText size={17} className="shrink-0 text-blue-600" aria-hidden="true"/>{name}</li>)}</ul>
+          </div>
+          <div className="mt-5 rounded-xl bg-blue-50 border border-blue-200 p-3 text-left">
+            <div className="flex items-start gap-2"><Archive size={19} className="mt-0.5 shrink-0 text-blue-700" aria-hidden="true"/><div className="min-w-0"><p className="text-sm font-bold text-blue-900 break-words">{zipMessage || wordPairMessage}</p><p className="mt-1 text-xs text-blue-800">Waktu proses ZIP: {Math.floor(zipElapsedSeconds/60)} menit {zipElapsedSeconds%60} detik</p></div></div>
+            {compression ? <progress className="mt-3 h-2 w-full accent-blue-600" max={100} value={Math.min(100, Number(compression[1]))} aria-label="Progres pengemasan ZIP"/> : <div className="mt-3 h-2 rounded-full bg-blue-100 overflow-hidden" aria-hidden="true"><div className="h-full w-1/3 rounded-full bg-blue-500 animate-pulse"/></div>}
+          </div>
+          <p className="mt-5 text-sm font-bold text-slate-800">File ZIP akan diunduh otomatis setelah selesai.</p>
+          <p className="mt-2 text-xs leading-relaxed text-slate-500">Jangan tutup halaman, tekan tombol kembali, atau refresh selama proses berlangsung.</p>
+        </section>
+      </main>
+    );
+  }
 
   return (
     <div className="min-h-screen bg-slate-100 flex flex-col font-sans text-slate-900 antialiased selection:bg-blue-200">

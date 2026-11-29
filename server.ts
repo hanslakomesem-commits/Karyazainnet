@@ -92,7 +92,7 @@ app.use((req, res, next) => {
     res.setHeader('Access-Control-Expose-Headers', 'X-Zainnet-AutoFixed');
     res.setHeader('Vary', 'Origin');
     res.setHeader('Access-Control-Allow-Methods', 'GET,POST,PUT,PATCH,DELETE,OPTIONS');
-    res.setHeader('Access-Control-Allow-Headers', 'Content-Type,Authorization,X-Zain-Admin-Token');
+    res.setHeader('Access-Control-Allow-Headers', 'Content-Type,Authorization,X-Zain-Admin-Token,X-Zain-Link7-Reservation');
     res.setHeader('Access-Control-Max-Age', '600');
   }
   if (req.method === 'OPTIONS') {

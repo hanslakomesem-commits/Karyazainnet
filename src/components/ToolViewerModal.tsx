@@ -28,10 +28,12 @@ interface ToolViewerModalProps {
   onClose: () => void;
   onFinishCreation?: (tool: ToolItem, details?: string) => void | Promise<void>;
   onNotifyUnfinished?: (tool: ToolItem) => void;
+  link7HoldId?: string;
+  onCancelLink7?: () => Promise<void>;
 }
 
 
-export const ToolViewerModal: React.FC<ToolViewerModalProps> = ({tool,userRole='public',userId,user,onClose,onFinishCreation}) => {
+export const ToolViewerModal: React.FC<ToolViewerModalProps> = ({tool,userRole='public',userId,user,onClose,onFinishCreation,link7HoldId,onCancelLink7}) => {
   const effectiveUserId = userId || user?.uid || 'guest';
   const isAdmin = userRole === 'admin';
   const [isLoading,setIsLoading] = useState(false);
@@ -41,6 +43,7 @@ export const ToolViewerModal: React.FC<ToolViewerModalProps> = ({tool,userRole='
   const done = useRef(false);
   // ZAINNET_LINK7_QUOTA_SERVER_GUARD_20261112
   const link7Saved = useRef(false);
+  const link7Confirming = useRef(false);
   const finishRef = useRef(onFinishCreation);
   finishRef.current = onFinishCreation;
   const iframeKey = tool?.id;
@@ -88,30 +91,43 @@ export const ToolViewerModal: React.FC<ToolViewerModalProps> = ({tool,userRole='
     done.current = false;
     link7Saved.current = false;
     setCompleted(false);
-    recordSessionInProgress(tool, effectiveUserId, [], 0, 0, 'Pembuatan artikel Link 7 baru dimulai.');
+    recordSessionInProgress(tool, effectiveUserId, [], 0, 0, 'Pembuatan artikel Link 7 baru dimulai.', link7HoldId ? 'sess-art-7-'+link7HoldId : undefined);
     setStatus('Artikel sedang diproses. Transaksi akan selesai setelah ZIP berhasil disiapkan dan unduhan diminta.');
   };
-  const handleLink7GenerationReady = (fileName: string) => {
-    if (!tool || done.current) return;
-    done.current = true;
-    setStatus('ZIP sudah diminta. Menunggu konfirmasi transaksi dari Supabase...');
-    // Only a successful SERVER RPC may mark a session completed.
-    // The previous implementation showed success locally before quota was charged.
-    Promise.resolve(finishRef.current?.(tool, `ZIP Link 7: ${fileName}`)).then(() => {
+  const handleLink7GenerationReady = async (fileName: string): Promise<boolean> => {
+    if (!tool) return false;
+    if (link7Saved.current) return true;
+    if (link7Confirming.current) return false;
+    link7Confirming.current = true;
+    setStatus('Mengonfirmasi unduhan dan transaksi ke Supabase...');
+    try {
+      if (!finishRef.current) throw new Error('Penyelesaian transaksi tidak tersedia.');
+      await finishRef.current(tool, 'Unduhan Link 7 dikonfirmasi pengguna: '+fileName);
       link7Saved.current = true;
-      recordSessionCompleted(tool, effectiveUserId, { fileName, reason: 'Artikel Link 7 selesai, kuota tercatat di server' }, [], 0);
+      done.current = true;
+      recordSessionCompleted(tool, effectiveUserId, {fileName,reason:'Pengguna mengonfirmasi file tersimpan; transaksi tercatat di Supabase'}, [], 0, true);
       setStatus('Transaksi selesai di Supabase. Kembali otomatis ke menu utama...');
       returnToHomeAfterZip(3500);
-    }).catch((err: any) => {
-      done.current = false;
-      link7Saved.current = false;
-      setStatus('ZIP sudah diminta, tetapi transaksi belum tersimpan: ' + (err?.message || 'Periksa akun.') + '. Tekan Unduh Ulang ZIP untuk mencoba sinkronisasi.');
-    });
+      return true;
+    } catch (err:any) {
+      setStatus('Konfirmasi transaksi belum berhasil: '+(err?.message||'Periksa koneksi.'));
+      return false;
+    } finally {
+      link7Confirming.current = false;
+    }
   };
   const handleLink7DownloadsConfirmed = () => {
-    if (!done.current || !link7Saved.current) return;
-    setStatus('Kembali ke menu utama...');
-    returnToHomeAfterZip(150);
+    if (link7Saved.current) returnToHomeAfterZip(150);
+  };
+  const handleCloseTool = () => {
+    if(isLink7 && link7Confirming.current) return;
+    if(isLink7 && !link7Saved.current && link7HoldId) {
+      if(!window.confirm('Batalkan pembuatan artikel? Jika belum mengonfirmasi unduhan, saldo tertahan akan dikembalikan.'))return;
+      onClose();
+      void onCancelLink7?.();
+      return;
+    }
+    onClose();
   };
   const handleAutoFinishDownload = (fileName: string, reason: string) => {
     if (!tool || done.current) return;
@@ -169,9 +185,7 @@ export const ToolViewerModal: React.FC<ToolViewerModalProps> = ({tool,userRole='
     <header className="p-3 flex items-center gap-3 border-b border-slate-700" style={{backgroundColor:"#020617",color:"#fff",flexShrink:0,display:"flex",alignItems:"center",padding:"12px",gap:"12px"}}>
       <div className="flex-1"><strong>{tool.title}</strong><p role="status" className="text-xs mt-1 text-slate-300">{status}</p></div>
       <button title="Layar penuh" onClick={() => containerRef.current?.requestFullscreen?.()}><Maximize2 size={20}/></button>
-      <button aria-label="Kembali ke menu" onClick={() => {
-        onClose();
-      }}><X size={24}/></button>
+      <button aria-label="Kembali ke menu" onClick={handleCloseTool}><X size={24}/></button>
     </header>
     <div className="flex-1 min-h-0 overflow-auto" style={{flex:"1 1 0%",minHeight:0,overflow:"auto"}}>
 {tool.id === 'num-2' ||
@@ -264,9 +278,8 @@ export const ToolViewerModal: React.FC<ToolViewerModalProps> = ({tool,userRole='
           <div key={iframeKey} className="w-full h-full overflow-y-auto bg-slate-100">
             <JournalConverterApp
               onGenerationStarted={handleLink7GenerationStarted}
-              onArticleComplete={(outFileName) => {
-                handleLink7GenerationReady(outFileName);
-              }}
+              onArticleComplete={handleLink7GenerationReady}
+              reservationId={link7HoldId}
               onDownloadsConfirmed={handleLink7DownloadsConfirmed}
             />
           </div>

@@ -20,6 +20,7 @@ const narrowMin=mm=>mm===6?4:mm<10?4.5:6;
 // Narrow spine profile: explicit per-mm limits, centered by font ink envelope.
 export const NARROW_SPINE_PROFILE=Object.freeze({6:{title:5,year:6},7:{title:6,year:7},8:{title:7,year:8},9:{title:8,year:9}});
 const narrowProfile=mm=>NARROW_SPINE_PROFILE[Number(mm)]||null;
+const NARROW_DUMMY_CAP={6:4.7,7:5.2,8:5.8,9:6.4},NARROW_IPS_CAP={6:5,7:5.8,8:6.4,9:7};
 function narrowFontEnvelope(fonts,size){
  let asc=.892*size,desc=.216*size;
  for(const kind of ['bold','italic'])for(const entry of fonts[kind]||[]){
@@ -734,9 +735,34 @@ async function generateArabicCover(data,mm,mode='coverbarabv1'){
   const heights=ss.map(s=>arabInkHeight(s,pt)),height=Math.max(...heights),step=height+.55;
   return {step,ok:Number.isFinite(height)&&(ss.length-1)*step+height<=mmPt(mm)-2*.8*72/25.4};
  };
+ function balancedArabicRows(s,pt,count){
+  const words=clean(s).split(/\s+/u).filter(Boolean),n=words.length;
+  if(n<count)return null;
+  let best=null;
+  const check=edges=>{
+   const rows=edges.slice(1).map((end,i)=>words.slice(edges[i],end).join(' ')),lengths=rows.map(v=>measure(v,pt));
+   if(lengths.some(v=>v>400))return;
+   const score=(Math.max(...lengths)-Math.min(...lengths))**2;
+   if(!best||score<best.score)best={rows,score};
+  };
+  if(count===1)check([0,n]);
+  if(count===2)for(let i=1;i<n;i++)check([0,i,n]);
+  if(count===3)for(let i=1;i<n-1;i++)for(let j=i+1;j<n;j++)check([0,i,j,n]);
+  return best?.rows||null;
+ }
  let spineSize=narrowProfile(mm)?.title??(mm<=12?8:9),spineRows=[],pitch=0;
+ if(narrowProfile(mm)){
+  const base=spineSize;
+  search: for(const rows of [2,3,1])for(let sz=base;sz>=narrowMin(mm)-.001;sz=Math.round((sz-.25)*100)/100){
+   const candidate=balancedArabicRows(data.judul,sz,rows);
+   if(!candidate)continue;
+   const fit=arabThinFit(candidate,sz);
+   if(fit.ok){spineRows=candidate;spineSize=sz;pitch=fit.step;break search;}
+  }
+ }else{
  for(;spineSize>=narrowMin(mm);spineSize-=.5){const candidate=wrap(data.judul,spineSize,400),fit=narrowProfile(mm)?arabThinFit(candidate,spineSize):{step:spineSize*1.2,ok:(candidate.length-1)*spineSize*1.2+spineSize*1.25<=mmPt(mm)-2};
   if(candidate.length<=3&&candidate.every(s=>measure(s,spineSize)<=400)&&fit.ok){spineRows=candidate;pitch=fit.step;break;}}
+ }
  if(!spineRows.length)fail('Judul punggung Arab tidak muat pada ketebalan terpilih. Periksa judul atau pilih punggung lebih lebar.');
  for(let i=0;i<spineRows.length;i++)await line(spineRows[i],spineSize,center+(i-(spineRows.length-1)/2)*pitch,595,400,true,spineSize);
  if(narrowProfile(mm)){
@@ -1307,7 +1333,7 @@ export function dummyTitleSpine(fonts,segs,mm,warnings){
  const top=DUMMY_PAGE.spineTitleTopPt,bottom=DUMMY_PAGE.spineTitleBottomPt;
  const maxLen=2*Math.min(centerTop-top,bottom-centerTop)-3;
  const start=mm<=6?4.7:mm<=8?5.5:6.5;
- if(narrowProfile(mm)){const n=narrowTitle(fonts,segs,mm,g.left,g.right,top,bottom,centerTop,warnings,start);return {...n,fromTop:centerTop,geometry:g};}
+ if(narrowProfile(mm)){const n=narrowTitle(fonts,segs,mm,g.left,g.right,top,bottom,centerTop,warnings,NARROW_DUMMY_CAP[mm]);return {...n,fromTop:centerTop,geometry:g};}
  for(const rows of [2,3])for(let size=start;size>=3.5;size=Math.round((size-.25)*100)/100){
   try{
    const lines=spineRows(fonts,segs,size,maxLen,rows,rows);
@@ -1421,7 +1447,7 @@ function ipsTitleSpine(fonts,segs,mm,warnings){
  const centerTop=r.titleCenterTopPt;
  const maxLen=2*Math.min(centerTop-r.titleSafeTopPt,r.titleSafeBottomPt-centerTop)-3;
  const base=mm<=5?5.0:mm<=6?5.4:mm<=8?6.2:7.0;
- if(narrowProfile(mm))return {...narrowTitle(fonts,segs,mm,g.left,g.right,r.titleSafeTopPt,r.titleSafeBottomPt,centerTop,warnings,base),geometry:g};
+ if(narrowProfile(mm))return {...narrowTitle(fonts,segs,mm,g.left,g.right,r.titleSafeTopPt,r.titleSafeBottomPt,centerTop,warnings,NARROW_IPS_CAP[mm]),geometry:g};
  // 2 columns before 3 columns; don't split a word in the middle.
  for(const rows of [2,3]){
   for(let size=base;size>=3.5;size=Math.round((size-.25)*100)/100){

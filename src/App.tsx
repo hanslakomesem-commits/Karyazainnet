@@ -135,6 +135,21 @@ import {
   FileCheck
 } from 'lucide-react';
 
+function readWalletBalance(data: any): number | null {
+  if (typeof data?.balance === 'number' && Number.isFinite(data.balance) && data.balance >= 0) return data.balance;
+  if (data?.balance != null) return null;
+  if (typeof data?.walletBalance === 'number' && Number.isFinite(data.walletBalance) && data.walletBalance >= 0) return data.walletBalance;
+  return null;
+}
+
+async function assertLink7ReservationSupport(response: Response): Promise<void> {
+  const message = 'Server aturan saldo baru belum siap. Saldo tidak dipotong.';
+  if (!response.ok || !(response.headers.get('content-type') || '').toLowerCase().includes('application/json')) throw new Error(message);
+  let data;
+  try { data = await response.json(); } catch { throw new Error(message); }
+  if (data?.link7WalletHold !== 1 && data?.link7WalletHold !== true) throw new Error(message);
+}
+
 function AcademicHubMainApp({ onNavigateToPath, initialToolId }: { onNavigateToPath?: (path: string) => void; initialToolId?: string }) {
   // Security epoch enforcement: Automatically log out all accounts that were logged in before password reset
   if (typeof window !== 'undefined') {
@@ -436,25 +451,12 @@ function AcademicHubMainApp({ onNavigateToPath, initialToolId }: { onNavigateToP
       const walletRef = doc(db, 'users', user.uid, 'data', 'wallet');
       const unsubscribeWallet = onSnapshot(walletRef, (snap) => {
         if (snap.exists()) {
-          const data = snap.data();
-          let incomingBal: number | null = null;
-          if (typeof data?.balance === 'number') {
-            incomingBal = data.balance;
-          } else if (data?.balance && typeof data.balance.__academic_increment === 'number') {
-            incomingBal = data.balance.__academic_increment;
-          } else if (typeof data?.walletBalance === 'number') {
-            incomingBal = data.walletBalance;
-          }
+          const incomingBal = readWalletBalance(snap.data());
           if (incomingBal !== null) {
-            setUserWalletBalance((prev) => {
-              if (incomingBal === 0 && prev > 0) return prev;
-              return incomingBal;
-            });
-            if (incomingBal > 0) {
-              localStorage.setItem(`zain_wallet_${user.uid}`, incomingBal.toString());
-              if (user.email) {
-                localStorage.setItem(`zain_wallet_${user.email}`, incomingBal.toString());
-              }
+            setUserWalletBalance(incomingBal);
+            localStorage.setItem(`zain_wallet_${user.uid}`, incomingBal.toString());
+            if (user.email) {
+              localStorage.setItem(`zain_wallet_${user.email}`, incomingBal.toString());
             }
           }
         }
@@ -491,47 +493,9 @@ function AcademicHubMainApp({ onNavigateToPath, initialToolId }: { onNavigateToP
     }
   }, [user?.uid]);
 
-  // Auto-reconcile wallet balance: Ensure user never loses credited top-up balance
-  useEffect(() => {
-    if (!user || user.uid === 'guest') return;
-    const completedTopups = purchases.filter(p => p.itemType === 'topup' && (p.status === 'completed' || p.status === 'settlement'));
-    if (completedTopups.length === 0) return;
+  // Wallet balance is authoritative in Supabase. Never reconstruct it from
+  // purchase history: pending reservations and refunds are not purchase rows.
 
-    const totalTopup = completedTopups.reduce((sum, p) => sum + (p.amountPaid || p.originalAmount || 0), 0);
-    const walletSpent = purchases
-      .filter(p => p.itemType !== 'topup' && (p.paymentType === 'wallet_balance' || p.method === 'wallet' || p.method === 'wallet_balance'))
-      .reduce((sum, p) => sum + (p.amountPaid || 0), 0);
-
-    const netCredit = Math.max(0, totalTopup - walletSpent);
-    if (netCredit > 0 && userWalletBalance < netCredit) {
-      setUserWalletBalance(netCredit);
-      localStorage.setItem(`zain_wallet_${user.uid}`, netCredit.toString());
-      if (user.email) localStorage.setItem(`zain_wallet_${user.email}`, netCredit.toString());
-
-      // Persist restored balance to Supabase
-      setDoc(doc(db, 'users', user.uid, 'data', 'wallet'), {
-        userId: user.uid,
-        userEmail: user.email || '',
-        balance: netCredit,
-        updatedAt: Date.now()
-      }, { merge: true }).catch(() => {});
-
-      setDoc(doc(db, 'users', user.uid), {
-        walletBalance: netCredit,
-        updatedAt: new Date().toISOString()
-      }, { merge: true }).catch(() => {});
-
-      if (user.email) {
-        const emailDocId = user.email.trim().toLowerCase().replace(/[^a-zA-Z0-9]/g, '_');
-        setDoc(doc(db, 'wallets_by_email', emailDocId), {
-          userId: user.uid,
-          userEmail: user.email,
-          balance: netCredit,
-          updatedAt: Date.now()
-        }, { merge: true }).catch(() => {});
-      }
-    }
-  }, [user?.uid, user?.email, purchases, userWalletBalance]);
 
   // Load global roles config, dynamic prices, QRIS config & listen to Auth state
   useEffect(() => {
@@ -833,8 +797,7 @@ function AcademicHubMainApp({ onNavigateToPath, initialToolId }: { onNavigateToP
             const walletSnap = await getDoc(walletDocRef);
             if (walletSnap.exists()) {
               const wData = walletSnap.data();
-              if (typeof wData?.balance === 'number') loadedBal = wData.balance;
-              else if (wData?.balance && typeof wData.balance.__academic_increment === 'number') loadedBal = wData.balance.__academic_increment;
+              loadedBal = readWalletBalance(wData);
             }
             if (loadedBal === null) {
               const userSnap = await getDoc(doc(db, 'users', currentUser.uid));
@@ -1574,11 +1537,16 @@ function AcademicHubMainApp({ onNavigateToPath, initialToolId }: { onNavigateToP
         if(quantity!==1)throw new Error('Pembayaran saldo Link 7 menggunakan satu transaksi per artikel. Pilih jumlah 1x.');
         // Refuse to place a hold until the backend supports its authorization.
         const probe=await fetch('/api/journal7/reservation-support',{cache:'no-store'});
-        if(!probe.ok||!(await probe.json()).link7WalletHold)throw new Error('Server aturan saldo baru belum siap. Saldo tidak dipotong.');
+        await assertLink7ReservationSupport(probe);
         const {data:hold,error:holdError}=await database().rpc('academic_link7_hold',{p_expected_total:totalCost});
         if(holdError||!hold?.id)throw holdError||new Error('Saldo tertahan belum terverifikasi.');
         updateLink7Hold({...hold,uid:user.uid});
-        if(Number.isFinite(Number(hold.balance)))setUserWalletBalance(Number(hold.balance));
+        const reservedBalance = readWalletBalance(hold);
+        if(reservedBalance !== null) {
+          setUserWalletBalance(reservedBalance);
+          localStorage.setItem('zain_wallet_'+user.uid,String(reservedBalance));
+          if(user.email) localStorage.setItem('zain_wallet_'+user.email,String(reservedBalance));
+        }
         if(hold.existing)throw new Error('Ada transaksi Link 7 belum selesai. Batalkan melalui pemberitahuan di Beranda untuk mengembalikan saldo.');
         const tool=categoriesData.flatMap(cat=>cat.tools).find(t=>t.id==='art-7');
         if(!tool)throw new Error('Modul Link 7 belum ditemukan. Batalkan transaksi melalui Beranda.');

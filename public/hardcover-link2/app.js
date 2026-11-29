@@ -1,13 +1,13 @@
 import {readPDF,readWord,readPhoto,withTimeout,setOCRProgress} from './document-reader.js?v=4.55';
 import {resetOCR} from './ocr-fast.js?v=4.55';
-import {generatePDF,checkAssets,setUserFonts,setArabicCoverFont} from './pdf-engine.js?v=4.57';
+import {generatePDF,checkAssets,setUserFonts,setArabicCoverFont} from './pdf-engine.js?v=4.58';
 import {canonicalUniversity} from './classifier.js?v=4.55';
 import {recommendUinMaduraCoverStyle} from './cover-auto-style.js?v=4.55';
 import {readAbstractFromFile,isAbstractMetadata} from './abstract-reader.js?v=4.55';
-import {chooseDummyBackText,DUMMY_PAGE} from './dummybook-layout.js?v=4.55';
+import {chooseDummyBackText,DUMMY_PAGE} from './dummybook-layout.js?v=4.58';
 import {setDummyArialFonts} from './font-arial-compatible.js?v=4.55';
 import {DUMMY_SIZES} from './dummybook-layout.js?v=4.55';
-import {IPS_SIZES} from './soft-ips-layout.js?v=4.55';
+import {IPS_SIZES} from './soft-ips-layout.js?v=4.58';
 
 'use strict';
 // V4.37: unggahan otomatis diproses + status yang tidak menggantung; semua input lokal tanpa API.
@@ -15,7 +15,7 @@ const $ = id => document.getElementById(id);
 const FIELDS=['nama','nim','prodi','fakultas','universitas','kota','jenis_dokumen','bulan_tahun','bahasa'];
 const REQUIRED=['judul',...FIELDS.filter(name=>!['fakultas','kota','bahasa'].includes(name))];
 const COVER_TYPES=['polos','poloslogoatas','polosv11','polosv22','merah','maroon','custom','customlogo1','customlogo2','unira','uim','dummybook','softips','covercd','coverartikel','artikelpolosv1','coverbarabv1','coverbarabv2'];
-const sizesForStyle=style=>style==='artikelpolosv1'?[10]:['covercd','coverartikel'].includes(style)?[]:style==='dummybook'?DUMMY_SIZES:style==='softips'?IPS_SIZES:availableMM;
+const sizesForStyle=style=>['covercd','coverartikel'].includes(style)?[]:style==='dummybook'?DUMMY_SIZES:style==='softips'?IPS_SIZES:availableMM;
 const validThickness=o=>['covercd','coverartikel'].includes(o?.style)||(sizesForStyle(o?.style).includes(Number(o?.thickness))&&o.thickness!==null);
 const unsafeProduction=o=>false; // V4.43: 28 mm now safe with rebuilt outer trim marker; spine folds unchanged.
 const isCustomLogoStyle=style=>style==='customlogo1'||style==='customlogo2';
@@ -50,7 +50,7 @@ const isAccepted=f=>isPhoto(f)||isPdf(f)||isWord(f);
 const MAX_ORDERS=40, MAX_IMAGE_SIZE=25*1024*1024, MAX_TOTAL_SIZE=200*1024*1024;
 const SAMPLE={judul:'KEMASLAHATAN DALAM SISTEM BAGI HASIL NELAYAN DI DESA BRANTA PESISIR KECAMATAN TLANAKAN KABUPATEN PAMEKASAN',nama:'SERLI ISTIQLALIA WAHDANIYAH',nim:'22383032023',prodi:'EKONOMI SYARIAH',fakultas:'EKONOMI DAN BISNIS ISLAM',universitas:'UNIVERSITAS ISLAM NEGERI MADURA',kota:'',jenis_dokumen:'SKRIPSI',bulan_tahun:'AGUSTUS 2026',bahasa:'id',nama_garis_bawah:false,title_segments:[{text:'KEMASLAHATAN DALAM SISTEM BAGI HASIL NELAYAN DI DESA BRANTA PESISIR KECAMATAN TLANAKAN KABUPATEN PAMEKASAN',italic:false}]};
 const escapeHTML=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-let orders=[],nextId=1,activeId=null,availableMM=Array.from({length:19},(_,i)=>i+10);
+let orders=[],nextId=1,activeId=null,availableMM=Array.from({length:23},(_,i)=>i+6);
 let pdfURL=null,painting=false,ocrBatchRunning=false,zipRunning=false;
 let autoReadTimer=null,autoReadPending=false;
 let pendingName='COVER.pdf';
@@ -93,7 +93,7 @@ const isCoverCD=o=>o?.style==='covercd';
 const isCoverArtikel=o=>o?.style==='coverartikel';
 const isArtikelPolos=o=>o?.style==='artikelpolosv1';
 const isNoSpine=o=>isCoverCD(o)||isCoverArtikel(o);
-const coverDescriptor=o=>isArtikelPolos(o)?'ARTIKEL POLOS V1 217 mm · punggung kosong 10 mm':isCoverCD(o)?'COVER CD 137 × 137 mm':isCoverArtikel(o)?'COVER ARTIKEL 475 × 320 mm (tanpa punggung)':`${String(o.style).toUpperCase()} ${o.thickness} mm`;
+const coverDescriptor=o=>isArtikelPolos(o)?`ARTIKEL POLOS V1 217 mm · punggung kosong ${o.thickness} mm`:isCoverCD(o)?'COVER CD 137 × 137 mm':isCoverArtikel(o)?'COVER ARTIKEL 475 × 320 mm (tanpa punggung)':`${String(o.style).toUpperCase()} ${o.thickness} mm`;
 const coverFileName=o=>`${String(orderNumber(o)).padStart(2,'0')}_${safeName(o.data.nama)}_${o.style.toUpperCase()}${isNoSpine(o)?'':`_${o.thickness}MM`}.pdf`;
 
 // Debounce agar banyak foto/PDF/DOCX yang dipilih bersama dibaca sebagai satu antrean.
@@ -193,10 +193,10 @@ function renderOrders(){
     for(const mm of sizesForStyle(o.style)){const opt=document.createElement('option');opt.value=String(mm);opt.textContent=`${mm} mm`;select.append(opt);}
     if(isNoSpine(o)){select.disabled=true;select.innerHTML='<option value="">Tanpa punggung</option>';}
     else select.value=o.thickness===null?'':String(o.thickness);
-    if(isArtikelPolos(o))select.disabled=true;
+
     select.addEventListener('change',()=>setThickness(o.id,select.value?Number(select.value):null));
     const styleChoice=document.createElement('select');styleChoice.className='order-style';styleChoice.setAttribute('aria-label',`Jenis cover pesanan ${orderNumber(o)}`);
-    for(const [v,label] of [['polos','Polos V1 (Lama, tanpa logo)'],['poloslogoatas','Polos V2 (217 mm, tanpa logo)'],['polosv11','Polos V1.1 (215 mm, tanpa logo)'],['polosv22','Polos V2.1 (215 mm, tanpa logo)'],['merah','Merah'],['maroon','Maroon #8B0000'],['custom','Custom Warna (lama)'],['customlogo1','Custom Logo V1 — UIM'],['customlogo2','Custom Logo V2 — UIN'],['unira','UNIRA'],['uim','UIM — Universitas Islam Madura'],['dummybook','Dummybook'],['softips','Soft Cover IPS'],['covercd','Cover CD'],['coverartikel','Cover Artikel (Tanpa Punggung)'],['artikelpolosv1','Artikel Polos V1 217 — 10 mm kosong'],['coverbarabv1','Cover B. Arab V1'],['coverbarabv2','Cover B. Arab V2']]){const opt=document.createElement('option');opt.value=v;opt.textContent=label;styleChoice.append(opt);}
+    for(const [v,label] of [['polos','Polos V1 (Lama, tanpa logo)'],['poloslogoatas','Polos V2 (217 mm, tanpa logo)'],['polosv11','Polos V1.1 (215 mm, tanpa logo)'],['polosv22','Polos V2.1 (215 mm, tanpa logo)'],['merah','Merah'],['maroon','Maroon #8B0000'],['custom','Custom Warna (lama)'],['customlogo1','Custom Logo V1 — UIM'],['customlogo2','Custom Logo V2 — UIN'],['unira','UNIRA'],['uim','UIM — Universitas Islam Madura'],['dummybook','Dummybook'],['softips','Soft Cover IPS'],['covercd','Cover CD'],['coverartikel','Cover Artikel (Tanpa Punggung)'],['artikelpolosv1','Artikel Polos V1 217 — punggung kosong'],['coverbarabv1','Cover B. Arab V1'],['coverbarabv2','Cover B. Arab V2']]){const opt=document.createElement('option');opt.value=v;opt.textContent=label;styleChoice.append(opt);}
     styleChoice.value=o.style;styleChoice.addEventListener('change',()=>setStyle(o.id,styleChoice.value));
     const remove=document.createElement('button');remove.type='button';remove.className='order-remove';remove.textContent='✕';remove.title=`Hapus pesanan ${orderNumber(o)}`;remove.addEventListener('click',()=>removeOrder(o.id));
     const copies=document.createElement('input');copies.type='number';copies.min='1';copies.max='100';copies.step='1';copies.placeholder='1';copies.className='order-copies';copies.title='Rangkap opsional; kosong = 1';copies.setAttribute('aria-label','Rangkap pesanan '+orderNumber(o));copies.value=o.copies??'';
@@ -212,9 +212,9 @@ function renderThickness(){
   for(const mm of sizesForStyle(a?.style)){
     const btn=document.createElement('button');btn.type='button';btn.className='size-button'+(a?.thickness===mm?' selected':'');
     btn.innerHTML=`<b>${mm}</b><span>mm</span><small>${mm===28&&['merah','maroon','custom','customlogo2'].includes(a?.style)?'Penanda luar menyesuaikan':'Tersedia'}</small>`;
-    btn.disabled=!a||isArtikelPolos(a);btn.addEventListener('click',()=>setThickness(a.id,mm));target.append(btn);
+    btn.disabled=!a;btn.addEventListener('click',()=>setThickness(a.id,mm));target.append(btn);
   }
-  $('selectedSize').textContent=isArtikelPolos(a)?'ARTIKEL POLOS V1 · 10 mm kosong':isCoverCD(a)?'COVER CD · 137 × 137 mm':isCoverArtikel(a)?'COVER ARTIKEL · 475 × 320 mm':a?.thickness ? `${String(a.style||'polos').toUpperCase()} · ${a.thickness} mm` : 'Belum dipilih';
+  $('selectedSize').textContent=isArtikelPolos(a)?`ARTIKEL POLOS V1 · ${a.thickness??10} mm kosong`:isCoverCD(a)?'COVER CD · 137 × 137 mm':isCoverArtikel(a)?'COVER ARTIKEL · 475 × 320 mm':a?.thickness ? `${String(a.style||'polos').toUpperCase()} · ${a.thickness} mm` : 'Belum dipilih';
 }
 function renderPhoto(order){
   const im=$('imagePreview');const empty=$('emptyPreview');
@@ -384,7 +384,7 @@ function setStyle(id,style){
  o.manualCoverStyle=true; // Pilihan operator lebih tinggi prioritasnya daripada hasil OCR.
   const previous=o.style;o.style=style;
  if(['coverbarabv1','coverbarabv2'].includes(style)){o.data.bahasa='ar';if(o.id===activeId)document.querySelector('[name="bahasa"]').value='ar';}
- if(style==='artikelpolosv1')o.thickness=10;
+ if(style==='artikelpolosv1'&&!validThickness(o))o.thickness=10;
  if(style==='coverartikel'||style==='artikelpolosv1'){
   o.data.jenis_dokumen='ARTIKEL';
   if(o.id===activeId)document.querySelector('[name="jenis_dokumen"]').value='ARTIKEL';
@@ -403,7 +403,7 @@ function setStyle(id,style){
 }
 function setThickness(id,mm){
  const o=orders.find(x=>x.id===id);if(!o)return;
- if(isArtikelPolos(o))return;
+
  if(mm!==null&&!sizesForStyle(o.style).includes(mm))return notice(`Ukuran punggung ${mm} mm tidak tersedia untuk ${o.style}.`,'error');
  o.thickness=mm;invalidateOrder(o);
  if(o.id===activeId){clearPDFPreview();renderThickness();$('approveOrder').textContent='✓ Tandai data sudah diperiksa';}
@@ -465,7 +465,7 @@ async function ocrOne(order){
     const options={ detail:$('ocrAccuracy')?.value==='detail', preferGemini:$('ocrEngine')?.value!=='local', onProgress:setStage };
     const ocr=await withTimeout(method(order.file,options),timeout,`Pembacaan ${kind}`);
     if(revision!==order.revision){order.warnings=['Data berubah saat proses berlangsung; koreksi Anda dipertahankan.'];order.status='periksa';}
-    else {order.data={...newData(),...ocr,universitas:canonicalUniversity(ocr.universitas),abstract_text:order.data.abstract_text||ocr.abstract_text||''};if(isArtikelPolos(order)){order.data.jenis_dokumen='ARTIKEL';order.thickness=10;}applyUinCoverRecommendation(order);order.warnings=Array.isArray(ocr.warnings)?ocr.warnings:[];order.status='periksa';order.verified=false;order.pdfBlob=null;}
+    else {order.data={...newData(),...ocr,universitas:canonicalUniversity(ocr.universitas),abstract_text:order.data.abstract_text||ocr.abstract_text||''};if(isArtikelPolos(order)){order.data.jenis_dokumen='ARTIKEL';if(!validThickness(order))order.thickness=10;}applyUinCoverRecommendation(order);order.warnings=Array.isArray(ocr.warnings)?ocr.warnings:[];order.status='periksa';order.verified=false;order.pdfBlob=null;}
     if(activeId===order.id){paintData(order.data);renderCoverStyle();renderThickness();showWarnings(order);clearPDFPreview();}
     renderOrders();
     if(!order.data?.judul && !order.data?.nama && !order.data?.nim){
@@ -530,12 +530,12 @@ async function makeSelectedPDF({downloadAfter=false}={}){
  try{
   const result=await withTimeout(generatePDF({...a.data,custom_text_color:a.custom_text_color||'#000000'},a.thickness,a.style,a.custom_color,isCustomLogoStyle(a.style)?{...a.custom_logo,widthMm:a.custom_logo_width_mm}:null),90000,'Pembuatan PDF lokal');
   a.pdfBlob=new Blob([await repeatCover(result.bytes,copyCount(a))],{type:'application/pdf'});
-  $('spineFontResult').textContent=isArtikelPolos(a)?'Artikel Polos V1 · 480 × 330 mm · punggung 10 mm kosong':isCoverArtikel(a)?`Cover Artikel • 475 × 320 mm • tanpa punggung • judul ${result.details?.title_lines||'?'} baris • font ${result.details?.title_font_pt||'?'} pt`:isCoverCD(a)?`Hasil Cover CD 137 × 137 mm • Judul ${result.details?.title_lines||'?'} baris • font ${result.details?.title_font_pt||'?'} pt • 2 logo`:`Hasil aktual: ${a.style.toUpperCase()} ${a.thickness} mm • ${result.details?.spine_lines??'?'} baris • font punggung ${result.details?.spine_font_pt??'?'} pt`+(a.style==='dummybook'?` • ${result.details?.back_paragraph_count} paragraf abstrak • 1 halaman 420 × 297 mm`:``)+(['polos','polosv11'].includes(a.style)&&result.details?.spine_year_font_pt?` • font tahun punggung ${result.details.spine_year_font_pt} pt`:``);
+  $('spineFontResult').textContent=isArtikelPolos(a)?`Artikel Polos V1 · 480 × 330 mm · punggung ${a.thickness} mm kosong`:isCoverArtikel(a)?`Cover Artikel • 475 × 320 mm • tanpa punggung • judul ${result.details?.title_lines||'?'} baris • font ${result.details?.title_font_pt||'?'} pt`:isCoverCD(a)?`Hasil Cover CD 137 × 137 mm • Judul ${result.details?.title_lines||'?'} baris • font ${result.details?.title_font_pt||'?'} pt • 2 logo`:`Hasil aktual: ${a.style.toUpperCase()} ${a.thickness} mm • ${result.details?.spine_lines??'?'} baris • font punggung ${result.details?.spine_font_pt??'?'} pt`+(a.style==='dummybook'?` • ${result.details?.back_paragraph_count} paragraf abstrak • 1 halaman 420 × 297 mm`:``)+(['polos','polosv11'].includes(a.style)&&result.details?.spine_year_font_pt?` • font tahun punggung ${result.details.spine_year_font_pt} pt`:``);
 
   if(result.details?.logo_geometry){const g=result.details.logo_geometry;$('spineFontResult').textContent+=` • ukuran logo ${g.width_mm.toFixed(1)} × ${g.height_mm.toFixed(1)} mm (titik pusat tetap)`;}
   if(activeId===a.id)updatePDFPreview(a);renderOrders();step(4);
   if(downloadAfter)triggerDownload(a.pdfBlob,coverFileName(a));
-  notice(`PDF ${a.data.nama} — ${coverDescriptor(a)} berhasil. ${isArtikelPolos(a)?'Punggung 10 mm tanpa tulisan; periksa garis dan cover depan.':isCoverArtikel(a)?'Tanpa punggung: periksa judul, identitas kampus, serta dua tanda kecil di atas dan dua di bawah sebelum cetak.':isCoverCD(a)?'Periksa nama/NIM, dua logo, dan judul sebelum cetak.':`Judul punggung: ${result.details?.spine_lines||'?'} baris, font ${result.details?.spine_font_pt||'?'} pt. Periksa preview dan cetak uji.`}`+(result.warnings?.length?'\n'+result.warnings.join('\n'):''),result.warnings?.length?'info':'success');
+  notice(`PDF ${a.data.nama} — ${coverDescriptor(a)} berhasil. ${isArtikelPolos(a)?`Punggung ${a.thickness} mm tanpa tulisan; periksa garis dan cover depan.`:isCoverArtikel(a)?'Tanpa punggung: periksa judul, identitas kampus, serta dua tanda kecil di atas dan dua di bawah sebelum cetak.':isCoverCD(a)?'Periksa nama/NIM, dua logo, dan judul sebelum cetak.':`Judul punggung: ${result.details?.spine_lines||'?'} baris, font ${result.details?.spine_font_pt||'?'} pt. Periksa preview dan cetak uji.`}`+(result.warnings?.length?'\n'+result.warnings.join('\n'):''),result.warnings?.length?'info':'success');
  }catch(error){a.status='gagal';a.warnings=[String(error.message||error)];renderOrders();showWarnings(a);notice(`PDF gagal: ${error.message||error}`,'error');}
  finally{btnBusy(button,false);}
 }

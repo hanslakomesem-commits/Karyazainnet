@@ -2,6 +2,9 @@ import { database } from './client';
 // Compatibility API for the document paths used across the application.
 // Connects to server-side persistent engine on /api/academic/* with Supabase backup.
 export const db: any = {};
+// Private account data and financial settings must never use the legacy public disk cache.
+export function isCanonicalAcademicPath(path:string):boolean{return ['users','transactions','wallets_by_email','auth_accounts','settings'].includes(path.trim().split('/')[0].toLowerCase())}
+
 type Ref = { path: string; kind: 'doc' | 'collection'; constraints?: any[] };
 function ref(kind: Ref['kind'], base: any, parts: string[]): Ref {
   const path = [base?.path, ...parts].filter(Boolean).join('/');
@@ -41,7 +44,7 @@ async function readCanonicalTransactions(client: ReturnType<typeof database>, pa
 export async function getDoc(r: Ref) {
   // For payment status and wallet, Supabase is authoritative. Render's
   // in-memory cache may still show an old pending transaction.
-  if (r.path.startsWith('transactions/') || /\/data\/wallet$/.test(r.path)) {
+  if (isCanonicalAcademicPath(r.path)) {
     const controller = new AbortController();
     const timeout = setTimeout(() => controller.abort(), 8000);
     try {
@@ -77,7 +80,7 @@ export async function getDocs(r: Ref) {
   let docMap = new Map<string, any>();
 
   // Transactions must never merge stale local cache entries into canonical results.
-  if (r.path === 'transactions') {
+  if (isCanonicalAcademicPath(r.path)) {
     const controller = new AbortController();
     const timeout = setTimeout(() => controller.abort(), 12000);
     try {
@@ -138,8 +141,19 @@ export async function getDocs(r: Ref) {
   return { docs, empty: !docs.length, size: docs.length, forEach: (fn: (d: any) => void) => docs.forEach(fn) };
 }
 
+async function writeCanonicalDocument(r:Ref,payload:any,merge:boolean,updateOnly:boolean){
+  const {error}=await database().rpc('academic_write_document',{
+    p_path:r.path,p_payload:payload,p_merge:merge,p_update_only:updateOnly
+  });
+  if(error)throw error;
+}
+
 export async function setDoc(r: Ref, value: any, options?: { merge?: boolean }) {
   const payload = JSON.parse(JSON.stringify(value));
+  if(isCanonicalAcademicPath(r.path)){
+    await writeCanonicalDocument(r,payload,!!options?.merge,false);
+    return;
+  }
   let savedOnServer = false;
   let savedOnSupabase = false;
 
@@ -194,6 +208,10 @@ export async function setDoc(r: Ref, value: any, options?: { merge?: boolean }) 
 
 export async function updateDoc(r: Ref, value: any) {
   const payload = JSON.parse(JSON.stringify(value));
+  if(isCanonicalAcademicPath(r.path)){
+    await writeCanonicalDocument(r,payload,true,true);
+    return;
+  }
   let savedOnServer = false;
   let savedOnSupabase = false;
 
@@ -245,6 +263,11 @@ export async function updateDoc(r: Ref, value: any) {
 }
 
 export async function deleteDoc(r: Ref) {
+  if(isCanonicalAcademicPath(r.path)){
+    const {error}=await database().from('academic_documents').delete().eq('path',r.path);
+    if(error)throw error;
+    return;
+  }
   try {
     await fetch(`/api/academic/document?path=${encodeURIComponent(r.path)}`, { method: 'DELETE' });
   } catch (_e) {}

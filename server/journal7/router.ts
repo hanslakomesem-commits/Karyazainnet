@@ -1501,6 +1501,13 @@ const authorizeJournal7 = async (req: express.Request, res: express.Response, ne
     const usedRaw = trials?.payload?.['art-7'];
     const used = typeof usedRaw === 'number' && Number.isSafeInteger(usedRaw) && usedRaw >= 0 ? usedRaw : 0;
     const hasResellerTrial = user.app_metadata?.academic_role === 'reseller' && used < 3;
+    const holdId = req.get('X-Zain-Link7-Reservation');
+    if (holdId) {
+      const {data: hold,error: holdError}=await sb.rpc('academic_link7_current');
+      if (holdError) throw holdError;
+      if (hold?.id === holdId && hold.status === 'pending') return next();
+      return res.status(402).json({error:'Saldo tertahan sudah dibatalkan atau kedaluwarsa. Kembali ke menu utama.'});
+    }
     if (!paid && !hasResellerTrial) {
       return res.status(402).json({ error: 'Kuota Link 7 sudah habis atau belum valid. Silakan membeli 1x pembuatan sebelum membuat artikel baru.' });
     }
@@ -1510,6 +1517,8 @@ const authorizeJournal7 = async (req: express.Request, res: express.Response, ne
     return res.status(503).json({ error: 'Pemeriksaan kuota Supabase gagal. Coba kembali tanpa mengulang pembayaran.' });
   }
 };
+
+router.get('/reservation-support', (_req,res)=>res.json({link7WalletHold:1}));
 
 // Stage 1 Endpoint
 router.post(['/generate-journal/stage1', '/api/generate-journal/stage1'], authorizeJournal7, async (req, res) => {

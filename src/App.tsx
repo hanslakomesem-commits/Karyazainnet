@@ -680,226 +680,94 @@ function AcademicHubMainApp({ onNavigateToPath, initialToolId }: { onNavigateToP
 
     window.addEventListener('popstate', handlePopState);
 
+    let authRevision=0;
+    let hydratedUid:string|null|undefined;
     const unsubscribe = onAuthStateChanged(auth, async (currentUser) => {
-      // ZAINNET_SUPABASE_ADMIN_AUTH_V1: trust only Supabase Auth's app_metadata claim.
-      const validAdmin = !!currentUser && !!currentUser.uid &&
-        currentUser.email?.trim().toLowerCase() === 'hanslakomesem@gmail.com' &&
-        (currentUser as any).role === 'admin' && !(currentUser as any).isCustomAuth;
-      setVerifiedAdminUid(validAdmin ? currentUser.uid : null);
-      setUser(currentUser);
-      if (currentUser) {
-        void hydrateUserSessions(currentUser.uid).catch(console.warn);
-        setIsGuest(false);
-        setShowLoginModal(false);
-        
-        // Sync user profile to Firestore
-        try {
-          const userDocRef = doc(db, 'users', currentUser.uid);
-          await setDoc(userDocRef, {
-            uid: currentUser.uid,
-            email: currentUser.email,
-            displayName: currentUser.displayName,
-            photoURL: currentUser.photoURL,
-            lastLoginAt: new Date().toISOString()
-          }, { merge: true });
-
-          // Load user favorites from Firestore
-          const favsCol = collection(db, 'users', currentUser.uid, 'favorites');
-          const favsSnap = await getDocs(favsCol);
-          const favSet = new Set<string>();
-          favsSnap.forEach((d) => favSet.add(d.id));
-          setFavorites(favSet);
-
-          // Load user documents from Firestore & migrate guest documents if any
-          const docsCol = collection(db, 'users', currentUser.uid, 'documents');
-          const docsSnap = await getDocs(docsCol);
-          const userDocsList: UserDocumentItem[] = [];
-          docsSnap.forEach((d) => {
-            userDocsList.push(d.data() as UserDocumentItem);
-          });
-
-          // Check if user had drafted documents as guest
-          const guestDocsRaw = localStorage.getItem('zain_user_documents');
-          if (guestDocsRaw) {
-            try {
-              const guestDocs: UserDocumentItem[] = JSON.parse(guestDocsRaw);
-              for (const gDoc of guestDocs) {
-                if (!userDocsList.some((d) => d.id === gDoc.id)) {
-                  const syncedDoc = { ...gDoc, userId: currentUser.uid };
-                  userDocsList.push(syncedDoc);
-                  await setDoc(doc(db, 'users', currentUser.uid, 'documents', syncedDoc.id), syncedDoc, { merge: true });
+      const uid=currentUser?.uid||null;
+      const revision=++authRevision;
+      const isCurrent=()=>revision===authRevision&&(auth.currentUser?.uid||null)===uid;
+      if(!isCurrent())return;
+      const switched=hydratedUid!==uid;
+      hydratedUid=uid;
+      if(switched){
+        setUserWalletBalance(0);setUserQuotas({});setResellerTrials({});
+        setLoyalty(defaultLoyalty);setPurchases([]);setAllPurchasesForAdmin([]);
+        setFavorites(new Set());setDocuments([]);setCheckoutTarget(null);
+        setActiveTool(null);processedPurchaseIdsRef.current.clear();
+      }
+      const validAdmin=!!currentUser&&!!uid&&
+        currentUser.email?.trim().toLowerCase()==='hanslakomesem@gmail.com'&&
+        (currentUser as any).role==='admin'&&!(currentUser as any).isCustomAuth;
+      setVerifiedAdminUid(validAdmin?uid:null);setUser(currentUser);
+      if(currentUser&&uid){
+        setIsGuest(false);setShowLoginModal(false);
+        void hydrateUserSessions(uid).catch(console.warn);
+        // Profile failure must not block a valid login or wallet read.
+        void setDoc(doc(db,'users',uid),{
+          uid,email:currentUser.email,displayName:currentUser.displayName,
+          photoURL:currentUser.photoURL,lastLoginAt:new Date().toISOString()
+        },{merge:true}).catch(console.warn);
+        try{
+          const [favs,docs,quotas,loyaltyData,trials,wallet,purchaseData]=await Promise.allSettled([
+            getDocs(collection(db,'users',uid,'favorites')),
+            getDocs(collection(db,'users',uid,'documents')),
+            getDoc(doc(db,'users',uid,'data','quotas')),
+            getDoc(doc(db,'users',uid,'data','loyalty')),
+            getDoc(doc(db,'users',uid,'data','reseller_trials')),
+            getDoc(doc(db,'users',uid,'data','wallet')),
+            getDocs(collection(db,'users',uid,'purchases'))
+          ]);
+          if(!isCurrent())return;
+          if(favs.status==='fulfilled')setFavorites(new Set(favs.value.docs.map(d=>d.id)));
+          if(quotas.status==='fulfilled'){
+            const fresh=(quotas.value.data()||{}) as UserQuotas;
+            setUserQuotas(fresh);localStorage.setItem('zain_quotas_'+uid,JSON.stringify(fresh));
+          }
+          if(loyaltyData.status==='fulfilled')setLoyalty({...defaultLoyalty,...(loyaltyData.value.data()||{})});
+          if(trials.status==='fulfilled')setResellerTrials((trials.value.data()||{}) as ResellerTrials);
+          if(wallet.status==='fulfilled'){
+            const balance=readWalletBalance(wallet.value.data());
+            // An absent server wallet is empty, never restored from a legacy
+            // profile or browser cache. Reconciliation belongs to the admin.
+            if(balance!==null||!wallet.value.exists()){
+              const confirmed=balance??0;
+              setUserWalletBalance(confirmed);
+              localStorage.setItem('zain_wallet_'+uid,String(confirmed));
+              if(currentUser.email)localStorage.setItem('zain_wallet_'+currentUser.email,String(confirmed));
+            }
+          }
+          if(purchaseData.status==='fulfilled'){
+            setPurchases(purchaseData.value.docs.map(d=>d.data() as UserPurchase).sort((a,b)=>b.purchasedAt-a.purchasedAt));
+          }
+          if(docs.status==='fulfilled'){
+            const list=docs.value.docs.map(d=>d.data() as UserDocumentItem);
+            const guestDocsRaw=localStorage.getItem('zain_user_documents');
+            if(guestDocsRaw){
+              try{
+                for(const guestDoc of JSON.parse(guestDocsRaw) as UserDocumentItem[]){
+                  if(!isCurrent())return;
+                  if(!list.some(d=>d.id===guestDoc.id)){
+                    const synced={...guestDoc,userId:uid};
+                    await setDoc(doc(db,'users',uid,'documents',synced.id),synced,{merge:true});
+                    list.push(synced);
+                  }
                 }
-              }
-              localStorage.removeItem('zain_user_documents');
-            } catch (e) {}
-          }
-
-          if (userDocsList.length > 0) {
-            setDocuments(userDocsList);
-            localStorage.setItem(`zain_docs_${currentUser.uid}`, JSON.stringify(userDocsList));
-          }
-
-          // Load user quotas from Firestore & sync local state if fresh
-          const quotaDocRef = doc(db, 'users', currentUser.uid, 'data', 'quotas');
-          const quotaSnap = await getDoc(quotaDocRef);
-          let loadedQuotas: UserQuotas = {};
-
-          if (quotaSnap.exists()) {
-            loadedQuotas = (quotaSnap.data() as UserQuotas) || {};
-          } else {
-            // Fallback from localStorage
-            const localQuotas = localStorage.getItem(`zain_quotas_${currentUser.uid}`);
-            const guestQuotas = localStorage.getItem('zain_guest_quotas');
-            const quotasToUse = localQuotas || guestQuotas;
-            if (quotasToUse) {
-              try {
-                loadedQuotas = JSON.parse(quotasToUse);
-                // Sync to Firestore immediately
-                await setDoc(quotaDocRef, loadedQuotas, { merge: true });
-                localStorage.removeItem('zain_guest_quotas');
-              } catch (e) {}
+                if(isCurrent())localStorage.removeItem('zain_user_documents');
+              }catch(e){console.warn('Guest document migration deferred:',e);}
             }
+            if(!isCurrent())return;
+            setDocuments(list);
+            localStorage.setItem('zain_docs_'+uid,JSON.stringify(list));
           }
-          setUserQuotas(loadedQuotas);
-
-          // Load user loyalty from Firestore
-          const loyaltyDocRef = doc(db, 'users', currentUser.uid, 'data', 'loyalty');
-          const loyaltySnap = await getDoc(loyaltyDocRef);
-          let loadedLoyalty: UserLoyalty = defaultLoyalty;
-
-          if (loyaltySnap.exists()) {
-            loadedLoyalty = { ...defaultLoyalty, ...(loyaltySnap.data() as UserLoyalty) };
-          } else {
-            const localLoyalty = localStorage.getItem(`zain_loyalty_${currentUser.uid}`) || localStorage.getItem('zain_guest_loyalty');
-            if (localLoyalty) {
-              try {
-                loadedLoyalty = { ...defaultLoyalty, ...JSON.parse(localLoyalty) };
-                await setDoc(loyaltyDocRef, loadedLoyalty, { merge: true });
-                localStorage.removeItem('zain_guest_loyalty');
-              } catch (e) {}
-            }
-          }
-          setLoyalty(loadedLoyalty);
-
-          // Load reseller trials from Firestore
-          const trialsDocRef = doc(db, 'users', currentUser.uid, 'data', 'reseller_trials');
-          const trialsSnap = await getDoc(trialsDocRef);
-          let loadedTrials: ResellerTrials = {};
-
-          if (trialsSnap.exists()) {
-            loadedTrials = (trialsSnap.data() as ResellerTrials) || {};
-          } else {
-            const localTrials = localStorage.getItem(`zain_reseller_trials_${currentUser.uid}`) || localStorage.getItem('zain_guest_reseller_trials');
-            if (localTrials) {
-              try {
-                loadedTrials = JSON.parse(localTrials);
-                await setDoc(trialsDocRef, loadedTrials, { merge: true });
-                localStorage.removeItem('zain_guest_reseller_trials');
-              } catch (e) {}
-            }
-          }
-          setResellerTrials(loadedTrials);
-
-          // Load user wallet balance from Firestore/Supabase
-          try {
-            let loadedBal: number | null = null;
-            const walletDocRef = doc(db, 'users', currentUser.uid, 'data', 'wallet');
-            const walletSnap = await getDoc(walletDocRef);
-            if (walletSnap.exists()) {
-              const wData = walletSnap.data();
-              loadedBal = readWalletBalance(wData);
-            }
-            if (loadedBal === null) {
-              const userSnap = await getDoc(doc(db, 'users', currentUser.uid));
-              if (userSnap.exists() && typeof userSnap.data()?.walletBalance === 'number') {
-                loadedBal = userSnap.data().walletBalance;
-              }
-            }
-            if (loadedBal === null && currentUser.email) {
-              const emailDocId = currentUser.email.trim().toLowerCase().replace(/[^a-zA-Z0-9]/g, '_');
-              const eSnap = await getDoc(doc(db, 'wallets_by_email', emailDocId));
-              if (eSnap.exists() && typeof eSnap.data()?.balance === 'number') {
-                loadedBal = eSnap.data().balance;
-              }
-            }
-            if (loadedBal === null) {
-              const localWallet = localStorage.getItem(`zain_wallet_${currentUser.uid}`) || (currentUser.email ? localStorage.getItem(`zain_wallet_${currentUser.email}`) : null);
-              if (localWallet) loadedBal = Number(localWallet) || 0;
-            }
-            if (loadedBal !== null) {
-              setUserWalletBalance(loadedBal);
-              localStorage.setItem(`zain_wallet_${currentUser.uid}`, loadedBal.toString());
-              if (currentUser.email) localStorage.setItem(`zain_wallet_${currentUser.email}`, loadedBal.toString());
-            }
-          } catch (wErr) {
-            console.warn('Could not load wallet from Firestore:', wErr);
-          }
-
-          // Load user purchases
-          const purchCol = collection(db, 'users', currentUser.uid, 'purchases');
-          const purchSnap = await getDocs(purchCol);
-          const purchList: UserPurchase[] = [];
-
-          purchSnap.forEach((d) => {
-            const data = d.data() as UserPurchase;
-            purchList.push(data);
-          });
-
-          // Sort latest first
-          purchList.sort((a, b) => b.purchasedAt - a.purchasedAt);
-          setPurchases(purchList);
-
-          // Load all global transactions if admin
-          try {
-            const allTrxCol = collection(db, 'transactions');
-            const allTrxSnap = await getDocs(allTrxCol);
-            const globalPurchList: UserPurchase[] = [];
-            allTrxSnap.forEach((d) => {
-              globalPurchList.push(d.data() as UserPurchase);
-            });
-            if (globalPurchList.length > 0) {
-              globalPurchList.sort((a, b) => b.purchasedAt - a.purchasedAt);
-              setAllPurchasesForAdmin(globalPurchList);
-            }
-          } catch (e) {
-            console.warn('Could not load global transactions:', e);
-          }
-        } catch (err) {
-          console.warn('Could not sync data from Firestore:', err);
-          // Fallback to local storage
-          const localPurch = localStorage.getItem(`zain_purch_${currentUser.uid}`);
-          if (localPurch) {
-            try {
-              setPurchases(JSON.parse(localPurch));
-            } catch (e) {}
-          }
-          const localQuotas = localStorage.getItem(`zain_quotas_${currentUser.uid}`);
-          if (localQuotas) {
-            try {
-              setUserQuotas(JSON.parse(localQuotas));
-            } catch (e) {}
-          }
-          const localLoyalty = localStorage.getItem(`zain_loyalty_${currentUser.uid}`);
-          if (localLoyalty) {
-            try {
-              setLoyalty({ ...defaultLoyalty, ...JSON.parse(localLoyalty) });
-            } catch (e) {}
-          }
-          const localTrials = localStorage.getItem(`zain_reseller_trials_${currentUser.uid}`);
-          if (localTrials) {
-            try {
-              setResellerTrials(JSON.parse(localTrials));
-            } catch (e) {}
-          }
-        }
+          // Global transaction history is loaded by the admin-only subscription.
+          // Never hydrate balances or quotas from editable browser caches.
+        }catch(err){console.warn('Supabase account hydration failed:',err);}
+        finally{if(isCurrent())setAuthLoading(false);}
+      }else{
         setAuthLoading(false);
-      } else {
-        setAuthLoading(false);
-        // Legacy browser-only sessions can never sign anyone in.
         localStorage.removeItem('zain_custom_auth_user');
         localStorage.removeItem('admin_logged_in');
         localStorage.removeItem('zain_admin_logged_in');
-
         // Guest mode fallback
         const guestPurch = localStorage.getItem('zain_guest_purch');
         if (guestPurch) {
@@ -929,6 +797,7 @@ function AcademicHubMainApp({ onNavigateToPath, initialToolId }: { onNavigateToP
     });
 
     return () => {
+      authRevision++;
       unsubscribe();
       window.removeEventListener('popstate', handlePopState);
     };

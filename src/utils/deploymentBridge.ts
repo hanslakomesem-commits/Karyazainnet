@@ -38,18 +38,22 @@ function transformLink(raw: string): string {
   if (raw.startsWith('/') && !raw.startsWith('//')) return appUrl(raw);
   return raw;
 }
-function isAdminPath(path: string): boolean {
-  return path.startsWith('/api/makalah/admin/') || path === '/api/export-code' ||
-    path === '/api/journal7/download-source-code' || path === '/api/download-source-code' ||
-    path === '/api/r2/configure' || path === '/api/academic/clear-transactions' ||
-    path === '/api/makalah/clear-all' || path === '/api/agc/reset-seed' ||
-    path === '/api/agc/seed-7000' || path.startsWith('/api/agc/expand/') ||
-    path.startsWith('/api/agc/posts/');
+function isAdminPath(path: string,method='GET'): boolean {
+  const p=path.replace(/\/+$/,'').toLowerCase();
+  return p.startsWith('/api/makalah/admin/') || p === '/api/export-code' ||
+    p === '/api/journal7/download-source-code' || p === '/api/download-source-code' ||
+    p === '/api/r2/configure' || p === '/api/academic/clear-transactions' ||
+    p === '/api/makalah/clear-all' || p === '/api/agc/reset-seed' ||
+    p === '/api/agc/seed-7000' || p.startsWith('/api/agc/expand/') ||
+    (p.startsWith('/api/agc/posts/') && method.toUpperCase()==='DELETE');
 }
-function adminPath(input: RequestInfo | URL): boolean {
+function adminPath(input: RequestInfo | URL, init?: RequestInit): boolean {
   try {
     const u = new URL(input instanceof Request ? input.url : String(input), window.location.href);
-    return isAdminPath(u.pathname);
+    const trusted = apiBase ? new URL(apiBase, window.location.href).origin : window.location.origin;
+    if (u.origin !== trusted) return false;
+    const method = init?.method || (input instanceof Request ? input.method : 'GET');
+    return isAdminPath(u.pathname, method);
   } catch { return false; }
 }
 function adminHeader(input: RequestInfo | URL, init: RequestInit | undefined, token: string): [RequestInfo | URL, RequestInit] {
@@ -73,7 +77,7 @@ export function installDeploymentBridge(): void {
       const nextUrl = rewriteServerUrl(String(input));
       if (nextUrl !== String(input)) target = nextUrl;
     }
-    const needsAdmin = adminPath(target);
+    const needsAdmin = adminPath(target, init);
     let token = needsAdmin ? (sessionStorage.getItem('zain_backend_admin_token') || '') : '';
     let [request, options] = token ? adminHeader(target, init, token) : [target, init || {}];
     let response = await originalFetch(request, options);

@@ -12,9 +12,10 @@ import {
 
 interface SewaTogaViewProps {
   onBackToHome?: () => void;
+  publicBooking?: boolean;
 }
 
-export const SewaTogaView: React.FC<SewaTogaViewProps> = ({ onBackToHome }) => {
+export const SewaTogaView: React.FC<SewaTogaViewProps> = ({ onBackToHome, publicBooking = false }) => {
   const [iframeKey, setIframeKey] = useState(0);
   const [isLoading, setIsLoading] = useState(true);
   const [isFullscreen, setIsFullscreen] = useState(false);
@@ -24,7 +25,8 @@ export const SewaTogaView: React.FC<SewaTogaViewProps> = ({ onBackToHome }) => {
   // Target direct URL and internal proxy URL
   const DIRECT_URL = 'https://03c702f0.sewatoga.pages.dev/';
   const PROXY_URL = '/proxy-sewatoga';
-  const iframeSrc = embedMode === 'proxy' ? backendUrl(PROXY_URL) : DIRECT_URL;
+  // Public bookings use the isolated upstream customer site, never the admin proxy.
+  const iframeSrc = !publicBooking && embedMode === 'proxy' ? backendUrl(PROXY_URL) : DIRECT_URL;
 
   // Listen to fullscreen change
   useEffect(() => {
@@ -114,6 +116,7 @@ export const SewaTogaView: React.FC<SewaTogaViewProps> = ({ onBackToHome }) => {
           </div>
         )}
 
+        {publicBooking && <a href={DIRECT_URL} target="_blank" rel="noopener noreferrer" className="absolute bottom-3 right-3 z-30 rounded-lg bg-slate-900 text-white px-3 py-2 text-xs shadow-lg">Buka pendaftaran langsung</a>}
         {/* Embedded Content */}
         <iframe
           key={`${iframeKey}-${embedMode}`}

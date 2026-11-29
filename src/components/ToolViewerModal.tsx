@@ -92,7 +92,7 @@ export const ToolViewerModal: React.FC<ToolViewerModalProps> = ({tool,userRole='
     link7Saved.current = false;
     setCompleted(false);
     recordSessionInProgress(tool, effectiveUserId, [], 0, 0, 'Pembuatan artikel Link 7 baru dimulai.', link7HoldId ? 'sess-art-7-'+link7HoldId : undefined);
-    setStatus('Artikel sedang diproses. Transaksi akan selesai setelah ZIP berhasil disiapkan dan unduhan diminta.');
+    setStatus('Artikel sedang diproses. Transaksi selesai setelah unduhan artikel atau ZIP dikonfirmasi tersimpan.');
   };
   const handleLink7GenerationReady = async (fileName: string): Promise<boolean> => {
     if (!tool) return false;

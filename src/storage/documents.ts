@@ -20,6 +20,24 @@ const snapshot = (path: string, data?: any) => ({
   data: () => data 
 });
 
+async function readCanonicalDoc(client: ReturnType<typeof database>, path: string, signal: AbortSignal) {
+  const {data,error}=await client.from('academic_documents').select('payload').eq('path',path).maybeSingle().abortSignal(signal);
+  if(error) throw error;
+  return data?.payload;
+}
+
+async function readCanonicalTransactions(client: ReturnType<typeof database>, path: string, signal: AbortSignal) {
+  const rows: Array<{path: string; payload: any}> = [];
+  for(let offset=0;;offset+=500){
+    const {data,error}=await client.from('academic_documents').select('path,payload').eq('parent_path',path).order('path').range(offset,offset+499).abortSignal(signal);
+    if(error)throw error;
+    if(!Array.isArray(data))throw new Error('Respons transaksi Supabase tidak valid.');
+    for(const row of data){if(row?.path)rows.push(row);}
+    if(data.length<500)break;
+  }
+  return rows;
+}
+
 export async function getDoc(r: Ref) {
   // For payment status and wallet, Supabase is authoritative. Render's
   // in-memory cache may still show an old pending transaction.
@@ -27,14 +45,9 @@ export async function getDoc(r: Ref) {
     const controller = new AbortController();
     const timeout = setTimeout(() => controller.abort(), 8000);
     try {
-      const { data, error } = await database()
-        .from('academic_documents')
-        .select('payload')
-        .eq('path', r.path)
-        .maybeSingle()
-        .abortSignal(controller.signal);
-      if (!error && data?.payload !== undefined) return snapshot(r.path, data.payload);
-    } catch (_e) {} finally { clearTimeout(timeout); }
+      // Do not read a stale disk cache when an authoritative financial read fails.
+      return snapshot(r.path, await readCanonicalDoc(database(),r.path,controller.signal));
+    } finally { clearTimeout(timeout); }
   }
   // Render remains a fallback, but a cold start must not block the UI.
   const controller = new AbortController();
@@ -63,6 +76,16 @@ export async function getDoc(r: Ref) {
 export async function getDocs(r: Ref) {
   let docMap = new Map<string, any>();
 
+  // Transactions must never merge stale local cache entries into canonical results.
+  if (r.path === 'transactions') {
+    const controller = new AbortController();
+    const timeout = setTimeout(() => controller.abort(), 12000);
+    try {
+      for (const row of await readCanonicalTransactions(database(),r.path,controller.signal)) {
+        docMap.set(row.path,row.payload);
+      }
+    } finally { clearTimeout(timeout); }
+  } else {
   // 1. Fetch from server endpoint (bounded, so admin notifications do not freeze).
   const controller = new AbortController();
   const timeout = setTimeout(() => controller.abort(), 6000);
@@ -94,6 +117,8 @@ export async function getDocs(r: Ref) {
       if (!data || data.length < 500) break;
     }
   } catch (_err) {}
+
+  }
 
   let rows: any[] = [];
   for (const [path, payload] of docMap.entries()) {

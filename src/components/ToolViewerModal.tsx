@@ -41,6 +41,8 @@ export const ToolViewerModal: React.FC<ToolViewerModalProps> = ({tool,userRole='
   const [completed,setCompleted] = useState(false);
   const containerRef = useRef<HTMLDivElement>(null);
   const done = useRef(false);
+  const finishing = useRef(false);
+  const [pendingFinish,setPendingFinish]=useState<{fileName:string;reason:string}|null>(null);
   // ZAINNET_LINK7_QUOTA_SERVER_GUARD_20261112
   const link7Saved = useRef(false);
   const link7Confirming = useRef(false);
@@ -52,7 +54,7 @@ export const ToolViewerModal: React.FC<ToolViewerModalProps> = ({tool,userRole='
   const addLog = (_type: string,_message: string) => {};
   useEffect(() => {
     if (!tool) return;
-    done.current=false; setCompleted(false);
+    done.current=false; finishing.current=false; setCompleted(false);setPendingFinish(null);
     const previous = getSessionForTool(tool.id, effectiveUserId);
     if (isLink7 && previous?.status === 'completed') {
       // Merely reopening a link must NOT create a new transaction.
@@ -120,7 +122,8 @@ export const ToolViewerModal: React.FC<ToolViewerModalProps> = ({tool,userRole='
     if (link7Saved.current) returnToHomeAfterZip(150);
   };
   const handleCloseTool = () => {
-    if(isLink7 && link7Confirming.current) return;
+    if(finishing.current || (isLink7 && link7Confirming.current)) return;
+    if(pendingFinish && !window.confirm('Hasil sudah diminta tetapi status transaksi belum terverifikasi. Kembali ke menu sekarang?'))return;
     if(isLink7 && !link7Saved.current && link7HoldId) {
       if(!window.confirm('Batalkan pembuatan artikel? Jika belum mengonfirmasi unduhan, saldo tertahan akan dikembalikan.'))return;
       onClose();
@@ -129,27 +132,23 @@ export const ToolViewerModal: React.FC<ToolViewerModalProps> = ({tool,userRole='
     }
     onClose();
   };
-  const handleAutoFinishDownload = (fileName: string, reason: string) => {
-    if (!tool || done.current) return;
-    done.current = true;
-    setCompleted(true);
-    setStatus('Hasil siap — transaksi dinyatakan selesai & mengamankan sesi…');
-    recordSessionCompleted(tool, effectiveUserId, { fileName, reason }, [], 0);
-    Promise.resolve(finishRef.current?.(tool, reason)).then(() => {
-      setStatus(isAdmin ? 'Selesai — hasil berhasil dibuat.' : 'Selesai — transaksi selesai & kuota berhasil digunakan.');
-    }).catch((e) => setStatus(`Hasil siap; penyimpanan akun tertunda. ${e.message}`));
-
-    // Untuk SEMUA menu dengan link biasa / modul in-app:
-    // Setelah proses download selesai, aplikasi langsung kembali otomatis ke halaman utama (home)
-    // dan transaksi dinyatakan selesai agar tidak bisa dimanfaatkan kembali oleh oknum nakal.
-    setStatus('File berhasil diunduh! Transaksi dinyatakan selesai. Mengalihkan kembali ke halaman utama ZAIN.NET…');
-    setTimeout(() => {
-      if (typeof window !== 'undefined') {
-        window.history.pushState(null, '', '/');
-        window.dispatchEvent(new PopStateEvent('popstate'));
-      }
-      onClose();
-    }, 1500);
+  const handleAutoFinishDownload = async (fileName: string, reason: string) => {
+    if (!tool || done.current || finishing.current || isLink7) return;
+    finishing.current=true;
+    setPendingFinish({fileName,reason});
+    setStatus('Hasil siap. Memverifikasi transaksi dan kuota...');
+    try {
+      if(!finishRef.current)throw new Error('Penyelesaian transaksi tidak tersedia.');
+      // The session was opened before the export. Settle that exact ID on the server.
+      await finishRef.current(tool,reason);
+      recordSessionCompleted(tool,effectiveUserId,{fileName,reason},[],0,true);
+      done.current=true;setPendingFinish(null);
+      setStatus('Hasil siap dan transaksi tercatat. Kembali ke menu utama...');
+      returnToHomeAfterZip(1500);
+    }catch(e:any){
+      // Preserve the session and allow the same RPC to be retried without another export.
+      setStatus('Hasil sudah diminta, tetapi transaksi belum terverifikasi: '+String(e?.message||e));
+    }finally{finishing.current=false;}
   };
   useEffect(() => {
     const onMessage=(event: MessageEvent) => {
@@ -174,7 +173,7 @@ export const ToolViewerModal: React.FC<ToolViewerModalProps> = ({tool,userRole='
         </div>
         <h2 className="text-xl font-bold text-white mb-2">Transaksi Dinyatakan Selesai</h2>
         <p className="text-sm text-slate-300 max-w-md mb-6 leading-relaxed">
-          File dokumen berhasil diunduh. Transaksi Anda telah dinyatakan selesai dan sesi ditutup untuk melindungi keamanan akun Anda. Mengalihkan kembali ke halaman utama...
+          Hasil dokumen siap dan transaksi telah tercatat. Periksa folder unduhan. Mengalihkan kembali ke halaman utama...
         </p>
         <div className="flex items-center gap-2 text-xs font-semibold text-emerald-400 bg-emerald-950/80 px-4 py-2.5 rounded-xl border border-emerald-800">
           <RefreshCw className="w-4 h-4 animate-spin" />
@@ -184,7 +183,8 @@ export const ToolViewerModal: React.FC<ToolViewerModalProps> = ({tool,userRole='
     )}
     <header className="p-3 flex items-center gap-3 border-b border-slate-700" style={{backgroundColor:"#020617",color:"#fff",flexShrink:0,display:"flex",alignItems:"center",padding:"12px",gap:"12px"}}>
       <div className="flex-1"><strong>{tool.title}</strong><p role="status" className="text-xs mt-1 text-slate-300">{status}</p></div>
-      <button title="Layar penuh" onClick={() => containerRef.current?.requestFullscreen?.()}><Maximize2 size={20}/></button>
+      {pendingFinish && !finishing.current && <button type="button" className="text-xs px-2 py-1 rounded bg-amber-600" onClick={()=>void handleAutoFinishDownload(pendingFinish.fileName,pendingFinish.reason)}>Ulangi Konfirmasi</button>}
+      <button title="Layar penuh" onClick={() => containerRef.current?.requestFullscreen?.().catch(()=>{})}><Maximize2 size={20}/></button>
       <button aria-label="Kembali ke menu" onClick={handleCloseTool}><X size={24}/></button>
     </header>
     <div className="flex-1 min-h-0 overflow-auto" style={{flex:"1 1 0%",minHeight:0,overflow:"auto"}}>
@@ -242,17 +242,7 @@ export const ToolViewerModal: React.FC<ToolViewerModalProps> = ({tool,userRole='
           <div key={iframeKey} className="w-full h-full overflow-y-auto bg-slate-100">
             <Suspense fallback={<div className="p-6 text-slate-900">Menyiapkan layanan revisi akademik...</div>}>
               <PlagiarismV2App onExportComplete={(outFileName: string) => {
-                if (!tool || done.current) return;
-                done.current = true;
-                setStatus('Word revisi telah diunduh. Menyimpan transaksi ke Supabase...');
-                Promise.resolve(finishRef.current?.(tool, `Word revisi Menu 5 Link 2: ${outFileName}`)).then(() => {
-                  recordSessionCompleted(tool, effectiveUserId, { fileName: outFileName, reason: 'Word revisi berhasil dibuat' }, [], 0);
-                  setCompleted(true);
-                  setTimeout(onClose, 1600);
-                }).catch((e: any) => {
-                  done.current = false;
-                  setStatus('File sudah diminta, tetapi sinkronisasi transaksi gagal: ' + String(e?.message || e));
-                });
+                void handleAutoFinishDownload(outFileName,`Word revisi Menu 5 Link 2: ${outFileName}`);
               }} />
             </Suspense>
           </div>

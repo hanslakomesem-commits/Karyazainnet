@@ -150,6 +150,16 @@ async function assertLink7ReservationSupport(response: Response): Promise<void> 
   if (data?.link7WalletHold !== 1 && data?.link7WalletHold !== true) throw new Error(message);
 }
 
+function resolveLink7HoldId(toolId: string, sessionId: string, hold: {uid:string;id:string}|null, uid:string): string|null{
+  if(toolId!=='art-7')return null;
+  const prefix='sess-art-7-';
+  const candidate=String(sessionId||'').startsWith(prefix)?String(sessionId).slice(prefix.length):'';
+  const uuid=/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+  if(uuid.test(candidate))return candidate;
+  if(hold?.uid===uid&&hold?.id)throw new Error('Identitas reservasi artikel tidak sesuai. Batalkan atau lanjutkan transaksi yang benar.');
+  return null;
+}
+
 function AcademicHubMainApp({ onNavigateToPath, initialToolId }: { onNavigateToPath?: (path: string) => void; initialToolId?: string }) {
   // Security epoch enforcement: Automatically log out all accounts that were logged in before password reset
   if (typeof window !== 'undefined') {
@@ -1364,22 +1374,25 @@ function AcademicHubMainApp({ onNavigateToPath, initialToolId }: { onNavigateToP
     // ZAINNET_LINK7_DOWNLOAD_SYNC_FIX_20261112: Supabase RPC is atomic and
     // idempotent per session ID. Never write a decremented local quota first:
     // that caused a second charge when academic_complete_session also debited.
-    if (tool.id === 'art-7' || tool.id === 'plag-2') {
-      if (!user?.uid) throw new Error('Masuk ke akun Supabase untuk menyelesaikan transaksi.');
+    if (user?.uid) {
       const finished = getSessionForTool(tool.id, user.uid);
       if (!finished || finished.userId !== user.uid) {
         throw new Error('Identitas sesi tidak sesuai dengan akun Supabase.');
       }
       const verifiedSession = { ...finished, status: 'completed', completedAt: Date.now() };
-      const hold=tool.id==='art-7'&&link7HoldRef.current?.uid===user.uid?link7HoldRef.current:null;
-      const p_details=details||(tool.id==='plag-2'?'Revisi Menu 5 Link 2 siap; unduhan DOCX diminta':'Unduhan artikel Link 7 dikonfirmasi pengguna');
-      const { data, error } = hold
-        ? await database().rpc('academic_link7_finish',{p_id:hold.id,p_session:verifiedSession,p_details})
+      const holdId=resolveLink7HoldId(tool.id,verifiedSession.id,link7HoldRef.current,user.uid);
+      const p_details=details||(tool.id==='art-7'?'Unduhan artikel Link 7 dikonfirmasi pengguna':'Hasil berhasil dibuat & transaksi selesai');
+      const { data, error } = holdId
+        ? await database().rpc('academic_link7_finish',{p_id:holdId,p_session:verifiedSession,p_details})
         : await database().rpc('academic_complete_session',{p_session:verifiedSession,p_details});
-      if(!error&&hold){
-        updateLink7Hold(null);
-        setUserWalletBalance(Number(data.balance));
-        localStorage.setItem('zain_wallet_'+user.uid,String(data.balance));
+      if(!error&&holdId){
+        if(link7HoldRef.current?.id===holdId)updateLink7Hold(null);
+        const balance = readWalletBalance(data);
+        if(balance!==null){
+          setUserWalletBalance(balance);
+          localStorage.setItem('zain_wallet_'+user.uid,String(balance));
+          if(user.email)localStorage.setItem('zain_wallet_'+user.email,String(balance));
+        }
         if(data.purchase){
           setPurchases(prev=>[data.purchase,...prev.filter(p=>p.id!==data.purchase.id)]);
           setAllPurchasesForAdmin(prev=>[data.purchase,...prev.filter(p=>p.id!==data.purchase.id)]);
@@ -1401,49 +1414,12 @@ function AcademicHubMainApp({ onNavigateToPath, initialToolId }: { onNavigateToP
       return; // Admins have unlimited free access
     }
 
-    // Always immediately deduct 1 quota locally and in storage to prevent re-use
-    const currentQ = userQuotas[tool.id] || 0;
-    const newQ = Math.max(0, currentQ - 1);
-    const updatedQuotas = { ...userQuotas, [tool.id]: newQ };
+    // Only legacy guest sessions have local-only quota. Signed-in users use
+    // the idempotent Supabase RPC above, never a client-side balance write.
+    if(tool.id==='art-7'||tool.id==='plag-2')throw new Error('Masuk ke akun Supabase untuk menyelesaikan transaksi.');
+    const updatedQuotas = { ...userQuotas, [tool.id]: Math.max(0,(userQuotas[tool.id]||0)-1) };
     setUserQuotas(updatedQuotas);
-
-    if (user?.uid) {
-      localStorage.setItem(`zain_quotas_${user.uid}`, JSON.stringify(updatedQuotas));
-      try {
-        await setDoc(doc(db, 'users', user.uid, 'data', 'quotas'), {
-          [tool.id]: newQ,
-          updatedAt: Date.now()
-        }, { merge: true });
-      } catch (err) {}
-    } else {
-      localStorage.setItem('zain_guest_quotas', JSON.stringify(updatedQuotas));
-    }
-
-    // Also deduct reseller trial if tool was using a reseller trial
-    if (userRole === 'reseller' && (resellerTrials[tool.id] || 0) < RESELLER_MAX_FREE_TRIALS) {
-      const currentTrial = resellerTrials[tool.id] || 0;
-      const updatedTrials = { ...resellerTrials, [tool.id]: currentTrial + 1 };
-      setResellerTrials(updatedTrials);
-      if (user?.uid) {
-        localStorage.setItem(`zain_reseller_trials_${user.uid}`, JSON.stringify(updatedTrials));
-      }
-    }
-
-    if (user) {
-      try {
-        const session = getSessionForTool(tool.id, user.uid);
-        if (session) {
-          const { data } = await database().rpc('academic_complete_session', {
-            p_session: session,
-            p_details: details || 'Hasil berhasil dibuat & transaksi selesai'
-          });
-          if (data?.quotas) setUserQuotas(data.quotas);
-          if (data?.trials) setResellerTrials(data.trials);
-        }
-      } catch (rpcErr) {
-        console.warn('academic_complete_session notice:', rpcErr);
-      }
-    }
+    localStorage.setItem('zain_guest_quotas',JSON.stringify(updatedQuotas));
   };
 
   // Toggle favorite

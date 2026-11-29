@@ -27,7 +27,8 @@ import {
   Banknote
 } from 'lucide-react';
 import { User } from 'firebase/auth';
-import { doc, onSnapshot, setDoc } from '../storage/documents';
+import { doc, onSnapshot } from '../storage/documents';
+import { database } from '../storage/client';
 import { db } from '../firebase';
 import { UserPurchase, ManualQrisConfig, UserRole, UserLoyalty, AppUser } from '../types';
 import { QrisOfficialCard } from './QrisOfficialCard';
@@ -111,6 +112,8 @@ export const ManualQrisPaymentModal: React.FC<ManualQrisPaymentModalProps> = ({
   const [copiedOrderId, setCopiedOrderId] = useState<boolean>(false);
   const [showEnlargedQr, setShowEnlargedQr] = useState<boolean>(false);
 
+  const submitBusyRef=useRef(false);
+  const codOrderRef=useRef('');
   const fileInputRef = useRef<HTMLInputElement>(null);
   const hasHandledSuccessRef = useRef<boolean>(false);
   const onPaymentSuccessRef = useRef(onPaymentSuccess);
@@ -139,6 +142,7 @@ export const ManualQrisPaymentModal: React.FC<ManualQrisPaymentModalProps> = ({
       const calculatedTotal = baseCost + randomCode;
 
       setOrderId(generatedOrderId);
+      codOrderRef.current='';
       setUniqueCode(randomCode);
       setTotalAmount(calculatedTotal);
       setEnteredAmount(calculatedTotal);
@@ -269,9 +273,22 @@ export const ManualQrisPaymentModal: React.FC<ManualQrisPaymentModalProps> = ({
     getWhatsAppMessage()
   )}`;
 
+  const persistPendingPurchase=async(purchase:UserPurchase)=>{
+    const now=new Date().toISOString();
+    const rows=[{path:'transactions/'+purchase.id,parent_path:'transactions',payload:purchase,updated_at:now}];
+    if(purchase.userId&&purchase.userId!=='guest')rows.push({path:'users/'+purchase.userId+'/purchases/'+purchase.id,parent_path:'users/'+purchase.userId+'/purchases',payload:purchase,updated_at:now});
+    const controller=new AbortController();const timeout=setTimeout(()=>controller.abort(),12000);
+    try{
+      const {error}=await database().from('academic_documents').upsert(rows,{onConflict:'path',ignoreDuplicates:true}).abortSignal(controller.signal);
+      if(error)throw error;
+    }finally{clearTimeout(timeout);}
+  };
+
   const handleSendViaWhatsApp = async (e?: React.FormEvent) => {
     if (e) e.preventDefault();
 
+    if(submitBusyRef.current||!orderId)return;
+    submitBusyRef.current=true;
     setIsSubmitting(true);
     setUploadError(null);
 
@@ -301,13 +318,7 @@ export const ManualQrisPaymentModal: React.FC<ManualQrisPaymentModalProps> = ({
     };
 
     try {
-      // Save to global transactions collection for admin web verification
-      await setDoc(doc(db, 'transactions', orderId), purchaseData);
-
-      // Also save to user's personal purchases subcollection if logged in
-      if (user) {
-        await setDoc(doc(db, 'users', user.uid, 'purchases', orderId), purchaseData);
-      }
+      await persistPendingPurchase(purchaseData);
 
       setSubmittedPurchase(purchaseData);
 
@@ -322,13 +333,9 @@ export const ManualQrisPaymentModal: React.FC<ManualQrisPaymentModalProps> = ({
       }
     } catch (err: any) {
       console.error('Error saving manual transaction:', err);
-      setSubmittedPurchase(purchaseData);
-      const waUrl = `https://wa.me/62${paymentConfig.adminWhatsApp.replace(/^0/, '')}?text=${encodeURIComponent(
-        getWhatsAppMessage()
-      )}`;
-      window.open(waUrl, '_blank');
+      setUploadError(err?.message || 'Pengajuan belum tersimpan. Coba lagi dengan nomor pesanan yang sama.');
     } finally {
-      setIsSubmitting(false);
+      submitBusyRef.current=false;setIsSubmitting(false);
     }
   };
 
@@ -340,10 +347,12 @@ export const ManualQrisPaymentModal: React.FC<ManualQrisPaymentModalProps> = ({
   const handleBayarDiTempat = async (e?: React.FormEvent) => {
     if (e) e.preventDefault();
 
-    setIsSubmittingCod(true);
+    if(submitBusyRef.current)return;
+    submitBusyRef.current=true;setIsSubmittingCod(true);
     setUploadError(null);
 
-    const codOrderId = `COD-${Date.now().toString(36).toUpperCase()}-${Math.floor(100 + Math.random() * 900)}`;
+    const codOrderId = codOrderRef.current || `COD-${Date.now().toString(36).toUpperCase()}-${Math.floor(100 + Math.random() * 900)}`;
+    codOrderRef.current=codOrderId;
     const finalCustomerName = (codSenderName.trim() || senderName.trim() || user?.displayName || 'Mahasiswa (Bayar di Tempat)');
     const phone = (codSenderPhone.trim() || senderPhone.trim() || '');
     const notes = codNotes.trim();
@@ -372,19 +381,16 @@ export const ManualQrisPaymentModal: React.FC<ManualQrisPaymentModalProps> = ({
     };
 
     try {
-      // Save to global transactions collection for admin verification
-      await setDoc(doc(db, 'transactions', codOrderId), purchaseData);
-
-      // Also save to user's personal purchases subcollection if logged in
-      if (user) {
-        await setDoc(doc(db, 'users', user.uid, 'purchases', codOrderId), purchaseData);
-      }
+      await persistPendingPurchase(purchaseData);
     } catch (err: any) {
-      console.warn('Error saving COD transaction in Firestore:', err);
+      console.warn('Error saving COD transaction:', err);
+      setUploadError(err?.message || 'Pesanan belum tersimpan. Coba ulang dengan nomor pesanan yang sama.');
+      return;
+    } finally {
+      submitBusyRef.current=false;setIsSubmittingCod(false);
     }
 
     setCodSuccess(true);
-    setIsSubmittingCod(false);
 
     // Set to submittedPurchase so user sees the real-time pending screen.
     // As soon as Admin clicks "Setujui" in the Admin Verification Modal,

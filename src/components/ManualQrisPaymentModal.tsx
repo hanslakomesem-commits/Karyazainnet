@@ -821,7 +821,7 @@ export const ManualQrisPaymentModal: React.FC<ManualQrisPaymentModalProps> = ({
                   </div>
                   <h4 className="font-black text-sm text-white">Pembayaran Sukses Diproses!</h4>
                   <p className="text-xs text-emerald-200">
-                    Saldo sebesar <strong>Rp {baseCost.toLocaleString('id-ID')}</strong> berhasil dipotong. Kuota pembuatan langsung ditambahkan.
+                    {target.type==='tool' && String(target.id)==='art-7' ? <>Saldo sebesar <strong>Rp {baseCost.toLocaleString('id-ID')}</strong> ditahan sementara. Pembayaran diselesaikan setelah unduhan dikonfirmasi.</> : <>Saldo sebesar <strong>Rp {baseCost.toLocaleString('id-ID')}</strong> berhasil dipotong. Kuota pembuatan langsung ditambahkan.</>}
                   </p>
                 </div>
               )}

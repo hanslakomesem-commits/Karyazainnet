@@ -23,7 +23,7 @@ export const SewaTogaView: React.FC<SewaTogaViewProps> = ({ onBackToHome, public
   const containerRef = useRef<HTMLDivElement>(null);
 
   // Target direct URL and internal proxy URL
-  const DIRECT_URL = 'https://03c702f0.sewatoga.pages.dev/';
+  const DIRECT_URL = 'https://sewatoga.pages.dev/';
   const PROXY_URL = '/proxy-sewatoga';
   // Public bookings use the isolated upstream customer site, never the admin proxy.
   const iframeSrc = !publicBooking && embedMode === 'proxy' ? backendUrl(PROXY_URL) : DIRECT_URL;

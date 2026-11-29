@@ -11,7 +11,7 @@ export const PAPER_COLOR={width:475,height:320};
 export const PAPER_PLAIN={width:480,height:330};
 export function colorGuideGeometry(targetMm){
  const mm=Number(targetMm);
- if(!Number.isInteger(mm)||mm<10||mm>28)throw Error('Ketebalan harus 10–28 mm.');
+ if(!Number.isInteger(mm)||mm<6||mm>28)throw Error('Ketebalan harus 6–28 mm.');
  const delta=mmPoint(mm-SOURCE_SPINE.widthMm);
  const left=SOURCE_SPINE.left-delta;
  const right=SOURCE_SPINE.right;

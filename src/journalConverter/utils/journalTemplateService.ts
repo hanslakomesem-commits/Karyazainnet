@@ -22,7 +22,7 @@ function loadEngine(): Promise<BrowserTemplateEngine> {
     const already = (window as any).ZainDocxEngine as BrowserTemplateEngine | undefined;
     if (already?.build) return resolve(already);
     const script = document.createElement('script');
-    script.src = assetUrl('js/docx-engine.js');
+    script.src = assetUrl('js/docx-engine.js?v=mubtadi2026-1');
     script.async = true;
     script.onload = () => {
       const engine = (window as any).ZainDocxEngine as BrowserTemplateEngine | undefined;
@@ -86,7 +86,7 @@ export async function applyJournalMasterToWord(word: Blob, templateId: string, m
   if (!selected) throw new Error('Pilih jurnal yang tersedia terlebih dahulu.');
   const [master, rulesResp, engine] = await Promise.all([
     loadFile(assetUrl(selected.docx)),
-    fetch(assetUrl('rules.json')), loadEngine(),
+    fetch(assetUrl('rules.json?v=mubtadi2026-1')), loadEngine(),
   ]);
   if (!rulesResp.ok) throw new Error('Aturan jurnal gagal dimuat.');
   const rules = await rulesResp.json() as Record<string, Record<string, unknown>>;

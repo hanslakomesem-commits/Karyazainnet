@@ -3,6 +3,7 @@
  * 115 / Chrome 109 and never waits indefinitely on a worker or canvas callback.
  */
 import { backendUrl } from '../../utils/deploymentBridge';
+import bundledWorkerUrl from 'pdfjs-dist/legacy/build/pdf.worker.min.mjs?url';
 
 export interface ConvertedPdfPageResult {
   file: File;
@@ -39,7 +40,7 @@ const PDFJS_CDNS = [
   'https://cdn.jsdelivr.net/npm/pdfjs-dist@3.11.174/build/'
 ];
 let libraryJob: Promise<any> | null = null;
-async function loadPdfJsLibrary(): Promise<any> {
+async function loadLegacyPdfJsLibrary(): Promise<any> {
   const win = window as any;
   if (win.pdfjsLib?.version === '3.11.174' && win.pdfjsLib.GlobalWorkerOptions.workerSrc) return win.pdfjsLib;
   if (libraryJob) return libraryJob;
@@ -136,39 +137,20 @@ export async function convertPdfToJpgPages(
     };
   };
 
-  // Bound the complete HTTP response, including JSON body. Try local rendering
-  // if Render is asleep, unavailable or sends only a partial page set.
-  const controller = new AbortController();
-  let serverError = '';
-  try {
-    onProgress?.('Memproses PDF melalui server: ' + file.name);
-    const fileBase64 = await fileToBase64(file);
-    const data = await withPdfDeadline((async () => {
-      const resp = await fetch(backendUrl('/api/convert-pdf-to-jpg'), {
-        method: 'POST', headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ fileBase64, scale, quality: Math.round(quality * 100) }),
-        signal: controller.signal
-      });
-      if (!resp.ok) throw new Error('Server PDF HTTP ' + resp.status);
-      return await resp.json();
-    })(), 30000, 'Konversi PDF server', () => controller.abort());
-    validatePdfPageSet(data);
-    return data.pages.map((p: any) => result(p.dataUrl, p.width, p.height, p.pageNumber, data.totalPages));
-  } catch (error: any) {
-    serverError = error?.message || 'Server tidak tersedia';
-    console.warn('[Menu 10] Server PDF gagal; mencoba browser:', serverError);
-  } finally { controller.abort(); }
-
-  if (typeof window === 'undefined') throw new Error(serverError);
+  const renderBrowser = async (engine: 'local' | 'legacy'): Promise<ConvertedPdfPageResult[]> => {
   let loadingTask: any;
   try {
-    onProgress?.('Server belum siap. Membuka PDF melalui browser...');
-    const pdfjsLib = await loadPdfJsLibrary();
+    onProgress?.(engine === 'local' ? 'Membuka PDF dengan worker lokal...' : 'Mencoba pembaca PDF kompatibilitas...');
+    const pdfjsLib: any = engine === 'local'
+      ? await withPdfDeadline(import('pdfjs-dist/legacy/build/pdf.mjs'), 20000, 'Memuat pembaca PDF lokal')
+      : await loadLegacyPdfJsLibrary();
+    if (engine === 'local') pdfjsLib.GlobalWorkerOptions.workerSrc = bundledWorkerUrl;
     const buffer = await withPdfDeadline(file.arrayBuffer(), 15000, 'Membaca PDF');
     loadingTask = pdfjsLib.getDocument({
       data: new Uint8Array(buffer), isEvalSupported: false,
       // PDF.js 3.x supports older browsers; no modern Promise APIs required.
-      useSystemFonts: true, verbosity: 0
+      useSystemFonts: true, disableFontFace: true, useWasm: false,
+      isOffscreenCanvasSupported: false, isImageDecoderSupported: false, verbosity: 0
     });
     const destroy = () => { void Promise.resolve(loadingTask?.destroy()).catch(() => {}); };
     const pdf: any = await withPdfDeadline(loadingTask.promise, 20000, 'Membuka PDF', destroy);
@@ -185,8 +167,8 @@ export async function convertPdfToJpgPages(
       try {
         const ctx = canvas.getContext('2d');
         if (!ctx) throw new Error('Canvas tidak tersedia.');
-        renderTask = page.render({ canvasContext: ctx, viewport, background: '#FFFFFF' });
-        await withPdfDeadline(renderTask.promise, 25000, 'Render halaman ' + pageNum, () => renderTask.cancel());
+        renderTask = page.render({ canvasContext: ctx, canvas, viewport, background: '#FFFFFF' });
+        await withPdfDeadline(renderTask.promise, 60000, 'Render halaman ' + pageNum, () => renderTask.cancel());
         // Encode once: the previous code waited again on canvas.toBlob(), which
         // may never invoke its callback on some legacy browser/driver combinations.
         onProgress?.('Menyimpan JPG halaman ' + pageNum + ' dari ' + pdf.numPages + '...');
@@ -200,11 +182,48 @@ export async function convertPdfToJpgPages(
     if (!pages.length) throw new Error('PDF tidak berisi halaman yang dapat dibaca.');
     return pages;
   } catch (error: any) {
-    throw new Error('PDF "' + file.name + '" gagal dikonversi. Server: ' + serverError +
-      '. Browser: ' + (error?.message || 'Konversi gagal') + '. Coba ulang atau gunakan JPG/PNG.');
+    throw new Error((engine === 'local' ? 'Worker lokal: ' : 'Pembaca kompatibilitas: ') + (error?.message || 'Konversi gagal'));
   } finally {
     if (loadingTask) {
       try { void Promise.resolve(loadingTask.destroy()).catch(() => {}); } catch {}
     }
   }
+  };
+
+  const failures: string[] = [];
+  if (typeof window !== 'undefined') {
+    try { return await renderBrowser('local'); }
+    catch (e: any) { failures.push(e?.message || String(e)); }
+  }
+  // Dedicated Poppler route; old deployments still support the previous endpoint.
+  const controller = new AbortController();
+  let serverError = '';
+  try {
+    onProgress?.('Memproses PDF melalui server: ' + file.name);
+    const fileBase64 = await fileToBase64(file);
+    const data = await withPdfDeadline((async () => {
+      const body = JSON.stringify({ fileBase64, scale, quality: Math.round(quality * 100) });
+      const request = (route: string) => fetch(backendUrl(route), {
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body,
+        signal: controller.signal
+      });
+      let resp = await request('/api/menu10/convert-pdf');
+      if (resp.status === 404 || resp.status === 405) resp = await request('/api/convert-pdf-to-jpg');
+      if (!resp.ok) throw new Error('Server PDF HTTP ' + resp.status);
+      return await resp.json();
+    })(), 100000, 'Konversi PDF server', () => controller.abort());
+    validatePdfPageSet(data);
+    return data.pages.map((p: any) => result(p.dataUrl, p.width, p.height, p.pageNumber, data.totalPages));
+  } catch (error: any) {
+    serverError = error?.message || 'Server tidak tersedia';
+    console.warn('[Menu 10] Server PDF gagal:', serverError);
+  } finally { controller.abort(); }
+
+  failures.push('Server: ' + serverError);
+  if (typeof window !== 'undefined') {
+    try { return await renderBrowser('legacy'); }
+    catch (e: any) { failures.push(e?.message || String(e)); }
+  }
+  throw new Error('PDF "' + file.name + '" belum dapat dikonversi. ' + failures.join(' | '));
 }

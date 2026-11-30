@@ -16,6 +16,7 @@ import { JOURNAL_MASTER_CATALOG, findJournalMaster } from './data/journalTemplat
 import { JournalFacultyPicker } from './JournalFacultyPicker';
 import { buildTemplateArticleWord } from './utils/journalTemplateService';
 import { sha256Hex } from './utils/sha256Compat';
+import {readNativeSourceNotes} from './utils/sourceNotes';
 
 interface JournalConverterAppProps {
   onGenerationStarted?: () => void;
@@ -619,10 +620,21 @@ export default function App({ onGenerationStarted, onArticleComplete, onDownload
   };
 
   // ZAINNET_LINK7_AUTO_PDF_FROM_WORD_20261111
-  const handleThesisWordPick = (file?: File) => {
-    if (!file) return;
+  const handleThesisWordPick = async (file?: File) => {
+    if (!file || zipBusy.current || confirmBusy.current || downloadConfirmed) return;
     if (!file.name.toLowerCase().endsWith('.docx')) {
       setZipMessage('Berkas harus berformat Word .docx asli. Jangan hanya mengganti ekstensi.');
+      return;
+    }
+    try{
+      const nativeNotes=await readNativeSourceNotes(file);
+      if(zipBusy.current||confirmBusy.current)return;
+      if(Object.keys(nativeNotes).length){
+        setSourceNoteEvidence(nativeNotes);
+        setReviewRequired(true);
+      }
+    }catch(e:any){
+      setZipMessage('Catatan kaki Word asli tidak dapat diperiksa: '+(e?.message||'Periksa berkas .docx.'));
       return;
     }
     invalidateExport();
@@ -753,7 +765,7 @@ export default function App({ onGenerationStarted, onArticleComplete, onDownload
             <div className="flex items-start gap-2 min-w-0">
               <span aria-hidden="true" className="text-emerald-300 text-xl shrink-0">{wordPairPhase === 'requested' ? '✓' : '📦'}</span>
               <div className="min-w-0 flex-1">
-                <h2 className="text-sm sm:text-base font-bold leading-snug break-words">{wordPairPhase === 'requested' ? 'ZIP 5 File Siap' : wordPairPhase === 'error' ? 'ZIP Belum Berhasil' : 'Menyiapkan ZIP 5 File'}</h2>
+                <h2 className="text-sm sm:text-base font-bold leading-snug break-words">{wordPairPhase === 'requested' ? 'ZIP 5 File Siap' : reviewRequired&&!reviewAccepted ? 'Pemeriksaan sumber diperlukan' : wordPairPhase === 'error' ? 'ZIP Belum Berhasil' : 'Menyiapkan ZIP 5 File'}</h2>
                 <p className="text-xs sm:text-sm text-slate-200 mt-1 break-words">{wordPairPhase === 'requested' ? 'Unduhan telah diminta. Periksa folder Download, kemudian konfirmasi setelah berkas benar-benar tersimpan. Jika belum ada, tekan Unduh Ulang ZIP.' : wordPairMessage}</p>
               </div>
             </div>
@@ -769,6 +781,8 @@ export default function App({ onGenerationStarted, onArticleComplete, onDownload
               )}
             </div>
             {downloadRequested&&<p className="mt-2 text-xs text-cyan-200 break-words">Berkas yang diminta: {downloadRequested}</p>}
+            {reviewRequired&&!reviewAccepted&&<div className="mt-3 space-y-2 text-sm"><p>Periksa daftar pustaka di pratinjau dan catatan kaki asli sebelum ekspor.</p><button type="button" onClick={()=>handleTabChange('footnotes')} className="rounded-lg border border-cyan-400 px-3 py-2 text-cyan-100">Periksa catatan kaki sumber</button></div>}
+            {!sourceThesis.word&&<label className="block mt-3 text-sm">Unggah Word skripsi asli untuk ZIP lengkap<input type="file" accept=".docx" onChange={e=>void handleThesisWordPick(e.target.files?.[0])} className="block mt-2 w-full text-xs"/></label>}
             {reviewRequired&&<label className="block mt-3 text-sm"><input type="checkbox" checked={reviewAccepted} onChange={e=>setReviewAccepted(e.target.checked)}/> Saya sudah memeriksa dan melengkapi referensi serta catatan kaki berdasarkan skripsi asli.</label>}
             {actualPages!==null&&<p className="mt-2 text-sm">Jumlah halaman PDF aktual: {actualPages}. {articleMode==='template'?'Periksa batas jurnal terpilih.':'Target artikel biasa: 18 halaman (tidak dipaksa dengan mengarang data).'}</p>}
             {confirmError&&<p className="mt-2 text-xs text-red-300">{confirmError}</p>}
@@ -794,7 +808,7 @@ export default function App({ onGenerationStarted, onArticleComplete, onDownload
         
         {/* Error Notification Bar */}
         {canResumeStage3&&!isLoading&&activeTab==='upload'&&!article&&<div className="max-w-5xl mx-auto mt-4 px-4"><button type="button" className="rounded-xl bg-blue-700 text-white px-5 py-3 text-sm font-bold" onClick={()=>{if(lastGenerationInput.current)void handleGenerateJournal(lastGenerationInput.current);}}>Ulangi Tahap 3 saja</button><p className="mt-2 text-xs text-slate-600">Hasil tahap 1 dan 2 disimpan selama halaman ini tetap terbuka. Berkas: {lastGenerationInput.current?.fileName||lastGenerationInput.current?.originalFile?.name||'teks skripsi sebelumnya'}. Gunakan tombol ini hanya untuk berkas dan pengaturan yang sama.</p></div>}
-        {article&&referenceWarnings.length>0&&<div role="status" className="max-w-5xl mx-auto mt-4 px-4"><div className="rounded-xl border border-amber-300 bg-amber-50 p-4 text-sm text-amber-900"><strong>Pemeriksaan referensi asli</strong><ul className="list-disc pl-5 mt-2 space-y-1">{referenceWarnings.map((msg,i)=><li key={i}>{msg}</li>)}</ul></div></div>}
+        {article&&referenceWarnings.length>0&&<div role="status" className="max-w-5xl mx-auto mt-4 px-4"><div className="rounded-xl border border-amber-300 bg-amber-50 p-4 text-sm text-amber-900"><details><summary className="font-semibold cursor-pointer">Pemeriksaan referensi asli ({referenceWarnings.length} catatan)</summary><ul className="list-disc pl-5 mt-2 space-y-1 break-words">{referenceWarnings.map((msg,i)=><li key={i}>{msg}</li>)}</ul></details></div></div>}
         {errorMsg && (
           <div className="max-w-5xl mx-auto mt-6 px-4">
             {errorMsg.includes('https://ai.studio/spend') || errorMsg.includes('Spending Cap') ? (

@@ -14,6 +14,7 @@ import { AlertCircle, Loader2, FileText, Archive } from 'lucide-react';
 import { JOURNAL_MASTER_CATALOG, findJournalMaster } from './data/journalTemplatesCatalog';
 import { JournalFacultyPicker } from './JournalFacultyPicker';
 import { buildTemplateArticleWord } from './utils/journalTemplateService';
+import { sha256Hex } from './utils/sha256Compat';
 
 interface JournalConverterAppProps {
   onGenerationStarted?: () => void;
@@ -75,8 +76,7 @@ export default function App({ onGenerationStarted, onArticleComplete, onDownload
         if(!resp.ok)throw Error('Master belum tersedia');
         const bytes=await resp.arrayBuffer(),magic=new Uint8Array(bytes);
         if(magic[0]!==80||magic[1]!==75||bytes.byteLength!==1448152)throw Error('Master tidak sesuai');
-        const digest=await crypto.subtle.digest('SHA-256',bytes);
-        const sha=Array.from(new Uint8Array(digest),v=>v.toString(16).padStart(2,'0')).join('');
+        const sha=await sha256Hex(bytes);
         if(sha!=='5a4431b24950612724695e3f0893f956421e7f11d2f35d047c40a4dad3877c1d')throw Error('Master berbeda');
         if(active)setMubtadiMasterStatus('ready');
       }catch(e){if(active)setMubtadiMasterStatus('missing');}

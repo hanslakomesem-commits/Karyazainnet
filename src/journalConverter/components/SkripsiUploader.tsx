@@ -386,66 +386,44 @@ export const SkripsiUploader: React.FC<SkripsiUploaderProps> = ({
 
   const [uploadStageMessage, setUploadStageMessage] = useState<string>('');
 
-  // Helper to extract file text reliably via server
-  const extractViaServer = async (fileToUpload: File): Promise<{ extractedText: string; detectedMetadata?: any }> => {
-    let lastUploadError: any = null;
-    for (let attempt = 1; attempt <= 3; attempt++) {
-      try {
-        const formData = new FormData();
-        formData.append('file', fileToUpload);
-
-        const controller = new AbortController();
-        const timeoutId = setTimeout(() => controller.abort(), 90000); // 90s timeout safeguard for 150+ page thesis
-
-        let res = await fetch('/api/journal7/upload-skripsi', {
-          method: 'POST',
-          body: formData,
-          signal: controller.signal,
-        });
-        if (!res.ok && res.status === 404) {
-          res = await fetch('/api/upload-skripsi', {
-            method: 'POST',
-            body: formData,
-            signal: controller.signal,
-          });
+  // Extraction is read-only: retry only transient network/server failures.
+  const extractViaServer=async(fileToUpload:File):Promise<{extractedText:string;detectedMetadata?:any}>=>{
+    let lastError:Error=new Error('Server belum merespons.');
+    for(let attempt=1;attempt<=3;attempt++){
+      setUploadStageMessage('Membaca skripsi di server'+(attempt>1?' — percobaan '+attempt+'/3':'')+'...');
+      const controller=new AbortController(), timer=setTimeout(()=>controller.abort(),90000);
+      try{
+        const form=new FormData();form.append('file',fileToUpload);
+        let res=await fetch('/api/journal7/upload-skripsi',{method:'POST',body:form,signal:controller.signal});
+        if(res.status===404)res=await fetch('/api/upload-skripsi',{method:'POST',body:form,signal:controller.signal});
+        const isJson=(res.headers.get('content-type')||'').includes('application/json');
+        const data=isJson?await res.json():null;
+        if(!res.ok||!isJson){
+          const err=new Error(data?.error||'Server belum siap (HTTP '+res.status+').');
+          (err as any).retryable=[429,502,503,504].includes(res.status)||(!isJson&&res.ok);
+          throw err;
         }
-        clearTimeout(timeoutId);
-
-        const contentType = res.headers.get('content-type') || '';
-        if (!contentType.includes('application/json')) {
-          const rawResponse = await res.text();
-          console.warn(`Server non-JSON response on upload (attempt ${attempt}):`, rawResponse.slice(0, 200));
-          if (rawResponse.includes('Starting Server') && attempt < 3) {
-            await new Promise((r) => setTimeout(r, 2000));
-            continue;
-          }
-          throw new Error('Gagal membaca file. Server sedang bersiap, silakan coba lagi.');
-        }
-
-        const data = await res.json();
-        if (!res.ok) {
-          throw new Error(data.error || 'Gagal mengunggah file skripsi.');
-        }
-
-        return {
-          extractedText: data.extractedText || '',
-          detectedMetadata: data.detectedMetadata,
-        };
-      } catch (err: any) {
-        lastUploadError = err;
-        if (attempt < 3) {
-          await new Promise((r) => setTimeout(r, 1500));
-          continue;
-        }
-      }
+        if(typeof data.extractedText!=='string'||data.extractedText.trim().length<30)throw Error('Teks skripsi belum terbaca. Periksa apakah PDF memerlukan OCR.');
+        return {extractedText:data.extractedText,detectedMetadata:data.detectedMetadata};
+      }catch(e:any){
+        const network=e?.name==='AbortError'||e instanceof TypeError||/NetworkError|Failed to fetch|Load failed/i.test(String(e?.message||''));
+        lastError=network?new Error('Koneksi ke server pembaca PDF terputus atau terlalu lama. Silakan pilih ulang file untuk mencoba kembali.'):e;
+        if(!network&&!e?.retryable)throw lastError;
+        if(attempt<3){setUploadStageMessage('Server belum merespons. Menghubungkan kembali...');await new Promise(r=>setTimeout(r,attempt*3000));}
+      }finally{clearTimeout(timer);}
     }
-    throw lastUploadError || new Error('Gagal membaca file skripsi di server.');
+    throw lastError;
   };
 
   // File Upload to server or client extraction
   const handleFileChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
-    if (!file) return;
+    if (!file || uploadingFile) return;
+    e.target.value='';
+    setRawText('');
+    setDetectedMethod(null);
+    setIsAutoExtractedName(false);
+    setMetadata(prev=>({...prev,judul:'',judulEnglish:'',nama:'',nim:'',email:''}));
 
     setSelectedFile(file);
     setUploadingFile(true);
@@ -479,6 +457,7 @@ export const SkripsiUploader: React.FC<SkripsiUploaderProps> = ({
             const arrayBuffer = await file.arrayBuffer();
             extractedText = await extractTextFromPdfArrayBuffer(arrayBuffer, (prog) => {
               setPdfProgress(prog);
+              setUploadStageMessage('Membaca PDF lokal: halaman '+prog.currentPage+' dari '+prog.totalPages);
             });
           } catch (pdfClientErr: any) {
             console.warn('Client-side PDF extraction failed or timed out, switching to server processor:', pdfClientErr);
@@ -564,6 +543,7 @@ export const SkripsiUploader: React.FC<SkripsiUploaderProps> = ({
         judul: validDetectedJudul || (isValidThesisTitle(prev.judul) ? prev.judul : ''),
       }));
     } catch (err: any) {
+      setRawText('');
       setUploadError(err.message || 'Terjadi kesalahan saat memproses file skripsi.');
     } finally {
       setUploadingFile(false);
@@ -697,6 +677,7 @@ export const SkripsiUploader: React.FC<SkripsiUploaderProps> = ({
                 type="file"
                 accept=".pdf,.docx,.txt"
                 onChange={handleFileChange}
+                disabled={uploadingFile}
                 className="absolute inset-0 w-full h-full opacity-0 cursor-pointer z-10"
               />
               <div className="flex flex-col items-center space-y-3">
@@ -742,10 +723,11 @@ export const SkripsiUploader: React.FC<SkripsiUploaderProps> = ({
                   </div>
                 )}
 
-                {selectedFile && !uploadingFile && (
+                {selectedFile && !uploadingFile && uploadError && <p className="text-xs font-semibold text-rose-700">File belum berhasil dibaca. Klik area ini untuk memilih ulang file yang sama.</p>}
+                {selectedFile && !uploadingFile && !uploadError && rawText.trim().length>=30 && (
                   <div className="mt-2 inline-flex items-center space-x-2 bg-emerald-50 border border-emerald-200/80 text-emerald-800 px-3.5 py-2 rounded-xl text-xs font-semibold shadow-sm">
                     <CheckCircle2 className="w-4 h-4 text-emerald-600" />
-                    <span>File Terunggah: {selectedFile.name} ({(selectedFile.size / 1024 / 1024).toFixed(2)} MB)</span>
+                    <span>File berhasil dibaca: {selectedFile.name} ({(selectedFile.size / 1024 / 1024).toFixed(2)} MB)</span>
                   </div>
                 )}
               </div>

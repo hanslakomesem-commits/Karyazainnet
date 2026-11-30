@@ -1,11 +1,32 @@
 import tailwindcss from '@tailwindcss/vite';
 import react from '@vitejs/plugin-react';
 import path from 'path';
-import {defineConfig} from 'vite';
+import fs from 'node:fs';
+import {defineConfig, type Plugin} from 'vite';
+
+// PDF standard fonts must be published at stable, unhashed names: PDF.js
+// resolves individual font files relative to standardFontDataUrl at runtime.
+function menu10PdfFonts(): Plugin {
+  const directory = path.resolve(__dirname, 'node_modules/pdfjs-dist/standard_fonts');
+  return {
+    name: 'zain-menu10-pdf-standard-fonts',
+    apply: 'build',
+    generateBundle() {
+      const names = fs.readdirSync(directory).filter(name => /\.(pfb|ttf|otf|txt)$/i.test(name) || /license/i.test(name));
+      if (!names.some(name => /\.(pfb|ttf|otf)$/i.test(name))) {
+        this.error('PDF.js standard fonts missing; refusing to publish an incomplete converter.');
+      }
+      for (const name of names) {
+        const source = fs.readFileSync(path.join(directory, name));
+        this.emitFile({type: 'asset', fileName: 'pdfjs-standard-fonts/' + name, source});
+      }
+    },
+  };
+}
 
 export default defineConfig(() => {
   return {
-    plugins: [react(), tailwindcss()],
+    plugins: [react(), tailwindcss(), menu10PdfFonts()],
     base: process.env.VITE_BASE_PATH || '/',
     build: {
       target: ['chrome109', 'firefox115', 'safari16'],

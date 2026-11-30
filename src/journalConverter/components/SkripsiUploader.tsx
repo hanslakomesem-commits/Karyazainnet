@@ -269,10 +269,9 @@ export const extractMetadataFromSkripsiText = (text: string, fileName?: string) 
 
   // 5. Extract NIM (Nomor Induk Mahasiswa)
   let detectedNim = '';
-  const nimMatch = firstChunk.match(/(?:nim|nomor\s+induk\s+mahasiswa|n\.i\.m)\s*[:\.]?\s*(\d{7,15})/i);
-  if (nimMatch && nimMatch[1]) {
-    detectedNim = nimMatch[1].trim();
-  }
+  const nimCandidates=Array.from(new Set(Array.from(firstChunk.matchAll(/\b(?:nim|nomor\s+induk\s+mahasiswa|n\.i\.m)\s*[:.]?\s*(\d{7,15})(?!\d)/gi),m=>m[1])));
+  // Conflicting explicit IDs must be reviewed rather than picking the first.
+  if(nimCandidates.length===1)detectedNim=nimCandidates[0];
 
   // 6. Extract Bulan & Tahun Cover CD
   let detectedBulanTahun = '';
@@ -548,7 +547,7 @@ export const SkripsiUploader: React.FC<SkripsiUploaderProps> = ({
     }
 
     const finalNama=metadata.nama?.trim()||'',finalNim=metadata.nim?.trim()||'',finalProdi=metadata.prodi?.trim()||'',finalInstansi=metadata.instansi?.trim()||'';
-    if(!finalNama||!finalNim||!finalProdi||!finalInstansi){setUploadError('Periksa nama, NIM, prodi, dan universitas asli sebelum membuat artikel.');return;}
+    if(!finalNama||!/^\d{7,15}$/.test(finalNim)||!finalProdi||!finalInstansi){setUploadError('Periksa nama, NIM, prodi, dan universitas asli sebelum membuat artikel.');return;}
     if(metadata.email.trim()&&!generateStudentEmail(undefined,metadata.email)){setUploadError('Email tidak valid. Isi email asli atau kosongkan.');return;}
     
     // Only pass finalJudul if it is a valid, real thesis title (NOT a filename or draft string)
@@ -908,10 +907,13 @@ export const SkripsiUploader: React.FC<SkripsiUploaderProps> = ({
                 value={metadata.nim || ''}
                 onChange={(e) => setMetadata({ ...metadata, nim: e.target.value })}
                 placeholder="Contoh: 210810201045"
+                inputMode="numeric"
                 className="w-full text-sm px-4 py-2.5 border border-slate-200 rounded-xl focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500 text-slate-900 bg-white transition-all shadow-sm font-mono"
                 required
               />
             </div>
+
+            <p className="text-xs text-amber-800 -mt-2">Cocokkan NIM dengan cover asli. Jika ditemukan beberapa NIM berbeda, sistem mengosongkan kolom agar tidak salah mencetak Cover CD.</p>
 
             {/* Program Studi */}
             <div>

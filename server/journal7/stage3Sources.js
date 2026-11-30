@@ -33,31 +33,39 @@ const noNumber=s=>s.replace(/^(?:\[\d+\]|\d+[.)])\s+/,'');
 const canonical=s=>normalize(s).toLocaleLowerCase('id');
 const authorStart=s=>/^[\p{Lu}][\p{L}\p{M}'’.-]+(?:[ ,.]|$)/u.test(noNumber(s));
 const specialSource=/^(?:Al[- ]?Qur[’'‘]?an|Al[- ]?Qur'an|Hadis|Undang[- ]Undang|Peraturan (?:Pemerintah|Menteri|Daerah|Presiden)|Putusan (?:Mahkamah|Pengadilan)|Kitab Undang[- ]Undang|Kompilasi Hukum Islam)\b/iu;
+// A blank line alone is not a reference boundary: PDF extractors often
+// emit two newlines between physical lines of the same entry.
+const authorComma=/^(?:(?:al|as|az|ad|an|ar|at|ash)[-‐‑–])?[\p{L}\p{M}'’.-]+(?:\s+[\p{L}\p{M}'’.-]+){0,4},\s+[\p{Lu}]/u;
+const institution=/^(?:Badan\s+(?:Pusat|Statistik|Penelitian)|Departemen\s+Agama|Kementerian\s+|Pemerintah\s+|Lembaga\s+|World\s+Health\s+Organization|United\s+Nations|BPS\b)/iu;
+const namedAuthor=/^[\p{Lu}][\p{L}\p{M}'’.-]+(?:\s+[\p{Lu}][\p{L}\p{M}'’.-]+){0,5}\s*(?:\(\s*(?:18|19|20)\d{2}[a-z]?\s*\)|(?:dkk\.|et al\.)\s*[.,]|[.,]\s*["“])/u;
 function looksStart(s){
  const t=noNumber(s);
- return specialSource.test(t)||/^(?:\[\d+\]|\d+[.)])\s+/.test(s)||/^[\p{Lu}][\p{L}\p{M}'’.-]+(?:\s+[\p{Lu}][\p{L}\p{M}'’.-]+){0,5},\s/u.test(t)||
- (authorStart(t)&&yearPattern.test(t.slice(0,140)));
+ return specialSource.test(t)||institution.test(t)||authorComma.test(t)||namedAuthor.test(t)||/^(?:\[\d+\]|\d+[.)])\s+/.test(s);
 }
 function parseBlock(lines){
- const entries=[],warnings=[];let current='',blank=false;
+ const entries=[],warnings=[];let current='';
  const flush=()=>{
   const t=normalize(current);
   if(t){
    if(t.length>1800||appendixTitle.test(t))throw Error('Daftar pustaka mengandung entri tergabung atau lampiran. Periksa sumber.');
-   if(!looksStart(t)&&!yearPattern.test(t))warnings.push('Entri belum terstruktur; periksa: '+t.slice(0,100));
+   if(!looksStart(t))warnings.push('Entri belum terstruktur; periksa: '+t.slice(0,100));
    entries.push(t);
   }
   current='';
  };
  for(const raw of limitBibliography(lines)){
   const line=raw.trim();
-  if(!line){blank=true;continue;}
-  if(/^\d{1,4}$/.test(line)||/^[ivxlcdm]{1,8}$/i.test(line)||heading.test(line))continue;
+  if(!line||/^\d{1,4}$/.test(line)||/^[ivxlcdm]{1,8}$/i.test(line)||heading.test(line))continue;
   if(appendixBoundary(line)>=0)break;
   const indent=raw.length-raw.trimStart().length;
-  const continuation=/^(?:https?:|www\.|doi\s*:|diakses\b|accessed\b|(?:hlm|hal)\.|(?:vol|no)\.|\d{4}[.,]?$)/i.test(line);
-  if(current&&!continuation&&(specialSource.test(line)||(looksStart(line)&&(indent<=3||blank))||(blank&&indent<=3)))flush();
-  current+=(current?' ':'')+line;blank=false;
+  const urlStart=/^(?:https?:\/\/|www\.)/i.test(line);
+  const urlTail=/(?:https?:\/\/|www\.)\S*$/i.test(current);
+  const urlContinuation=urlTail&&!urlStart&&/^[\p{L}\d%&?=/_#.+:~-]+$/u.test(line)&&!looksStart(line)&&!/\.$/.test(line);
+  const wrappedHyphen=/[-‐‑]$/.test(current)&&/^[\p{L}]/u.test(line);
+  const continuation=urlStart||urlContinuation||wrappedHyphen||/^(?:doi\s*:|diakses\b|accessed\b|(?:hlm|hal)\.|(?:vol|no)\.|(?:18|19|20)\d{2}[.,]?$)/i.test(line);
+  if(current&&!continuation&&looksStart(line)&&(indent<=3||specialSource.test(line)||institution.test(line)))flush();
+  if(urlContinuation)current+=line;
+  else current+=(current?' ':'')+line;
  }
  flush();
  return {entries:Array.from(new Map(entries.map(e=>[canonical(noNumber(e)),noNumber(e)])).values()),warnings};

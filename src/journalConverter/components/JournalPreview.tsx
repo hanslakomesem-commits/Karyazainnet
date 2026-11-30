@@ -9,6 +9,7 @@ interface JournalPreviewProps {
   onDownloadDocx: () => void;
   onDownloadCoverCd?: () => void;
   onDownloadBundle?: () => void;
+  actualPages?:number|null;
   isDownloading?: boolean;
   isDownloadingCoverCd?: boolean;
   isDownloadingBundle?: boolean;
@@ -16,7 +17,7 @@ interface JournalPreviewProps {
 }
 
 export const JournalPreview: React.FC<JournalPreviewProps> = ({
-  article,
+  article,actualPages,
   onUpdateArticle,
   onDownloadDocx,
   onDownloadCoverCd,
@@ -104,15 +105,6 @@ export const JournalPreview: React.FC<JournalPreviewProps> = ({
       }
     });
 
-    if (unassigned.length > 0 && paragraphs.length > 0) {
-      unassigned.forEach((fn, i) => {
-        const targetIdx = i % paragraphs.length;
-        const list = assignedMap.get(targetIdx) || [];
-        list.push(fn);
-        assignedMap.set(targetIdx, list);
-      });
-    }
-
     return paragraphs.map((para, idx) => {
       const paraFootnotes = assignedMap.get(idx) || [];
 
@@ -141,11 +133,11 @@ export const JournalPreview: React.FC<JournalPreviewProps> = ({
         <div className="flex flex-wrap items-center gap-2.5">
           <span className="inline-flex items-center space-x-1.5 bg-emerald-50 text-emerald-800 text-xs px-3 py-1 rounded-full font-bold border border-emerald-200/60">
             <Check className="w-3.5 h-3.5 text-emerald-600" />
-            <span>Format Jurnal Siap Export</span>
+            <span>Pratinjau naskah</span>
           </span>
           <span className="inline-flex items-center space-x-1 bg-indigo-50 text-indigo-800 text-xs px-3 py-1 rounded-full font-bold border border-indigo-200/60">
             <FileText className="w-3.5 h-3.5 text-indigo-600" />
-            <span>± {estimatedPages} Halaman Word ({totalWords.toLocaleString('id-ID')} Kata)</span>
+            <span>{actualPages!=null?actualPages+' halaman PDF aktual':'Perkiraan '+estimatedPages+' halaman (format standar)'} ({totalWords.toLocaleString('id-ID')} kata)</span>
           </span>
           {article.detectedMethodType && (
             <span className="inline-flex items-center space-x-1.5 bg-blue-50 text-blue-800 text-xs px-3 py-1 rounded-full font-bold border border-blue-200/80">

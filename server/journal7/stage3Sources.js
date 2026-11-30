@@ -5,7 +5,8 @@ const endHeading=/^(?:LAMPIRAN(?:\s+(?:\d+|[IVX]+))?|APPENDI(?:X|CES)|DAFTAR\s+R
 // Recognize appendix titles even when PDF text extraction joins them to a URL or citation.
 const appendixTitle=/(?:\bLAMPIRAN\s*(?:\d{1,3}|[IVXLCDM]{1,8})\s*[.:–—-]?\s*(?:PERNYATAAN\s+KEASLIAN|SURAT\s+(?:TUGAS|IZIN|KETERANGAN|SELESAI|PERMOHONAN|PERSETUJUAN)|PEDOMAN\s+(?:OBSERVASI|WAWANCARA|DOKUMENTASI)|TRANSKRIP\s+WAWANCARA|DOKUMENTASI(?:\s+PENELITIAN)?|BIODATA|DAFTAR\s+RIWAYAT\s+HIDUP)|\bPERNYATAAN\s+KEASLIAN\s+(?:TULISAN|SKRIPSI|KARYA(?:\s+ILMIAH)?)\b|\bSAYA\s+YANG\s+BERTANDA\s+TANGAN\s+DI\s+BAWAH\s+INI\b|\bDAFTAR\s+RIWAYAT\s+HIDUP\b|\bCURRICULUM\s+VITAE\b)/iu;
 const lineAppendix=/^\s*(?:LAMPIRAN(?:\s+(?:\d{1,3}|[IVXLCDM]{1,8})(?=\s|[.:–—-]|$))?(?:\s*[:.–—-]|\s|$)|APPENDI(?:X|CES)(?:\s|$)|(?:PEDOMAN|TRANSKRIP)\s+(?:OBSERVASI|WAWANCARA)(?:\s|$)|BIODATA\s+PENULIS(?:\s|$)|RIWAYAT\s+HIDUP(?:\s|$))/iu;
-function appendixBoundary(line){
+const extraAppendix=/^\s*(?:FOTO\s+(?:KEGIATAN|PENELITIAN|WAWANCARA)|DOKUMENTASI(?:\s+KEGIATAN)?|INSTRUMEN\s+PENELITIAN|HASIL\s+TRANSKRIP\s+WAWANCARA|KUESIONER\s+PENELITIAN|ANGKET\s+PENELITIAN)\s*[:.]?\s*$/iu;
+function appendixBoundary(line){if(extraAppendix.test(line))return 0;
  if(endHeading.test(line.trim())||lineAppendix.test(line))return 0;
  const m=appendixTitle.exec(line);
  return m?m.index:-1;
@@ -31,45 +32,48 @@ const normalize=s=>String(s||'').replace(/\s+/g,' ').trim();
 const noNumber=s=>s.replace(/^(?:\[\d+\]|\d+[.)])\s+/,'');
 const canonical=s=>normalize(s).toLocaleLowerCase('id');
 const authorStart=s=>/^[\p{Lu}][\p{L}\p{M}'’.-]+(?:[ ,.]|$)/u.test(noNumber(s));
+const specialSource=/^(?:Al[- ]?Qur[’'‘]?an|Al[- ]?Qur'an|Hadis|Undang[- ]Undang|Peraturan (?:Pemerintah|Menteri|Daerah|Presiden)|Putusan (?:Mahkamah|Pengadilan)|Kitab Undang[- ]Undang|Kompilasi Hukum Islam)\b/iu;
 function looksStart(s){
  const t=noNumber(s);
- if(!authorStart(t)&&!/^\d+[.)]\s+/.test(s))return false;
- const m=t.slice(0,140).match(yearPattern);
- return !!m && m.index>1;
+ return specialSource.test(t)||/^(?:\[\d+\]|\d+[.)])\s+/.test(s)||/^[\p{Lu}][\p{L}\p{M}'’.-]+(?:\s+[\p{Lu}][\p{L}\p{M}'’.-]+){0,5},\s/u.test(t)||
+ (authorStart(t)&&yearPattern.test(t.slice(0,140)));
 }
 function parseBlock(lines){
- const entries=[];let current='';
+ const entries=[],warnings=[];let current='',blank=false;
  const flush=()=>{
   const t=normalize(current);
-  if(t.length>=18&&yearPattern.test(t)){
-   // An abnormally long merged entry is ambiguous, not a valid citation.
-   if(t.length>1800||appendixTitle.test(t))throw Error('Daftar pustaka mengandung entri yang tergabung atau lampiran. Periksa hasil ekstraksi sumber; ekspor dihentikan.');
+  if(t){
+   if(t.length>1800||appendixTitle.test(t))throw Error('Daftar pustaka mengandung entri tergabung atau lampiran. Periksa sumber.');
+   if(!looksStart(t)&&!yearPattern.test(t))warnings.push('Entri belum terstruktur; periksa: '+t.slice(0,100));
    entries.push(t);
   }
   current='';
  };
  for(const raw of limitBibliography(lines)){
   const line=raw.trim();
-  if(!line||/^\d{1,4}$/.test(line)||/^[ivxlcdm]{1,8}$/i.test(line))continue;
-  if(heading.test(line))continue;
+  if(!line){blank=true;continue;}
+  if(/^\d{1,4}$/.test(line)||/^[ivxlcdm]{1,8}$/i.test(line)||heading.test(line))continue;
   if(appendixBoundary(line)>=0)break;
-  const next=looksStart(line);
-  const numbered=/^(?:\[\d+\]|\d+[.)])\s+/.test(line);
-  // A hanging indent typically marks a continuation. If line wrapping is ambiguous,
-  // prefer keeping text together rather than inventing a split.
   const indent=raw.length-raw.trimStart().length;
-  if(current&&next&&(numbered||indent<=3||/[.!?]\s*$/.test(current)))flush();
-  if(!current&&!next)continue;
-  current+=(current?' ':'')+line;
+  const continuation=/^(?:https?:|www\.|doi\s*:|diakses\b|accessed\b|(?:hlm|hal)\.|(?:vol|no)\.|\d{4}[.,]?$)/i.test(line);
+  if(current&&!continuation&&(specialSource.test(line)||(looksStart(line)&&(indent<=3||blank))||(blank&&indent<=3)))flush();
+  current+=(current?' ':'')+line;blank=false;
  }
  flush();
- return Array.from(new Map(entries.map(e=>[canonical(noNumber(e)),noNumber(e)])).values());
+ return {entries:Array.from(new Map(entries.map(e=>[canonical(noNumber(e)),noNumber(e)])).values()),warnings};
+}
+const inlineHeading=/^\s*(?:DAFTAR\s+(?:PUSTAKA|RUJUKAN|REFERENSI)|REFERENSI|REFERENCES|BIBLIOGRAPHY)\s*[:.]?\s+(.+)$/i;
+function headingTail(line){
+ if(heading.test(line.trim()))return '';
+ const match=inlineHeading.exec(line);
+ if(match&&looksStart(match[1])&&!/\.{2,}\s*\d+$/.test(match[1]))return match[1];
+ return null;
 }
 export function extractStage3Sources(rawText){
  const lines=String(rawText||'').replace(/\r/g,'').replace(/\f/g,'\n').split('\n');
  const blocks=[];
  for(let i=0;i<lines.length;i++){
-  if(!heading.test(lines[i].trim()))continue;
+  const tail=headingTail(lines[i]);if(tail===null)continue;
   let end=i+1;
   for(;end<lines.length;end++){
    const s=lines[end].trim();
@@ -77,12 +81,12 @@ export function extractStage3Sources(rawText){
   }
   // Include the prefix of an inline boundary line so the last real reference survives.
   const at=end<lines.length?appendixBoundary(lines[end]):-1;
-  const block=lines.slice(i+1,end);
+  const block=lines.slice(i+1,end);if(tail)block.unshift(tail);
   if(at>0)block.push(lines[end].slice(0,at));
   // Do not let an early contents heading consume a later real bibliography.
-  if(block.some(s=>heading.test(s.trim())))continue;
-  const entries=parseBlock(block);
-  blocks.push({start:i,end,entries});
+  if(lines.slice(i+1,end).some(s=>headingTail(s)!==null))continue;
+  const {entries,warnings}=parseBlock(block);
+  blocks.push({start:i,end,entries,warnings});
  }
  // Ignore a table-of-contents hit; choose the most substantial bibliography block.
  blocks.sort((a,b)=>Number(b.entries.length>0)-Number(a.entries.length>0)||b.start-a.start);
@@ -92,7 +96,7 @@ export function extractStage3Sources(rawText){
  let chapterStart=-1;
  for(let i=0;i<prefix.length;i++)if(/^\s*(?:BAB\s+(?:V|5)(?:\s+PENUTUP)?|KESIMPULAN(?:\s+DAN\s+SARAN)?|PENUTUP)\s*$/i.test(prefix[i]))chapterStart=i;
  const conclusionSource=chapterStart>=0?prefix.slice(chapterStart).join('\n').slice(0,14000):'';
- return {references,conclusionSource};
+ return {references,conclusionSource,warnings:best?.warnings||[]};
 }
 function escapeRx(s){return s.replace(/[.*+?^$(){}|[\]\\]/g,'\\$&');}
 function citationKey(ref){

@@ -169,15 +169,8 @@ export async function buildJournalDocx(article: JournalArticle): Promise<Blob> {
       }
     });
 
-    // Distribute any unassigned footnotes evenly across body paragraphs of this section
-    if (unassignedFootnotes.length > 0 && bodyLineIndices.length > 0) {
-      unassignedFootnotes.forEach((fn, idx) => {
-        const targetBodyIdx = bodyLineIndices[idx % bodyLineIndices.length];
-        const list = lineFootnoteAssignments.get(targetBodyIdx) || [];
-        list.push(fn);
-        lineFootnoteAssignments.set(targetBodyIdx, list);
-      });
-    }
+    if(unassignedFootnotes.length)throw Error('Footnote '+unassignedFootnotes.map(n=>n.number).join(', ')+' tidak memiliki kata acuan yang cocok. Perbaiki catatan kaki sebelum ekspor.');
+    for(const [i,notes] of lineFootnoteAssignments)notes.sort((a,b)=>rawLines[i].toLowerCase().indexOf((a.anchorWord||'').toLowerCase())-rawLines[i].toLowerCase().indexOf((b.anchorWord||'').toLowerCase()));
 
     const paragraphs: Paragraph[] = [];
 
@@ -235,7 +228,7 @@ export async function buildJournalDocx(article: JournalArticle): Promise<Blob> {
             children.push(new FootnoteReferenceRun(fn.number));
             attachedFootnoteNumbers.add(fn.number);
           } else {
-            endOfParagraphFootnotes.push(fn.number);
+            throw Error('Posisi footnote '+fn.number+' ambigu atau bertumpuk. Periksa kata acuan.');
           }
         });
 
@@ -483,26 +476,8 @@ export async function buildJournalDocx(article: JournalArticle): Promise<Blob> {
   addSection('D. PEMBAHASAN', pembahasan, 'pembahasan');
   addSection('E. KESIMPULAN DAN SARAN', kesimpulan, 'kesimpulan');
 
-  // Any leftover unattached footnotes are safely attached to avoid XML schema orphans
-  validFootnotes.forEach((fn) => {
-    if (!attachedFootnoteNumbers.has(fn.number)) {
-      docChildren.push(
-        new Paragraph({
-          children: [
-            new TextRun({
-              text: `[Catatan Kaki #${fn.number}] `,
-              font: 'Times New Roman',
-              size: 24,
-            }),
-            new FootnoteReferenceRun(fn.number),
-          ],
-          alignment: AlignmentType.LEFT,
-          spacing: { after: 140, line: 360, lineRule: LineRuleType.AUTO },
-        })
-      );
-      attachedFootnoteNumbers.add(fn.number);
-    }
-  });
+  const unattached=validFootnotes.filter(n=>!attachedFootnoteNumbers.has(n.number));
+  if(unattached.length)throw Error('Catatan kaki belum memiliki pasangan teks: '+unattached.map(n=>n.number).join(', '));
 
   // 6. DAFTAR PUSTAKA
   docChildren.push(
@@ -533,7 +508,7 @@ export async function buildJournalDocx(article: JournalArticle): Promise<Blob> {
                 size: 24,
               }),
             ],
-            alignment: AlignmentType.JUSTIFIED,
+            alignment: AlignmentType.LEFT,
             indent: { left: 720, hanging: 720 }, // Standard APA hanging indent
             spacing: { after: 120, line: 360, lineRule: LineRuleType.AUTO },
           })

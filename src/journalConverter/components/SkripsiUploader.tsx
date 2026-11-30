@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { Upload, FileText, CheckCircle2, Sparkles, User, Mail, GraduationCap, Building2, AlertCircle, ArrowRight, BookCheck, HelpCircle, Compass, Microscope, Hash, Calendar } from 'lucide-react';
 import mammoth from 'mammoth';
+import {readNativeSourceNotes,collectPdfNoteCandidates} from '../utils/sourceNotes';
 import { SkripsiInput, JournalMetadata } from '../types/journal';
 import { SAMPLE_SKRIPSI } from '../data/sampleSkripsi';
 import { extractTextFromPdfArrayBuffer, PdfExtractionProgress } from '../utils/pdfExtractor';
@@ -20,24 +21,9 @@ interface SkripsiUploaderProps {
 }
 
 // Helper function to generate author student email: [nama][4digitacak]@gmail.com
-export function generateStudentEmail(name?: string, currentEmail?: string): string {
-  if (currentEmail && currentEmail.trim() && currentEmail !== '-' && currentEmail.includes('@gmail.com')) {
-    const userPart = currentEmail.split('@')[0].trim().toLowerCase().replace(/[^a-z0-9]/g, '');
-    if (/\d{4}$/.test(userPart)) {
-      return `${userPart}@gmail.com`;
-    }
-  }
-
-  const rawName = (name || '').trim();
-  const cleanName = rawName
-    .replace(/(S\.[A-Za-z.]+|M\.[A-Za-z.]+|Dr\.|Prof\.|Ph\.D|M\.Sc|S\.Pd|S\.H|S\.Sos|S\.Si|S\.T|S\.Ked|S\.Psi|M\.M|M\.Si)/gi, '')
-    .replace(/[^a-zA-Z0-9]/g, '')
-    .toLowerCase()
-    .trim();
-
-  const random4Digits = Math.floor(1000 + Math.random() * 9000);
-  const baseUser = cleanName && cleanName.length >= 3 ? cleanName : 'mahasiswa';
-  return `${baseUser}${random4Digits}@gmail.com`;
+export function generateStudentEmail(_name?:string,currentEmail?:string):string{
+ const value=(currentEmail||'').trim();
+ return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value)?value:'';
 }
 
 export function isSuspiciousFilenameTitle(title?: string): boolean {
@@ -349,6 +335,7 @@ export const SkripsiUploader: React.FC<SkripsiUploaderProps> = ({
   const [isAutoExtractedName, setIsAutoExtractedName] = useState(false);
 
   const [rawText, setRawText] = useState<string>('');
+  const [sourceFootnotes,setSourceFootnotes]=useState<Record<string,string>>({});
   const defaultBulanTahun = () => {
     try {
       return new Date().toLocaleDateString('id-ID', { month: 'long', year: 'numeric' }).toLocaleUpperCase('id-ID');
@@ -362,10 +349,10 @@ export const SkripsiUploader: React.FC<SkripsiUploaderProps> = ({
     judulEnglish: '',
     nama: '',
     nim: '',
-    bulanTahun: defaultBulanTahun(),
-    prodi: 'Program Studi Pendidikan Agama Islam',
+    bulanTahun: '',
+    prodi: '',
     email: '',
-    instansi: 'IAIN Madura',
+    instansi: '',
   });
 
   const [footnoteStyle, setFootnoteStyle] = useState<'custom_footnote' | 'chicago' | 'apa'>('custom_footnote');
@@ -375,7 +362,7 @@ export const SkripsiUploader: React.FC<SkripsiUploaderProps> = ({
 
   // Load sample skripsi
   const handleLoadSample = () => {
-    setRawText(SAMPLE_SKRIPSI.rawText);
+    setRawText(SAMPLE_SKRIPSI.rawText);setSourceFootnotes({});
     setMetadata(SAMPLE_SKRIPSI.metadata);
     setSelectedFile(null);
     setUploadError(null);
@@ -420,10 +407,10 @@ export const SkripsiUploader: React.FC<SkripsiUploaderProps> = ({
     const file = e.target.files?.[0];
     if (!file || uploadingFile) return;
     e.target.value='';
-    setRawText('');
+    setRawText('');setSourceFootnotes({});
     setDetectedMethod(null);
     setIsAutoExtractedName(false);
-    setMetadata(prev=>({...prev,judul:'',judulEnglish:'',nama:'',nim:'',email:''}));
+    setMetadata(prev=>({...prev,judul:'',judulEnglish:'',nama:'',nim:'',email:'',prodi:'',instansi:'',bulanTahun:''}));
 
     setSelectedFile(file);
     setUploadingFile(true);
@@ -503,6 +490,7 @@ export const SkripsiUploader: React.FC<SkripsiUploaderProps> = ({
         throw new Error('Teks skripsi tidak dapat diekstrak dari file ini. Pastikan file PDF/Word berisi teks asli dan bukan scan gambar murni tanpa teks.');
       }
 
+      if(file.name.toLowerCase().endsWith('.docx')){setSourceFootnotes(await readNativeSourceNotes(file));}else if(isPdf){setSourceFootnotes(collectPdfNoteCandidates(extractedText));}
       setRawText(extractedText);
 
       // Auto detect methodology from extracted text
@@ -559,10 +547,9 @@ export const SkripsiUploader: React.FC<SkripsiUploaderProps> = ({
       return;
     }
 
-    const finalNama = metadata.nama?.trim() || 'Mahasiswa Peneliti';
-    const finalNim = metadata.nim?.trim() || '20210001';
-    const finalProdi = metadata.prodi?.trim() || 'Pendidikan Agama Islam';
-    const finalInstansi = metadata.instansi?.trim() || 'IAIN Madura';
+    const finalNama=metadata.nama?.trim()||'',finalNim=metadata.nim?.trim()||'',finalProdi=metadata.prodi?.trim()||'',finalInstansi=metadata.instansi?.trim()||'';
+    if(!finalNama||!finalNim||!finalProdi||!finalInstansi){setUploadError('Periksa nama, NIM, prodi, dan universitas asli sebelum membuat artikel.');return;}
+    if(metadata.email.trim()&&!generateStudentEmail(undefined,metadata.email)){setUploadError('Email tidak valid. Isi email asli atau kosongkan.');return;}
     
     // Only pass finalJudul if it is a valid, real thesis title (NOT a filename or draft string)
     const finalJudul = (metadata.judul && isValidThesisTitle(metadata.judul))
@@ -571,10 +558,12 @@ export const SkripsiUploader: React.FC<SkripsiUploaderProps> = ({
 
     // Format email mahasiswa: nama + 4 digit acak + @gmail.com
     const formattedEmail = generateStudentEmail(finalNama, metadata.email);
-    const finalBulanTahun = metadata.bulanTahun?.trim() || defaultBulanTahun();
+    const finalBulanTahun = metadata.bulanTahun?.trim() || '';
+    if(!finalBulanTahun){setUploadError('Isi bulan dan tahun cover CD sesuai sumber.');return;}
 
     onSubmit({
       rawText,
+      sourceFootnotes,
       fileName: selectedFile?.name,
       fileSize: selectedFile?.size,
       originalFile: selectedFile || undefined,
@@ -738,7 +727,7 @@ export const SkripsiUploader: React.FC<SkripsiUploaderProps> = ({
                 value={rawText}
                 onChange={(e) => {
                   const val = e.target.value;
-                  setRawText(val);
+                  setRawText(val);setSourceFootnotes({});setSelectedFile(null);
                   if (val.length > 80) {
                     const detected = detectResearchMethodology(val);
                     setDetectedMethod(detected);
@@ -964,28 +953,19 @@ export const SkripsiUploader: React.FC<SkripsiUploaderProps> = ({
               <label className="block text-xs font-semibold text-slate-700 mb-1.5 flex items-center justify-between">
                 <div className="flex items-center space-x-1.5">
                   <Mail className="w-3.5 h-3.5 text-blue-600" />
-                  <span>Email Mahasiswa (Otomatis nama + 4 digit acak)</span>
+                  <span>Email mahasiswa (opsional, alamat asli)</span>
                 </div>
-                <button
-                  type="button"
-                  onClick={() => {
-                    const generated = generateStudentEmail(metadata.nama);
-                    setMetadata({ ...metadata, email: generated });
-                  }}
-                  className="text-[10px] text-blue-600 hover:text-blue-800 font-semibold underline"
-                >
-                  Acak 4 Digit Baru
-                </button>
+
               </label>
               <input
                 type="email"
                 value={metadata.email}
                 onChange={(e) => setMetadata({ ...metadata, email: e.target.value })}
-                placeholder="Contoh: imamhanafi9282@gmail.com (Terisi otomatis dari nama penulis)"
+                placeholder="Masukkan email mahasiswa yang benar"
                 className="w-full text-sm px-4 py-2.5 border border-slate-200 rounded-xl focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500 text-slate-900 bg-white transition-all shadow-sm font-mono text-xs sm:text-sm"
               />
               <p className="text-[10px] text-slate-500 mt-1">
-                Format resmi: nama mahasiswa tanpa spasi + 4 nomor acak + @gmail.com
+                Kosongkan jika email asli tidak diketahui.
               </p>
             </div>
 

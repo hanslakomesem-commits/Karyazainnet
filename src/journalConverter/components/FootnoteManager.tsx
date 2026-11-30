@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import { database } from '../../storage/client';
 import { Plus, Trash2, Edit2, BookOpen, FileText, Users, Sparkles, RefreshCw } from 'lucide-react';
 import { FootnoteItem, JournalArticle } from '../types/journal';
 
@@ -6,12 +7,15 @@ interface FootnoteManagerProps {
   footnotes: FootnoteItem[];
   onUpdateFootnotes: (updatedFootnotes: FootnoteItem[]) => void;
   article?: JournalArticle;
+  reservationId?: string;
+  sourceNotes?: Record<string,string>;
+  footnoteStyle?: string;
 }
 
 export const FootnoteManager: React.FC<FootnoteManagerProps> = ({
   footnotes,
   onUpdateFootnotes,
-  article,
+  article,reservationId,sourceNotes,footnoteStyle,
 }) => {
   const [inputMode, setInputMode] = useState<'book' | 'interview' | 'manual'>('book');
 
@@ -20,7 +24,7 @@ export const FootnoteManager: React.FC<FootnoteManagerProps> = ({
   const [bookTitle, setBookTitle] = useState('');
   const [bookCity, setBookCity] = useState('');
   const [bookPublisher, setBookPublisher] = useState('');
-  const [bookYear, setBookYear] = useState('2022');
+  const [bookYear, setBookYear] = useState('');
   const [bookPage, setBookPage] = useState('');
 
   // Interview / Observation builder state
@@ -72,9 +76,11 @@ export const FootnoteManager: React.FC<FootnoteManagerProps> = ({
   const handleAddFootnote = (e: React.FormEvent) => {
     e.preventDefault();
 
+    const section=article?.[newSectionId as keyof JournalArticle];
+    if(typeof section!=='string'||!newAnchorWord.trim()||!section.toLowerCase().includes(newAnchorWord.trim().toLowerCase())){setRegenError('Masukkan kata acuan yang benar-benar terdapat pada bagian artikel.');return;}
     let finalFootnoteText = '';
     if (inputMode === 'book') {
-      if (!bookAuthor.trim() || !bookTitle.trim()) return;
+      if (!bookAuthor.trim() || !bookTitle.trim()||!bookCity.trim()||!bookPublisher.trim()||!bookYear.trim()) {setRegenError('Isi identitas buku yang tersedia dari sumber asli, atau gunakan mode manual.');return;}
       finalFootnoteText = getBuiltFootnoteText();
     } else if (inputMode === 'interview') {
       if (!intervieweeName.trim()) return;
@@ -117,18 +123,22 @@ export const FootnoteManager: React.FC<FootnoteManagerProps> = ({
     setIsRegenerating(true);
     setRegenError(null);
     try {
+      const {data:{session}}=await database().auth.getSession();
+      if(!session?.access_token)throw Error('Sesi login berakhir.');
+      const headers:Record<string,string>={'Content-Type':'application/json',Authorization:'Bearer '+session.access_token};
+      if(reservationId)headers['X-Zain-Link7-Reservation']=reservationId;
       let res = await fetch('/api/journal7/regenerate-footnotes', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers,
         body: JSON.stringify({
-          article,
+          article,footnoteStyle,
           selectedModel: article.selectedModel,
         }),
       });
       if (!res.ok && res.status === 404) {
         res = await fetch('/api/regenerate-footnotes', {
           method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
+          headers,
           body: JSON.stringify({
             article,
             selectedModel: article.selectedModel,
@@ -193,6 +203,7 @@ export const FootnoteManager: React.FC<FootnoteManagerProps> = ({
 
   return (
     <div className="max-w-5xl mx-auto py-8 px-4 sm:px-6 lg:px-8 space-y-6">
+      {sourceNotes&&Object.keys(sourceNotes).length>0&&<details className="rounded-xl border bg-white p-4"><summary className="font-semibold">Catatan kaki sumber / kandidat PDF ({Object.keys(sourceNotes).length})</summary><p className="text-xs mt-2">Cocokkan dengan skripsi asli sebelum memasukkan ke artikel. Kandidat PDF belum terverifikasi.</p><div className="max-h-80 overflow-auto mt-2 space-y-2">{Object.entries(sourceNotes).map(([id,value])=><div key={id} className="text-sm border-b pb-2"><strong>{id}</strong> — {value}<button type="button" className="ml-2 underline text-blue-700" onClick={()=>{setInputMode('manual');setNewText(value);}}>Gunakan teks sumber</button></div>)}</div></details>}
       {/* Header Banner */}
       <div className="bg-white rounded-2xl p-6 shadow-sm border border-slate-200/80 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div className="flex items-center space-x-3.5">

@@ -401,6 +401,17 @@ function appendMain(tDoc,rule,srcContent,prototypes,warnings){
  for(const sourceEl of srcContent){if(sourceEl.localName==='sectPr')continue;
   const node=tDoc.importNode(sourceEl,true);
   normalizeArticleNode(node,rule,prototypes);
+  if(rule.qcLink7&&node.localName==='p'){
+   if(/^(?:DAFTAR PUSTAKA|REFERENCES|BIBLIOGRAPHY)$/i.test(cleanHeading(textOf(node),rule)))inReferences=true;
+   else if(inReferences){
+    const pp=first(node,'pPr')||make(tDoc,'pPr');if(!pp.parentNode)node.insertBefore(pp,node.firstChild);
+    const jc=first(pp,'jc')||make(tDoc,'jc');if(!jc.parentNode)pp.appendChild(jc);attr(jc,'val','left');
+    for(const i of children(pp,'ind'))i.remove();
+    const ind=make(tDoc,'ind');attr(ind,'left',720);attr(ind,'hanging',720);pp.appendChild(ind);
+    const sp=first(pp,'spacing')||make(tDoc,'spacing');if(!sp.parentNode)pp.appendChild(sp);
+    if(rule.id==='mubtadi'||rule.id==='educons'||rule.id==='almanhaj') {attr(sp,'line',240);attr(sp,'lineRule','auto');}
+   }
+  }
   if(rule.id==='mubtadi'&&node.localName==='p'){
    const label=cleanHeading(textOf(node),rule);
    if(/^DAFTAR PUSTAKA$|^REFERENCES$/i.test(label))inReferences=true;

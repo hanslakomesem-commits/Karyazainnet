@@ -77,6 +77,8 @@ export function ArtikelGeminiView({ onBackToHome, onExportComplete, isStandalone
   const [plan, setPlan] = useState<ArticlePlan | null>(null);
   const [blob, setBlob] = useState<Blob | null>(null);
   const [journalId, setJournalId] = useState('');
+  const [journalTitleEn,setJournalTitleEn]=useState('');
+  const needsEnglishTitle=!!JOURNAL_MASTER_CATALOG.find(t=>t.id===journalId)?.requiresEnglishTitle;
   const [journalFaculty,setJournalFaculty]=useState('');
   const [templateBusy, setTemplateBusy] = useState(false);
 
@@ -231,7 +233,7 @@ export function ArtikelGeminiView({ onBackToHome, onExportComplete, isStandalone
     if (!journalId) return word;
     const abs = extractAbstractSource(d, p);
     const result = await applyJournalMasterToWord(word, journalId, {
-      title: a.meta?.title || '', author: author || a.meta?.author || '',
+      titleEn:journalTitleEn.trim(), title: a.meta?.title || '', author: author || a.meta?.author || '',
       affiliation: [academicCase(prodi || a.meta?.prodi), academicCase(univ || a.meta?.univ)].filter(Boolean).join(', '),
       email: '', abstractId: abs.paragraphs.join('\n\n'), abstractEn: englishAbstract,
       keywordsId: (p.sections.find(s=>s.id==='abstract')?.items.filter(it=>it.role==='keywords').map(it=>itemText(d,it)).join(' ') || '').replace(/^(?:kata kunci|keywords)\s*:\s*/i,''), keywordsEn: englishKeywords,
@@ -242,7 +244,7 @@ export function ArtikelGeminiView({ onBackToHome, onExportComplete, isStandalone
 
   // Main pipeline: Read DOCX -> Universal Detector -> Footnote Preservation -> Auto Download
   const runAnalysis = async () => {
-    if (!file || (journalFaculty && !journalId)) return;
+    if (!file || (journalFaculty && !journalId) || (needsEnglishTitle&&!journalTitleEn.trim())) return;
     setIsAnalyzing(true);
     setProgress(20);
     setMsg({ text: 'Membaca seluruh struktur XML DOCX skripsi & memetakan footnote...', type: 'info' });
@@ -573,8 +575,9 @@ export function ArtikelGeminiView({ onBackToHome, onExportComplete, isStandalone
               <label className="block text-xs font-bold text-slate-300 mb-1.5">Format artikel / template jurnal per fakultas</label>
               <JournalFacultyPicker faculty={journalFaculty} journalId={journalId} dark allowNormal
                 disabled={isAnalyzing || templateBusy || isTidying || isTidyingAll}
-                onFaculty={faculty=>{setJournalFaculty(faculty);setJournalId('');}}
-                onJournal={setJournalId}/>
+                onFaculty={faculty=>{setJournalTitleEn('');setJournalFaculty(faculty);setJournalId('');}}
+                onJournal={id=>{setJournalTitleEn('');setJournalId(id);}}/>
+              {needsEnglishTitle&&<label className="mt-3 block text-sm text-slate-200 font-bold">Judul artikel Bahasa Inggris (wajib)<input value={journalTitleEn} onChange={e=>setJournalTitleEn(e.target.value)} disabled={isAnalyzing||templateBusy} className="mt-1 w-full rounded-lg border border-slate-600 bg-slate-900 p-3 font-normal" placeholder="Terjemahan judul yang sudah diperiksa"/></label>}
               <p className="mt-2 text-xs text-slate-400">{JOURNAL_MASTER_CATALOG.find(t=>t.id===journalId)?.note || (journalFaculty?'Pilih template jurnal terlebih dahulu.':'Format artikel standar tetap tersedia.')}</p>
             </div>
             {/* Mode Artikel */}
@@ -711,7 +714,7 @@ export function ArtikelGeminiView({ onBackToHome, onExportComplete, isStandalone
             <div className="mt-5 space-y-2">
               <button
                 type="button"
-                disabled={!file || isAnalyzing || (!!journalFaculty && !journalId)}
+                disabled={!file || isAnalyzing || (!!journalFaculty && !journalId) || (needsEnglishTitle&&!journalTitleEn.trim())}
                 onClick={runAnalysis}
                 className="w-full py-3 px-4 rounded-xl font-bold text-sm bg-gradient-to-r from-sky-400 via-sky-500 to-emerald-400 text-slate-950 shadow-lg shadow-sky-500/20 hover:brightness-110 active:scale-[0.99] disabled:opacity-40 disabled:cursor-not-allowed transition flex items-center justify-center gap-2"
               >
@@ -806,7 +809,7 @@ export function ArtikelGeminiView({ onBackToHome, onExportComplete, isStandalone
 
                 <button
                   type="button"
-                  disabled={!blob || !doc || !plan || isTidyingAll || isAnalyzing || templateBusy || (!!journalFaculty && !journalId)}
+                  disabled={!blob || !doc || !plan || isTidyingAll || isAnalyzing || templateBusy || (!!journalFaculty && !journalId) || (needsEnglishTitle&&!journalTitleEn.trim())}
                   onClick={async () => {
                     if (blob && doc && plan) {
                       setTemplateBusy(true);

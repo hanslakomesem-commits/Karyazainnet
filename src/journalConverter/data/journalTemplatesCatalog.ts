@@ -269,6 +269,15 @@ export const JOURNAL_MASTER_CATALOG: JournalMasterChoice[] = [
     "abstractLanguage": "id-only",
     "note": "KHUSUS RABBANI: hanya ABSTRAK Indonesia. Menggunakan master Word 2010 yang sudah disimpan ulang melalui LibreOffice dan dibersihkan dari artikel contoh. Kotak biru mengalir sebagai tabel Word, logo dan header asli tetap tersedia.",
     "hasMaster": true
+  },
+  {
+    id: 'mubtadi', name: 'MUBTADI: Jurnal Pendidikan Ibtidaiyah',
+    prodiLabel: 'PGMI / PGSD — Pendidikan Guru Madrasah Ibtidaiyah / Sekolah Dasar',
+    docx: 'templates/mubtadi/original.docx',
+    bodyFont: 'Times New Roman', bodySize: 12, line: 1.15,
+    abstractWords: [150, 200], abstractLanguage: 'bilingual',
+    note: 'Master unggahan 2026. Judul kapital 13 pt bold; isi 12 pt spasi 1,15; Abstrak dan Abstract masing-masing 150–200 kata (11 pt, spasi 1); maksimal lima kata kunci; daftar pustaka APA 7, spasi 1. Identitas terbit tidak boleh dikarang.',
+    hasMaster: true
   }
 ];
 
@@ -286,7 +295,8 @@ export function journalTemplateInstruction(id?: string | null): string {
     ? 'Abstrak dan kata kunci Bahasa Indonesia saja (tanpa Inggris).'
     : 'Abstrak mengikuti bahasa pada pedoman jurnal.';
   const maxTitle = t.titleMax ? `Batas judul jurnal: ${t.titleMax} kata.` : '';
-  return `JURNAL TARGET: ${t.name}. ${maxTitle} ${n} ${language} ` +
+  const specific = t.id === 'mubtadi' ? ' KHUSUS MUBTADI: Abstrak Indonesia dan Abstract Inggris masing-masing satu paragraf 150–200 kata, maksimal lima kata kunci per bahasa. Cantumkan tujuan, metode, subjek/populasi, sampel, instrumen dan hasil hanya jika tersedia. Bagian PENDAHULUAN, METODE, HASIL PENELITIAN DAN PEMBAHASAN, KESIMPULAN, DAFTAR PUSTAKA. Gunakan sitasi penulis-tahun dan referensi APA 7 berdasarkan sumber nyata; jangan mengarang catatan kaki, nomor halaman, email, nomor WA, DOI atau data. ' : '';
+  return `JURNAL TARGET: ${t.name}. ${maxTitle} ${n} ${language} ${specific} ` +
     'Pertahankan data penelitian, jenis metode, hasil, angka, kutipan dan referensi yang benar-benar ada di skripsi. ' +
     'Jangan membuat DOI, volume, nomor, tahun publikasi, narasumber atau rujukan yang tidak ada. ' +
     'Jika aturan jurnal bertentangan dengan target umum 18 halaman, utamakan aturan jurnal; ' +

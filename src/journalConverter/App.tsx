@@ -111,6 +111,9 @@ export default function App({ onGenerationStarted, onArticleComplete, onDownload
     rawText: string; settings: string; stage1?: any; stage2?: any; stage3?: any;
   } | null>(null);
   const generationBusy = useRef(false);
+  const lastGenerationInput=useRef<SkripsiInput|null>(null);
+  const [canResumeStage3,setCanResumeStage3]=useState(false);
+  const [referenceWarnings,setReferenceWarnings]=useState<string[]>([]);
   const [elapsedSeconds, setElapsedSeconds] = useState(0);
   const [isLoading, setIsLoading] = useState(false);
   useEffect(() => {
@@ -396,10 +399,13 @@ export default function App({ onGenerationStarted, onArticleComplete, onDownload
     if (templateId==='mubtadi'&&mubtadiMasterStatus!=='ready') { setErrorMsg('Master MUBTADI belum terverifikasi. Jangan lanjutkan sebelum tersedia.'); return; }
     if (generationBusy.current) return; // Prevent double-click / duplicate charge.
     generationBusy.current = true;
+    lastGenerationInput.current=input;
+    setCanResumeStage3(false);
+    setReferenceWarnings([]);
     const settings = JSON.stringify({
       metadata: input.metadata, footnoteStyle: input.footnoteStyle,
       pages: input.targetLengthPages, model: input.selectedModel,
-      methodology: input.methodologyType, templateId,
+      methodology: input.methodologyType, templateId, journalTitleEn, reservationId,
       file: original ? [original.name, original.size, original.lastModified] : null,
     });
     if (!stageCache.current || stageCache.current.rawText !== input.rawText || stageCache.current.settings !== settings) {
@@ -479,7 +485,7 @@ export default function App({ onGenerationStarted, onArticleComplete, onDownload
       // Stage 3: Kesimpulan, Footnotes & Daftar Pustaka
       setGenerationStatus({
         stage: 3,
-        message: 'Tahap 3/3: Merumuskan Kesimpulan, Catatan Kaki (Footnotes) & Cover CD...',
+        message: 'Tahap 3/3: Menyusun kesimpulan dengan AI dan mencocokkan referensi asli secara lokal...',
         percent: 90,
       });
 
@@ -501,6 +507,7 @@ export default function App({ onGenerationStarted, onArticleComplete, onDownload
         'Tahap 3 (Kesimpulan & Referensi)'
       );
       cached.stage3 = stage3Data;
+      setReferenceWarnings(Array.isArray(stage3Data.referenceWarnings)?stage3Data.referenceWarnings.filter((v:any)=>typeof v==='string'):[]);
       console.info(`[Link7] Tahap 3 selesai/dipulihkan pada detik ${Math.round((Date.now() - totalStartedAt) / 1000)}.`);
 
       // Merge all 3 stages with authentic title resolution
@@ -544,11 +551,17 @@ export default function App({ onGenerationStarted, onArticleComplete, onDownload
       setGenerationStatus({ stage: 0, message: '', percent: 100 });
       // Auto-download ONE five-file ZIP (no separate Word downloads, no extra ZIP button).
       const thesisWord = original?.name.toLowerCase().endsWith('.docx') ? original : null;
+      if(stage3Data.needsReferenceReview){
+        setZipMessage('Artikel sudah terbentuk. Catatan kaki belum dapat dicocokkan; periksa dan tambahkan rujukan asli sebelum mengunduh paket.');
+        return;
+      }
       const zipRequested = await prepareAndDownloadZip(fullArticle, thesisWord);
       if (zipRequested) stageCache.current = null; // New purchase => fresh content.
     } catch (err: any) {
       console.error('Generation Error:', err);
-      setErrorMsg(err.message || 'Terjadi kesalahan saat memproses skripsi.');
+      const canResume=!!(cached.stage1&&cached.stage2&&!cached.stage3);
+      setCanResumeStage3(canResume);
+      setErrorMsg((err.message || 'Terjadi kesalahan saat memproses skripsi.')+(canResume?' Tahap 1 dan 2 tersimpan dalam sesi ini. Klik Ulangi Tahap 3; tidak perlu unggah ulang.':''));
     } finally {
       generationBusy.current = false;
       console.info(`[Link7] Durasi total proses yang diamati: ${Math.round((Date.now() - totalStartedAt) / 1000)} detik.`);
@@ -743,6 +756,8 @@ export default function App({ onGenerationStarted, onArticleComplete, onDownload
       <main className="flex-1 pb-16">
         
         {/* Error Notification Bar */}
+        {canResumeStage3&&!isLoading&&activeTab==='upload'&&!article&&<div className="max-w-5xl mx-auto mt-4 px-4"><button type="button" className="rounded-xl bg-blue-700 text-white px-5 py-3 text-sm font-bold" onClick={()=>{if(lastGenerationInput.current)void handleGenerateJournal(lastGenerationInput.current);}}>Ulangi Tahap 3 saja</button><p className="mt-2 text-xs text-slate-600">Hasil tahap 1 dan 2 disimpan selama halaman ini tetap terbuka. Gunakan berkas dan pengaturan yang sama.</p></div>}
+        {article&&referenceWarnings.length>0&&<div role="status" className="max-w-5xl mx-auto mt-4 px-4"><div className="rounded-xl border border-amber-300 bg-amber-50 p-4 text-sm text-amber-900"><strong>Pemeriksaan referensi asli</strong><ul className="list-disc pl-5 mt-2 space-y-1">{referenceWarnings.map((msg,i)=><li key={i}>{msg}</li>)}</ul></div></div>}
         {errorMsg && (
           <div className="max-w-5xl mx-auto mt-6 px-4">
             {errorMsg.includes('https://ai.studio/spend') || errorMsg.includes('Spending Cap') ? (

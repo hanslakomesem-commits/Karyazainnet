@@ -1,5 +1,5 @@
 import React, { useState, useRef, useMemo } from 'react';
-import { JOURNAL_MASTER_CATALOG } from '../journalConverter/data/journalTemplatesCatalog';
+import { JOURNAL_MASTER_CATALOG, JOURNAL_FACULTY_GROUPS } from '../journalConverter/data/journalTemplatesCatalog';
 import { applyJournalMasterToWord } from '../journalConverter/utils/journalTemplateService';
 import {
   FileText,
@@ -568,11 +568,21 @@ export function ArtikelGeminiView({ onBackToHome, onExportComplete, isStandalone
             </div>
 
             <div className="mt-4">
-              <label className="block text-xs font-bold text-slate-300 mb-1.5">Format artikel / template jurnal</label>
+              <label className="block text-xs font-bold text-slate-300 mb-1.5">Format artikel / template jurnal per fakultas</label>
               <select value={journalId} disabled={isAnalyzing || templateBusy || isTidying || isTidyingAll} onChange={e=>setJournalId(e.target.value)} className="w-full bg-[#081526] border border-[#2a4562] rounded-xl px-3 py-2 text-sm text-slate-200">
                 <option value="">Artikel biasa — tanpa template jurnal</option>
-                {JOURNAL_MASTER_CATALOG.map(t=><option key={t.id} value={t.id}>{t.name} — {t.prodiLabel}</option>)}
+                {JOURNAL_FACULTY_GROUPS.map(group => (
+                <optgroup key={group.label} label={group.label}>
+                  {group.entries.map(entry => {
+                    const master=JOURNAL_MASTER_CATALOG.find(t=>t.id===entry.templateId);
+                    return master
+                      ? <option key={master.id} value={master.id}>{entry.prodi} — {master.name}</option>
+                      : <option key={entry.prodi} value={'missing:'+entry.prodi} disabled>{entry.prodi} — Belum tersedia{entry.candidate?' ('+entry.candidate+')':''}</option>;
+                  })}
+                </optgroup>
+              ))}
               </select>
+              <p className="mt-2 text-xs text-slate-400">Prodi dengan keterangan Belum tersedia belum memiliki master resmi di ZAIN.NET.</p>
               <p className="mt-2 text-xs text-slate-400">{JOURNAL_MASTER_CATALOG.find(t=>t.id===journalId)?.note || 'Format artikel standar tetap tersedia.'}</p>
             </div>
             {/* Mode Artikel */}

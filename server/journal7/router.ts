@@ -465,6 +465,12 @@ router.post('/docx-to-pdf', (req, res) => {
 // ZAINNET_LINK7_DUA_MODE_TEMPLATE_V1
 // Save browser-formatted master-journal DOCX through server LibreOffice.
 // Only intermediate DOCX is accepted. The uploaded original thesis is not modified.
+router.get('/additional-template-support', (_req,res)=> {
+ const ids=['alibbaa','rejiem','educons','asshahifah','revelatia','almanhaj'];
+ if(!ids.every(id=>findJournalMaster(id)?.bundleEntry))return res.status(503).json({error:'Katalog belum siap'});
+ res.set('Cache-Control','no-store');
+ return res.json({version:'six-20261130',ids});
+});
 router.post('/normalize-template', (req, res) => {
   zipPdfUpload.single('file')(req, res, async (uploadErr: any) => {
     if (uploadErr) return res.status(413).json({ error: 'Dokumen template maksimal 25 MB.' });

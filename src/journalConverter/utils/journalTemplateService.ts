@@ -1,5 +1,6 @@
 // ZAINNET_LINK7_DUA_MODE_TEMPLATE_V1
 import JSZip from 'jszip';
+import { sha256Hex } from './sha256Compat';
 import type { JournalArticle } from '../types/journal';
 import { buildJournalDocx } from './docxExport';
 import { findJournalMaster } from '../data/journalTemplatesCatalog';
@@ -49,8 +50,7 @@ export async function loadAdditionalJournalMasters():Promise<JSZip>{
    if(!resp.ok)throw Error('Paket enam master belum tersedia.');
    const bytes=await resp.arrayBuffer();
    if(bytes.byteLength!==5795968)throw Error('Ukuran paket master tidak cocok.');
-   const digest=await crypto.subtle.digest('SHA-256',bytes);
-   const sha=Array.from(new Uint8Array(digest),v=>v.toString(16).padStart(2,'0')).join('');
+   const sha=await sha256Hex(bytes);
    if(sha!=='38a5d1b3126ecd00b73d84eccaf525fc25d79d7d791b98529f26d05c396172d8')throw Error('Paket master tidak cocok dengan hasil audit.');
    const zip=await JSZip.loadAsync(bytes);
    for(const id of ['alibbaa','rejiem','educons','asshahifah','revelatia','almanhaj'])if(!zip.file(id+'/original.docx'))throw Error('Master '+id+' belum tersedia.');

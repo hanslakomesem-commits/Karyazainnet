@@ -114,6 +114,7 @@ export default function App({ onGenerationStarted, onArticleComplete, onDownload
   const lastGenerationInput=useRef<SkripsiInput|null>(null);
   const [canResumeStage3,setCanResumeStage3]=useState(false);
   const [referenceWarnings,setReferenceWarnings]=useState<string[]>([]);
+  useEffect(()=>{setCanResumeStage3(false);lastGenerationInput.current=null;},[articleMode,selectedJournalId,journalTitleEn,reservationId]);
   const [elapsedSeconds, setElapsedSeconds] = useState(0);
   const [isLoading, setIsLoading] = useState(false);
   useEffect(() => {
@@ -756,7 +757,7 @@ export default function App({ onGenerationStarted, onArticleComplete, onDownload
       <main className="flex-1 pb-16">
         
         {/* Error Notification Bar */}
-        {canResumeStage3&&!isLoading&&activeTab==='upload'&&!article&&<div className="max-w-5xl mx-auto mt-4 px-4"><button type="button" className="rounded-xl bg-blue-700 text-white px-5 py-3 text-sm font-bold" onClick={()=>{if(lastGenerationInput.current)void handleGenerateJournal(lastGenerationInput.current);}}>Ulangi Tahap 3 saja</button><p className="mt-2 text-xs text-slate-600">Hasil tahap 1 dan 2 disimpan selama halaman ini tetap terbuka. Gunakan berkas dan pengaturan yang sama.</p></div>}
+        {canResumeStage3&&!isLoading&&activeTab==='upload'&&!article&&<div className="max-w-5xl mx-auto mt-4 px-4"><button type="button" className="rounded-xl bg-blue-700 text-white px-5 py-3 text-sm font-bold" onClick={()=>{if(lastGenerationInput.current)void handleGenerateJournal(lastGenerationInput.current);}}>Ulangi Tahap 3 saja</button><p className="mt-2 text-xs text-slate-600">Hasil tahap 1 dan 2 disimpan selama halaman ini tetap terbuka. Berkas: {lastGenerationInput.current?.fileName||lastGenerationInput.current?.originalFile?.name||'teks skripsi sebelumnya'}. Gunakan tombol ini hanya untuk berkas dan pengaturan yang sama.</p></div>}
         {article&&referenceWarnings.length>0&&<div role="status" className="max-w-5xl mx-auto mt-4 px-4"><div className="rounded-xl border border-amber-300 bg-amber-50 p-4 text-sm text-amber-900"><strong>Pemeriksaan referensi asli</strong><ul className="list-disc pl-5 mt-2 space-y-1">{referenceWarnings.map((msg,i)=><li key={i}>{msg}</li>)}</ul></div></div>}
         {errorMsg && (
           <div className="max-w-5xl mx-auto mt-6 px-4">

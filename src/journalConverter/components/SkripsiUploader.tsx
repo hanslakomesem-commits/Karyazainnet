@@ -349,7 +349,7 @@ export const SkripsiUploader: React.FC<SkripsiUploaderProps> = ({
     judulEnglish: '',
     nama: '',
     nim: '',
-    bulanTahun: defaultBulanTahun(),
+    bulanTahun: '',
     prodi: '',
     email: '',
     instansi: '',
@@ -362,7 +362,7 @@ export const SkripsiUploader: React.FC<SkripsiUploaderProps> = ({
 
   // Load sample skripsi
   const handleLoadSample = () => {
-    setRawText(SAMPLE_SKRIPSI.rawText);
+    setRawText(SAMPLE_SKRIPSI.rawText);setSourceFootnotes({});
     setMetadata(SAMPLE_SKRIPSI.metadata);
     setSelectedFile(null);
     setUploadError(null);
@@ -490,7 +490,7 @@ export const SkripsiUploader: React.FC<SkripsiUploaderProps> = ({
         throw new Error('Teks skripsi tidak dapat diekstrak dari file ini. Pastikan file PDF/Word berisi teks asli dan bukan scan gambar murni tanpa teks.');
       }
 
-      if(isDocx){setSourceFootnotes(await readNativeSourceNotes(file));}else if(isPdf){setSourceFootnotes(collectPdfNoteCandidates(extractedText));}
+      if(file.name.toLowerCase().endsWith('.docx')){setSourceFootnotes(await readNativeSourceNotes(file));}else if(isPdf){setSourceFootnotes(collectPdfNoteCandidates(extractedText));}
       setRawText(extractedText);
 
       // Auto detect methodology from extracted text
@@ -558,7 +558,8 @@ export const SkripsiUploader: React.FC<SkripsiUploaderProps> = ({
 
     // Format email mahasiswa: nama + 4 digit acak + @gmail.com
     const formattedEmail = generateStudentEmail(finalNama, metadata.email);
-    const finalBulanTahun = metadata.bulanTahun?.trim() || defaultBulanTahun();
+    const finalBulanTahun = metadata.bulanTahun?.trim() || '';
+    if(!finalBulanTahun){setUploadError('Isi bulan dan tahun cover CD sesuai sumber.');return;}
 
     onSubmit({
       rawText,
@@ -726,7 +727,7 @@ export const SkripsiUploader: React.FC<SkripsiUploaderProps> = ({
                 value={rawText}
                 onChange={(e) => {
                   const val = e.target.value;
-                  setRawText(val);
+                  setRawText(val);setSourceFootnotes({});setSelectedFile(null);
                   if (val.length > 80) {
                     const detected = detectResearchMethodology(val);
                     setDetectedMethod(detected);

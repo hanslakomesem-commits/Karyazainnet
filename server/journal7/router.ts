@@ -15,119 +15,17 @@ import { findJournalMaster, journalTemplateInstruction } from '../../src/journal
 import { detectResearchMethodology, extractBab3FromThesis, type MethodologyDetectionResult } from '../../src/journalConverter/utils/textCleaner.ts';
 import { isSuspiciousFilenameTitle, isValidThesisTitle, extractMetadataFromSkripsiText } from '../../src/journalConverter/components/SkripsiUploader.tsx';
 
-// Helper function to robustly extract text from PDF buffers supporting pdfjs-dist and pdf-parse
-async function extractPdfText(buffer: Buffer): Promise<string> {
-  // Strategy 1: Use pdfjs-dist legacy build (fastest, supports large documents 100-200+ pages)
-  try {
-    const pdfjsLib: any = await import('pdfjs-dist/legacy/build/pdf.mjs').catch(() => null);
-    if (pdfjsLib && typeof pdfjsLib.getDocument === 'function') {
-      const uint8 = new Uint8Array(buffer);
-      const loadingTask = pdfjsLib.getDocument({
-        data: uint8,
-        isEvalSupported: false,
-        useSystemFonts: true,
-        disableFontFace: true,
-      });
-
-      const pdfDocument = await Promise.race([
-        loadingTask.promise,
-        new Promise<never>((_, reject) =>
-          setTimeout(() => reject(new Error('PDF loading timeout (30s)')), 30000)
-        ),
-      ]);
-
-      const numPages = pdfDocument.numPages;
-      const pageTexts: string[] = [];
-
-      for (let i = 1; i <= numPages; i++) {
-        let page: any = null;
-        try {
-          const pagePromise = pdfDocument.getPage(i);
-          page = await Promise.race([
-            pagePromise,
-            new Promise<never>((_, reject) =>
-              setTimeout(() => reject(new Error(`Timeout getPage ${i}`)), 3000)
-            ),
-          ]);
-
-          const textContent: any = await Promise.race([
-            page.getTextContent(),
-            new Promise<never>((_, reject) =>
-              setTimeout(() => reject(new Error(`Timeout getTextContent ${i}`)), 3000)
-            ),
-          ]);
-
-          const pageStr = (textContent?.items || [])
-            .map((item: any) => (item && typeof item.str === 'string' ? item.str : ''))
-            .filter(Boolean)
-            .join(' ');
-          if (pageStr.trim().length > 0) {
-            pageTexts.push(pageStr);
-          }
-        } catch (pageErr) {
-          console.warn(`[PDF Parser] Warning on page ${i} (skipped):`, pageErr);
-        } finally {
-          if (page && typeof page.cleanup === 'function') {
-            try { page.cleanup(); } catch (_) {}
-          }
-        }
-      }
-
-      try {
-        if (pdfDocument && typeof pdfDocument.cleanup === 'function') {
-          pdfDocument.cleanup();
-        }
-        if (pdfDocument && typeof pdfDocument.destroy === 'function') {
-          pdfDocument.destroy();
-        }
-      } catch (_) {}
-
-      const combinedText = pageTexts.join('\n\n');
-      if (combinedText && combinedText.trim().length >= 30) {
-        return combinedText;
-      }
-    }
-  } catch (pdfjsErr) {
-    console.warn('[PDF Parser] pdfjs-dist strategy failed, falling back:', pdfjsErr);
-  }
-
-  // Strategy 2: pdf-parse module fallback
-  try {
-    const pdfModule: any = await import('pdf-parse').then((m: any) => m?.default || m).catch(() => null);
-
-    if (pdfModule) {
-      if (pdfModule.PDFParse) {
-        const parser = new pdfModule.PDFParse({ data: buffer });
-        const res = await parser.getText();
-        if (res?.text && res.text.trim().length > 30) return res.text;
-      }
-      if (typeof pdfModule === 'function') {
-        const res = await pdfModule(buffer);
-        if (res?.text && res.text.trim().length > 30) return res.text;
-      }
-    }
-  } catch (pdfParseErr) {
-    console.warn('[PDF Parser] pdf-parse strategy failed:', pdfParseErr);
-  }
-
-  // Strategy 3: Direct text stream extraction fallback from raw buffer
-  try {
-    const rawBufferStr = buffer.toString('latin1');
-    const textMatches = rawBufferStr.match(/\(([^()]+)\)\s*Tj/g);
-    if (textMatches && textMatches.length > 20) {
-      return textMatches.map((m) => m.replace(/[()]/g, '').replace(/\s*Tj$/, '')).join(' ');
-    }
-  } catch (rawErr) {
-    console.warn('[PDF Parser] Raw string extraction failed:', rawErr);
-  }
-
-  throw new Error('Tidak dapat mengekstrak teks dari PDF ini. Pastikan file PDF bukan hasil scan murni tanpa teks/OCR.');
+// Link 7: keep PDF parsing outside the Node heap. Poppler is installed in Dockerfile.
+const extractExec = promisify(execFile);
+let activeThesisUpload = false;
+async function extractPdfText(inputPath: string): Promise<string> {
+  const {stdout}=await extractExec('pdftotext',['-layout','-enc','UTF-8',inputPath,'-'],{
+    timeout:45000,maxBuffer:8*1024*1024,encoding:'utf8'
+  });
+  const text=stdout.replace(/\f/g,'\n\n').trim();
+  if(text.length<30)throw new Error('Teks PDF tidak ditemukan. Untuk PDF scan gambar, lakukan OCR dahulu.');
+  return text;
 }
-
-const upload = multer({
-  storage: multer.memoryStorage(),
-  limits: { fileSize: 100 * 1024 * 1024 }, // 100MB limit for 130+ page skripsi documents
-});
 
 const router = express.Router();
 router.use('/count-pages', journalPageCountRouter);
@@ -400,7 +298,7 @@ router.post('/docx-to-pdf', (req, res) => {
     if (usage.count >= 20) {
       return res.status(429).json({ error: 'Batas konversi tercapai. Coba lagi nanti.' });
     }
-    if (activeZipPdfConversion >= 1) {
+    if (activeZipPdfConversion >= 1 || activeThesisUpload) {
       return res.status(429).json({ error: 'Konverter PDF sedang digunakan. Ulangi beberapa saat lagi.' });
     }
     usage.count++;
@@ -485,7 +383,7 @@ router.post('/normalize-template', (req, res) => {
     const now = Date.now();
     const recent = zipPdfUsage.get(ip);
     const usage = recent && recent.expires > now ? recent : { count: 0, expires: now + 15 * 60_000 };
-    if (usage.count >= 20 || activeZipPdfConversion >= 1) {
+    if (usage.count >= 20 || activeZipPdfConversion >= 1 || activeThesisUpload) {
       return res.status(429).json({ error: 'Konverter sibuk atau kuota sementara terpenuhi. Coba kembali.' });
     }
     usage.count++;
@@ -527,62 +425,44 @@ router.get(['/health', '/api/health'], (req, res) => {
 });
 
 // 1. File Upload Handler Endpoint (Extract text from PDF, DOCX, TXT)
-router.post(['/upload-skripsi', '/api/upload-skripsi'], (req, res) => {
-  upload.single('file')(req, res, async (err: any) => {
-    if (err) {
-      console.error('Multer upload error:', err);
-      return res.status(400).json({ error: `Gagal mengunggah file: ${err.message || 'Error upload file'}` });
+router.post(['/upload-skripsi', '/api/upload-skripsi'], async (req,res) => {
+  if(activeThesisUpload || activeZipPdfConversion>=1){
+    res.set('Retry-After','5');
+    return res.status(503).json({error:'Server sedang membaca dokumen lain. Silakan coba kembali.'});
+  }
+  activeThesisUpload=true;
+  let dir:string|undefined;
+  try{
+    dir=await fsPromises.mkdtemp(path.join(os.tmpdir(),'zain-link7-upload-'));
+    const upload=multer({dest:dir,limits:{fileSize:100*1024*1024,files:1,fields:4,parts:5}});
+    await new Promise<void>((resolve,reject)=>upload.single('file')(req,res,(err:any)=>err?reject(err):resolve()));
+    if(!req.file)return res.status(400).json({error:'Tidak ada file yang diunggah.'});
+    const {originalname,mimetype,path:inputPath,size}=req.file;
+    let extractedText='';
+    if(mimetype==='application/pdf'||/\.pdf$/i.test(originalname)){
+      extractedText=await extractPdfText(inputPath);
+    }else if(/\.docx?$/i.test(originalname)||mimetype==='application/vnd.openxmlformats-officedocument.wordprocessingml.document'||mimetype==='application/msword'){
+      if(size>25*1024*1024)return res.status(413).json({error:'DOCX server maksimal 25 MB. Coba pembacaan lokal atau perkecil dokumen.'});
+      const mammothLib:any=(mammoth as any)?.default||mammoth;
+      extractedText=(await mammothLib.extractRawText({path:inputPath})).value||'';
+    }else if(mimetype==='text/plain'||/\.txt$/i.test(originalname)){
+      if(size>8*1024*1024)return res.status(413).json({error:'TXT maksimal 8 MB.'});
+      extractedText=await fsPromises.readFile(inputPath,'utf8');
+    }else return res.status(400).json({error:'Format file tidak didukung. Gunakan PDF, DOCX atau TXT.'});
+    if(extractedText.trim().length<30)return res.status(422).json({error:'Teks skripsi tidak ditemukan. Periksa file atau lakukan OCR dahulu.'});
+    const detectedMetadata=extractMetadataFromSkripsiText(extractedText,originalname);
+    console.info('[Link7 upload] extraction complete', {size,chars:extractedText.length});
+    return res.json({fileName:originalname,fileSize:size,textLength:extractedText.length,extractedText,detectedMetadata});
+  }catch(error:any){
+    console.error('[Link7 upload] extraction failed:',String(error?.message||error).slice(0,220));
+    if(!res.headersSent&&!res.destroyed){
+      const status=error?.code==='LIMIT_FILE_SIZE'?413:error?.killed?504:422;
+      return res.status(status).json({error:error?.killed?'Pembacaan PDF melewati batas waktu. Coba kembali atau gunakan Word.':'Gagal membaca skripsi. '+String(error?.code==='ENOENT'?'Mesin ekstraksi PDF belum tersedia.':error?.message||'Periksa file.').slice(0,220)});
     }
-
-    try {
-      if (!req.file) {
-        return res.status(400).json({ error: 'Tidak ada file yang diunggah.' });
-      }
-
-      const { originalname, mimetype, buffer } = req.file;
-      let extractedText = '';
-
-      if (mimetype === 'application/pdf' || originalname.toLowerCase().endsWith('.pdf')) {
-        extractedText = await extractPdfText(buffer);
-      } else if (
-        mimetype === 'application/vnd.openxmlformats-officedocument.wordprocessingml.document' ||
-        mimetype === 'application/msword' ||
-        originalname.toLowerCase().endsWith('.docx') ||
-        originalname.toLowerCase().endsWith('.doc')
-      ) {
-        const mammothLib: any = (mammoth as any)?.default || mammoth;
-        const docxResult = await mammothLib.extractRawText({ buffer });
-        extractedText = docxResult.value || '';
-      } else if (mimetype === 'text/plain' || originalname.toLowerCase().endsWith('.txt')) {
-        extractedText = buffer.toString('utf-8');
-      } else {
-        return res.status(400).json({
-          error: 'Format file tidak didukung. Harap unggah file PDF, DOCX, atau TXT.',
-        });
-      }
-
-      if (!extractedText || extractedText.trim().length === 0) {
-        return res.status(400).json({
-          error: 'Teks dari file skripsi tidak dapat diekstrak atau file kosong.',
-        });
-      }
-
-      const detectedMetadata = extractMetadataFromSkripsiText(extractedText, originalname);
-
-      res.json({
-        fileName: originalname,
-        fileSize: req.file.size,
-        textLength: extractedText.length,
-        extractedText: extractedText,
-        detectedMetadata: detectedMetadata,
-      });
-    } catch (error: any) {
-      console.error('Error parsing skripsi file:', error);
-      res.status(500).json({
-        error: 'Gagal membaca isi file skripsi: ' + (error.message || 'Error tidak diketahui'),
-      });
-    }
-  });
+  }finally{
+    if(dir)await fsPromises.rm(dir,{recursive:true,force:true}).catch(()=>{});
+    activeThesisUpload=false;
+  }
 });
 
 // Methodology and chapter extraction utilities imported at top

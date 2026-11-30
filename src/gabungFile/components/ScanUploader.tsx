@@ -3,7 +3,7 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-import React, { useRef, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import {
   Upload,
   Image as ImageIcon,
@@ -21,6 +21,27 @@ import {
   Sparkles,
 } from 'lucide-react';
 import { ScanFile, TargetDocument } from '../types/skripsi';
+
+function formatElapsedSeconds(seconds: number): string{const total=Math.max(0,Math.floor(seconds)||0);return total<60?`${total} detik`:`${Math.floor(total/60)} menit ${String(total%60).padStart(2,'0')} detik`;}
+
+/** Mount only while a job is active. Use elapsed wall time, not tick counts,
+ * so a background tab or slow browser does not undercount the wait. */
+function ProcessingElapsed() {
+  const [startedAt] = useState(() => Date.now());
+  const [seconds,setSeconds] = useState(0);
+  useEffect(() => {
+    const update = () => setSeconds(Math.max(0, Math.floor((Date.now()-startedAt)/1000)));
+    update();
+    const timer = window.setInterval(update, 1000);
+    return () => window.clearInterval(timer);
+  }, [startedAt]);
+  return (
+    <div className="shrink-0 rounded-lg border border-indigo-200 bg-white px-3 py-2 text-right" aria-label="Waktu proses berjalan">
+      <span className="block text-[10px] font-medium text-indigo-600">Waktu berjalan</span>
+      <span className="block text-sm font-bold tabular-nums text-indigo-950">{formatElapsedSeconds(seconds)}</span>
+    </div>
+  );
+}
 
 interface ScanUploaderProps {
   scans: ScanFile[];
@@ -141,21 +162,22 @@ export const ScanUploader: React.FC<ScanUploaderProps> = ({
 
       {/* PDF Conversion Progress Alert Banner */}
       {isConvertingPdf && (
-        <div className="mb-4 p-3.5 rounded-xl bg-gradient-to-r from-indigo-50 via-purple-50 to-indigo-50 border border-indigo-200 text-indigo-950 flex items-center gap-3 shadow-xs animate-pulse">
+        <div className="mb-4 p-3.5 rounded-xl bg-gradient-to-r from-indigo-50 via-purple-50 to-indigo-50 border border-indigo-200 text-indigo-950 flex flex-wrap items-center gap-3 shadow-xs">
           <div className="w-9 h-9 rounded-xl bg-indigo-600 text-white flex items-center justify-center shrink-0 shadow-xs">
             <Loader2 className="w-5 h-5 animate-spin" />
           </div>
-          <div className="flex-1 min-w-0">
-            <p className="text-xs font-bold text-indigo-950 flex items-center gap-1.5">
+          <div className="flex-1 min-w-0" role="status" aria-live="polite">
+            <p className="text-xs font-bold text-indigo-950 flex flex-wrap items-center gap-1.5">
               <span>Sedang Mengonversi Berkas Lampiran PDF ke Format JPG...</span>
               <span className="text-[10px] px-2 py-0.5 rounded-full bg-indigo-200/80 text-indigo-800 font-semibold font-mono">
                 Auto-Export 300 DPI
               </span>
             </p>
-            <p className="text-[11px] text-indigo-700 mt-0.5 truncate">
+            <p className="text-[11px] text-indigo-700 mt-0.5 break-words">
               {pdfConversionStatus || 'Mengekstrak lembar dokumen PDF menjadi gambar JPG beresolusi tinggi siap tempel...'}
             </p>
           </div>
+          <ProcessingElapsed />
         </div>
       )}
 

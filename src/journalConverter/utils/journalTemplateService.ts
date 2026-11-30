@@ -22,7 +22,7 @@ function loadEngine(): Promise<BrowserTemplateEngine> {
     const already = (window as any).ZainDocxEngine as BrowserTemplateEngine | undefined;
     if (already?.build) return resolve(already);
     const script = document.createElement('script');
-    script.src = assetUrl('js/docx-engine.js?v=mubtadi2026-1');
+    script.src = assetUrl('js/docx-engine.js?v=six-20261130-1');
     script.async = true;
     script.onload = () => {
       const engine = (window as any).ZainDocxEngine as BrowserTemplateEngine | undefined;
@@ -41,6 +41,28 @@ async function loadFile(url: string): Promise<ArrayBuffer> {
     throw new Error('Master jurnal tidak valid. Jangan unduh artikel yang tidak sesuai template.');
   }
   return buffer;
+}
+let additionalMastersPromise: Promise<JSZip> | undefined;
+export async function loadAdditionalJournalMasters():Promise<JSZip>{
+ if(!additionalMastersPromise) additionalMastersPromise=(async()=>{
+   const resp=await fetch(assetUrl('masters-6-20261130.zip'),{cache:'no-store'});
+   if(!resp.ok)throw Error('Paket enam master belum tersedia.');
+   const bytes=await resp.arrayBuffer();
+   if(bytes.byteLength!==5795968)throw Error('Ukuran paket master tidak cocok.');
+   const digest=await crypto.subtle.digest('SHA-256',bytes);
+   const sha=Array.from(new Uint8Array(digest),v=>v.toString(16).padStart(2,'0')).join('');
+   if(sha!=='38a5d1b3126ecd00b73d84eccaf525fc25d79d7d791b98529f26d05c396172d8')throw Error('Paket master tidak cocok dengan hasil audit.');
+   const zip=await JSZip.loadAsync(bytes);
+   for(const id of ['alibbaa','rejiem','educons','asshahifah','revelatia','almanhaj'])if(!zip.file(id+'/original.docx'))throw Error('Master '+id+' belum tersedia.');
+   return zip;
+ })().catch(e=>{additionalMastersPromise=undefined;throw e;});
+ return additionalMastersPromise;
+}
+export async function verifyAdditionalJournalsReady():Promise<void>{
+ await Promise.all([loadAdditionalJournalMasters(),(async()=>{
+  const resp=await fetch('/api/journal7/additional-template-support',{cache:'no-store'});
+  if(!resp.ok||(await resp.json()).version!=='six-20261130')throw Error('Backend template terbaru belum aktif.');
+ })()]);
 }
 async function normalizeWithLibreOffice(draft: Blob, templateId: string): Promise<Blob> {
   const form = new FormData();
@@ -70,10 +92,10 @@ async function normalizeWithLibreOffice(draft: Blob, templateId: string): Promis
 
 /** Output is saved by LibreOffice, not a browser-only OOXML draft. */
 export async function buildTemplateArticleWord(
-  article: JournalArticle, templateId: string,
+  article: JournalArticle, templateId: string, titleEn = '',
 ): Promise<TemplateBuildResult> {
   return applyJournalMasterToWord(await buildJournalDocx(article), templateId, {
-    title: article.metadata.judul || '', author: article.metadata.nama || '',
+    titleEn, title: article.metadata.judul || '', author: article.metadata.nama || '',
     affiliation: [article.metadata.prodi, article.metadata.instansi].filter(Boolean).join(', '),
     email: article.metadata.email || '', abstractId: article.abstract.abstrakIndo || '',
     abstractEn: article.abstract.abstrakEnglish || '', keywordsId: (article.abstract.keywordsIndo || []).join(', '),
@@ -84,9 +106,10 @@ export async function buildTemplateArticleWord(
 export async function applyJournalMasterToWord(word: Blob, templateId: string, metadata: Record<string,string>): Promise<TemplateBuildResult> {
   const selected = findJournalMaster(templateId);
   if (!selected) throw new Error('Pilih jurnal yang tersedia terlebih dahulu.');
+  if(selected.bundleEntry)await verifyAdditionalJournalsReady();
   const [master, rulesResp, engine] = await Promise.all([
-    loadFile(assetUrl(selected.docx)),
-    fetch(assetUrl('rules.json?v=mubtadi2026-1')), loadEngine(),
+    selected.bundleEntry ? loadAdditionalJournalMasters().then(zip=>zip.file(selected.bundleEntry!)!.async('arraybuffer')) : loadFile(assetUrl(selected.docx)),
+    fetch(assetUrl('rules.json?v=six-20261130-1')), loadEngine(),
   ]);
   if (!rulesResp.ok) throw new Error('Aturan jurnal gagal dimuat.');
   const rules = await rulesResp.json() as Record<string, Record<string, unknown>>;

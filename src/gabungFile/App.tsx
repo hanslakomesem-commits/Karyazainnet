@@ -29,7 +29,7 @@ import { performQuickHeaderOcr } from './utils/ocrService';
 import { applyScansToDocx } from './utils/docxModifier';
 import { validateDocxBlob } from './utils/docxValidator';
 import { rotateImageFile, autoRotateKartuBimbingan } from './utils/imageUtils';
-import { isPdfFile, convertPdfToJpgPages, withPdfDeadline } from './utils/pdfConverter';
+import { isPdfFile, convertPdfToJpgPages, withPdfDeadline, mapPdfBatch } from './utils/pdfConverter';
 import { DocumentCropModal } from './components/DocumentCropModal';
 import { autoProcessDocumentPhoto, loadImage, CropResult } from './utils/documentCropper';
 
@@ -307,15 +307,19 @@ export default function App({ onExportComplete }: GabungFileProps = {}) {
         setIsConvertingPdf(true);
         addLog(`Mulai mengekstrak & mengonversi ${pdfFiles.length} file dokumen PDF lampiran...`, 'info');
 
-        for (let pIdx = 0; pIdx < pdfFiles.length; pIdx++) {
-          const pdfFile = pdfFiles[pIdx];
-          setPdfConversionStatus(`Mengonversi "${pdfFile.name}" (${pIdx + 1}/${pdfFiles.length} PDF) ke JPG 300 DPI...`);
+        let completedFiles=0;
+        const statusByFile=new Map<number,string>();
+        const refreshProgress=()=>setPdfConversionStatus(`${completedFiles}/${pdfFiles.length} PDF selesai diproses • ${Array.from(statusByFile.values()).join(' | ')}`);
+        const workers = (navigator.hardwareConcurrency || 2) >= 4 ? 2 : 1;
+        const batches=await mapPdfBatch(pdfFiles,workers,async(pdfFile,pIdx)=>{
+          const convertedScans:ScanFile[]=[];
+          statusByFile.set(pIdx,`Membuka ${pdfFile.name}`);refreshProgress();
 
           try {
             const convertedPages = await convertPdfToJpgPages(pdfFile, {
               quality: 0.94,
               scale: 2.4,
-              onProgress: (status) => setPdfConversionStatus(status),
+              onProgress: (status) => {statusByFile.set(pIdx,status);refreshProgress();},
             });
 
             addLog(
@@ -335,7 +339,7 @@ export default function App({ onExportComplete }: GabungFileProps = {}) {
                 } catch (e) { console.warn('Rotasi PDF dilewati:',e); }
               }
 
-              newScans.push({
+              convertedScans.push({
                 id: `scan_pdf_${Date.now()}_${Math.random().toString(36).substring(2, 8)}`,
                 file: pageFile,
                 name: pageFile.name,
@@ -356,8 +360,13 @@ export default function App({ onExportComplete }: GabungFileProps = {}) {
             failedPdfs.push(pdfFile.name + ': ' + (pdfErr?.message || 'Konversi gagal'));
             console.error(`Gagal mengonversi PDF ${pdfFile.name}:`, pdfErr);
             addLog(`Gagal mengonversi PDF "${pdfFile.name}": ${pdfErr?.message || 'Error pembacaan PDF'}`, 'error');
+          } finally {
+            completedFiles++;statusByFile.delete(pIdx);refreshProgress();
           }
-        }
+          return convertedScans;
+        });
+        // Finish order can differ, but append results in original upload order.
+        for(const batch of batches)newScans.push(...batch);
       }
 
       // 2. Proses berkas gambar biasa (JPG, PNG, WEBP)
@@ -441,9 +450,14 @@ export default function App({ onExportComplete }: GabungFileProps = {}) {
       let { updatedTargets, updatedScans } = autoMapScansToTargets(targets, mergedScans);
 
       // Second pass: for any scan that has no target yet, run fast OCR
-      const unassignedScans = updatedScans.filter((s) => !s.matchedTargetId);
+      const freshIds=new Set(newScans.map(s=>s.id));
+      const unassignedScans = updatedScans.filter((s) => freshIds.has(s.id) && !s.matchedTargetId && !s.ocrSnippet);
       if (unassignedScans.length > 0) {
-        for (const scan of unassignedScans) {
+        setIsOcrRunning(true);
+        try {
+        for (const [index,scan] of unassignedScans.entries()) {
+          if(!updatedTargets.some(t=>!t.assignedScanId))break;
+          setOcrProgress(`Mengenali dokumen ${index+1}/${unassignedScans.length}: ${scan.name}`);
           try {
             const ocr = await withPdfDeadline(performQuickHeaderOcr(scan.file),20000,'Pengenalan dokumen');
             if (ocr) {
@@ -464,6 +478,7 @@ export default function App({ onExportComplete }: GabungFileProps = {}) {
             console.warn('Auto OCR on upload error:', e);
           }
         }
+        } finally {setIsOcrRunning(false);setOcrProgress('');}
       }
 
       setTargets(updatedTargets);

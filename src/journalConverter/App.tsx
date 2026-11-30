@@ -61,6 +61,25 @@ export default function App({ onGenerationStarted, onArticleComplete, onDownload
   // ZAINNET_LINK7_DUA_MODE_TEMPLATE_V1
   const [articleMode, setArticleMode] = useState<'choose' | 'normal' | 'template'>('choose');
   const [selectedJournalId, setSelectedJournalId] = useState('');
+  const [mubtadiMasterStatus,setMubtadiMasterStatus]=useState<'checking'|'ready'|'missing'>('checking');
+  useEffect(()=>{
+    if(selectedJournalId!=='mubtadi')return;
+    let active=true;const controller=new AbortController();
+    setMubtadiMasterStatus('checking');
+    void (async()=>{
+      try{
+        const resp=await fetch(`${import.meta.env.BASE_URL}articleTemplates/templates/mubtadi/original.docx`,{cache:'no-store',signal:controller.signal});
+        if(!resp.ok)throw Error('Master belum tersedia');
+        const bytes=await resp.arrayBuffer(),magic=new Uint8Array(bytes);
+        if(magic[0]!==80||magic[1]!==75||bytes.byteLength!==1448152)throw Error('Master tidak sesuai');
+        const digest=await crypto.subtle.digest('SHA-256',bytes);
+        const sha=Array.from(new Uint8Array(digest),v=>v.toString(16).padStart(2,'0')).join('');
+        if(sha!=='5a4431b24950612724695e3f0893f956421e7f11d2f35d047c40a4dad3877c1d')throw Error('Master berbeda');
+        if(active)setMubtadiMasterStatus('ready');
+      }catch(e){if(active)setMubtadiMasterStatus('missing');}
+    })();
+    return()=>{active=false;controller.abort();};
+  },[selectedJournalId]);
   const [templateWarnings, setTemplateWarnings] = useState<string[]>([]);
   const templateCache = useRef<{ key: string; blob: Blob } | null>(null);
 
@@ -370,6 +389,7 @@ export default function App({ onGenerationStarted, onArticleComplete, onDownload
     if (articleMode === 'template' && !findJournalMaster(templateId)) {
       setErrorMsg('Pilih master jurnal yang tersedia terlebih dahulu.'); return;
     }
+    if (templateId==='mubtadi'&&mubtadiMasterStatus!=='ready') { setErrorMsg('Master MUBTADI belum terverifikasi. Jangan lanjutkan sebelum tersedia.'); return; }
     if (generationBusy.current) return; // Prevent double-click / duplicate charge.
     generationBusy.current = true;
     const settings = JSON.stringify({
@@ -790,16 +810,16 @@ export default function App({ onGenerationStarted, onArticleComplete, onDownload
         {activeTab === 'upload' && !article && articleMode === 'template' && (
           <section className="max-w-5xl mx-auto mt-6 p-5 bg-white rounded-2xl shadow-sm border border-emerald-200">
             <div className="flex items-center justify-between gap-3 flex-wrap">
-              <h2 className="text-xl font-bold">Pilih Template Jurnal (15 jurnal)</h2>
+              <h2 className="text-xl font-bold">Pilih Template Jurnal ({JOURNAL_MASTER_CATALOG.length} jurnal)</h2>
               <button type="button" onClick={() => { setArticleMode('choose'); setSelectedJournalId(''); }}
                 className="text-sm text-blue-700 underline">Kembali ke pilihan</button>
             </div>
             <label htmlFor="zainnet-jurnal-template" className="block text-sm mt-3 mb-2 font-semibold">Master DOCX jurnal</label>
             <select id="zainnet-jurnal-template" value={selectedJournalId}
-              onChange={e => { setSelectedJournalId(e.target.value); templateCache.current = null; }}
+              onChange={e => { setMubtadiMasterStatus('checking'); setSelectedJournalId(e.target.value); templateCache.current = null; }}
               className="w-full border-2 border-slate-300 rounded-lg p-3 bg-white text-slate-900">
               <option value="">-- Pilih jurnal --</option>
-              {JOURNAL_MASTER_CATALOG.map(t => <option key={t.id} value={t.id}>{t.name}</option>)}
+              {JOURNAL_MASTER_CATALOG.map(t => <option key={t.id} value={t.id}>{t.name} — {t.prodiLabel}</option>)}
             </select>
             {findJournalMaster(selectedJournalId) && (
               <div className="mt-3 rounded-lg bg-emerald-50 border border-emerald-200 p-3 text-sm text-slate-700">
@@ -812,10 +832,11 @@ export default function App({ onGenerationStarted, onArticleComplete, onDownload
               </div>
             )}
             <p className="text-xs mt-3 text-amber-800">Naskah disusun otomatis berdasarkan skripsi. Master asli dipakai untuk format Word; hasil wajib diperiksa karena tidak semua format jurnal dapat dijamin identik.</p>
+            {selectedJournalId==='mubtadi'&&mubtadiMasterStatus!=='ready'&&<p role="status" className="mt-3 rounded-lg border border-amber-200 bg-amber-50 p-3 text-sm text-amber-900">{mubtadiMasterStatus==='checking'?'Memeriksa master Word MUBTADI 2026...':'Master MUBTADI 2026 belum tersedia atau belum cocok dengan file asli. Pilih template lain atau hubungi admin. Pembuatan artikel belum dimulai.'}</p>}
             {!selectedJournalId && <p className="text-sm mt-2 text-rose-700">Pilih jurnal terlebih dahulu agar menu unggah skripsi terbuka.</p>}
           </section>
         )}
-        {activeTab === 'upload' && !article && (articleMode === 'normal' || (articleMode === 'template' && !!selectedJournalId)) && (
+        {activeTab === 'upload' && !article && (articleMode === 'normal' || (articleMode === 'template' && !!selectedJournalId && (selectedJournalId!=='mubtadi'||mubtadiMasterStatus==='ready'))) && (
           <div>
             {articleMode === 'normal' && (
               <button type="button" onClick={() => setArticleMode('choose')}

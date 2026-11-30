@@ -11,7 +11,7 @@ import { buildCoverCdDocx } from './utils/coverCdExport';
 import { database } from '../storage/client'; // ZAINNET_LINK7_QUOTA_SERVER_GUARD_20261112
 import { isSuspiciousFilenameTitle, isValidThesisTitle, extractMetadataFromSkripsiText } from './components/SkripsiUploader';
 import { AlertCircle, Loader2, FileText, Archive } from 'lucide-react';
-import { JOURNAL_MASTER_CATALOG, findJournalMaster } from './data/journalTemplatesCatalog';
+import { JOURNAL_MASTER_CATALOG, JOURNAL_FACULTY_GROUPS, findJournalMaster } from './data/journalTemplatesCatalog';
 import { buildTemplateArticleWord } from './utils/journalTemplateService';
 
 interface JournalConverterAppProps {
@@ -814,13 +814,23 @@ export default function App({ onGenerationStarted, onArticleComplete, onDownload
               <button type="button" onClick={() => { setArticleMode('choose'); setSelectedJournalId(''); }}
                 className="text-sm text-blue-700 underline">Kembali ke pilihan</button>
             </div>
-            <label htmlFor="zainnet-jurnal-template" className="block text-sm mt-3 mb-2 font-semibold">Master DOCX jurnal</label>
+            <label htmlFor="zainnet-jurnal-template" className="block text-sm mt-3 mb-2 font-semibold">Pilih fakultas, prodi, dan template jurnal</label>
             <select id="zainnet-jurnal-template" value={selectedJournalId}
               onChange={e => { setMubtadiMasterStatus('checking'); setSelectedJournalId(e.target.value); templateCache.current = null; }}
               className="w-full border-2 border-slate-300 rounded-lg p-3 bg-white text-slate-900">
-              <option value="">-- Pilih jurnal --</option>
-              {JOURNAL_MASTER_CATALOG.map(t => <option key={t.id} value={t.id}>{t.name} — {t.prodiLabel}</option>)}
+              <option value="">-- Pilih template sesuai fakultas dan prodi --</option>
+              {JOURNAL_FACULTY_GROUPS.map(group => (
+                <optgroup key={group.label} label={group.label}>
+                  {group.entries.map(entry => {
+                    const master=JOURNAL_MASTER_CATALOG.find(t=>t.id===entry.templateId);
+                    return master
+                      ? <option key={master.id} value={master.id}>{entry.prodi} — {master.name}</option>
+                      : <option key={entry.prodi} value={'missing:'+entry.prodi} disabled>{entry.prodi} — Belum tersedia{entry.candidate?' ('+entry.candidate+')':''}</option>;
+                  })}
+                </optgroup>
+              ))}
             </select>
+            <p className="mt-2 text-xs text-slate-600">UIN Madura (dahulu IAIN Madura) — pilihan dikelompokkan per fakultas. Prodi dengan keterangan Belum tersedia tidak dapat dipilih sampai master resmi siap.</p>
             {findJournalMaster(selectedJournalId) && (
               <div className="mt-3 rounded-lg bg-emerald-50 border border-emerald-200 p-3 text-sm text-slate-700">
                 <p><strong>Font:</strong> {findJournalMaster(selectedJournalId)?.bodyFont} {findJournalMaster(selectedJournalId)?.bodySize || ''} pt</p>

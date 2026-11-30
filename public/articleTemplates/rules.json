@@ -968,5 +968,289 @@
     "headerMaxChars": 55,
     "note": "Master unggahan Template Jurnal Mubtadi terbaru 2026: judul kapital TNR 13 bold, abstrak Indonesia dan Inggris 150–200 kata masing-masing, 11 pt spasi 1; isi 12 pt spasi 1,15; referensi APA 7, 12 pt spasi 1; metadata penerbitan hanya diisi editor.",
     "auditStatus": "Indeks OOXML diperiksa dari file unggahan asli. Uji visual hasil artikel dan Word 2010 masih diperlukan."
+  },
+  "alibbaa": {
+    "cut": 19,
+    "fields": {
+      "2": "",
+      "4": "",
+      "8": "title",
+      "10": "author",
+      "11": "affiliation",
+      "12": "emailLabel",
+      "15": "abstractEn",
+      "17": "keywordsEnLabel"
+    },
+    "bodyFont": "Garamond",
+    "bodySize": 12,
+    "headingFont": "Cambria",
+    "headingSize": 12,
+    "line": 1,
+    "indentTwips": 709,
+    "headingCase": "title",
+    "abstractLanguage": "en-only",
+    "frontSizes": {
+      "8": 15,
+      "10": 12,
+      "11": 12,
+      "12": 12,
+      "15": 10,
+      "17": 10
+    },
+    "id": "alibbaa",
+    "release": "six-20261130",
+    "auditStatus": "Local mapping and PDF QA passed; production verification pending."
+  },
+  "rejiem": {
+    "cut": 23,
+    "fields": {
+      "0": "titleEn",
+      "1": "",
+      "3": "author",
+      "4": "",
+      "5": "affiliation",
+      "6": "",
+      "7": "email",
+      "8": "",
+      "9": "phoneLabel",
+      "12": "literal:Abstrak",
+      "13": "abstractId",
+      "15": "keywordsIdLabel",
+      "17": "literal:Abstract",
+      "18": "abstractEn",
+      "20": "keywordsEnLabel"
+    },
+    "bodyFont": "Times New Roman",
+    "bodySize": 12,
+    "line": 1,
+    "headingSize": 12,
+    "indentTwips": 567,
+    "headingCase": "upper",
+    "abstractLanguage": "bilingual",
+    "titleMax": 20,
+    "citation": "Chicago 17 full note",
+    "id": "rejiem",
+    "release": "six-20261130",
+    "auditStatus": "Local mapping and PDF QA passed; production verification pending.",
+    "abstractMax": 250
+  },
+  "educons": {
+    "cut": 15,
+    "fields": {
+      "4": "titleEn",
+      "5": "author",
+      "6": "affiliation",
+      "7": "",
+      "8": "",
+      "9": "email"
+    },
+    "table": [
+      [
+        1,
+        0,
+        1,
+        2,
+        ""
+      ],
+      [
+        1,
+        0,
+        1,
+        3,
+        ""
+      ],
+      [
+        11,
+        1,
+        0,
+        2,
+        ""
+      ],
+      [
+        11,
+        1,
+        0,
+        4,
+        ""
+      ],
+      [
+        11,
+        1,
+        0,
+        6,
+        ""
+      ],
+      [
+        11,
+        1,
+        1,
+        0,
+        "abstractEn"
+      ],
+      [
+        11,
+        1,
+        1,
+        2,
+        "keywordsEnLabel"
+      ],
+      [
+        11,
+        3,
+        1,
+        0,
+        "abstractId"
+      ],
+      [
+        11,
+        3,
+        1,
+        2,
+        "keywordsIdLabel"
+      ],
+      [
+        11,
+        4,
+        0,
+        0,
+        ""
+      ]
+    ],
+    "bodyFont": "Cambria",
+    "bodySize": 11,
+    "line": 1,
+    "headingSize": 11,
+    "indentTwips": 567,
+    "headingCase": "upper",
+    "abstractWords": [
+      150,
+      250
+    ],
+    "abstractLanguage": "bilingual",
+    "citation": "APA 7",
+    "frontSizes": {
+      "4": 14,
+      "5": 11,
+      "6": 9,
+      "9": 9
+    },
+    "id": "educons",
+    "release": "six-20261130",
+    "auditStatus": "Local mapping and PDF QA passed; production verification pending."
+  },
+  "asshahifah": {
+    "cut": 19,
+    "fields": {
+      "1": "title",
+      "2": "author",
+      "3": "affiliation",
+      "4": "emailLabel",
+      "7": "literal:Abstract",
+      "8": "abstractEn",
+      "10": "keywordsEnLabel",
+      "13": "literal:Abstrak",
+      "16": "abstractId",
+      "17": "keywordsIdLabel"
+    },
+    "bodyFont": "Garamond",
+    "bodySize": 12,
+    "line": 1,
+    "headingSize": 12,
+    "indentTwips": 720,
+    "headingCase": "title",
+    "abstractLanguage": "bilingual",
+    "frontSizes": {
+      "1": 14,
+      "2": 12,
+      "3": 11,
+      "4": 11,
+      "7": 12,
+      "8": 12,
+      "10": 11,
+      "13": 11,
+      "16": 11,
+      "17": 11
+    },
+    "id": "asshahifah",
+    "release": "six-20261130",
+    "auditStatus": "Local mapping and PDF QA passed; production verification pending."
+  },
+  "revelatia": {
+    "cut": 24,
+    "fields": {
+      "0": "titleEn",
+      "2": "titleId",
+      "4": "author",
+      "5": "affiliation",
+      "6": "emailLabel",
+      "7": "",
+      "9": "",
+      "10": "",
+      "11": "",
+      "13": "",
+      "14": "",
+      "16": "literal:Abstract",
+      "17": "abstractEn",
+      "18": "keywordsEnLabel",
+      "20": "literal:Abstrak",
+      "21": "abstractId",
+      "22": "keywordsIdLabel"
+    },
+    "bodyFont": "Palatino Linotype",
+    "bodySize": 11,
+    "line": 1,
+    "headingSize": 11,
+    "indentTwips": 709,
+    "headingCase": "upper",
+    "abstractWords": [
+      150,
+      200
+    ],
+    "abstractLanguage": "bilingual",
+    "citation": "Turabian",
+    "frontSizes": {
+      "0": 13,
+      "2": 12,
+      "4": 11,
+      "5": 10,
+      "6": 10,
+      "16": 11,
+      "17": 11,
+      "18": 11,
+      "20": 11,
+      "21": 11,
+      "22": 11
+    },
+    "id": "revelatia",
+    "release": "six-20261130",
+    "auditStatus": "Local mapping and PDF QA passed; production verification pending."
+  },
+  "almanhaj": {
+    "cut": 7,
+    "fields": {
+      "0": "title",
+      "1": "author",
+      "2": "affiliationEmail",
+      "4": "abstractEn",
+      "6": "keywordsEn"
+    },
+    "bodyFont": "Book Antiqua",
+    "bodySize": 11,
+    "line": 1,
+    "headingSize": 11,
+    "indentTwips": 567,
+    "headingCase": "title",
+    "abstractLanguage": "en-only",
+    "citation": "Chicago 16",
+    "frontSizes": {
+      "0": 12,
+      "1": 11,
+      "2": 10,
+      "4": 11,
+      "6": 11
+    },
+    "id": "almanhaj",
+    "release": "six-20261130",
+    "auditStatus": "Local mapping and PDF QA passed; production verification pending."
   }
 }

@@ -20,7 +20,7 @@ import {
   Quote,
   ArrowLeft,
 } from 'lucide-react';
-import { readDocx, buildArticleDocx, sourceFootnotes, ParsedDoc } from '../lib/docx-engine';
+import { readDocx, buildArticleDocx, sourceFootnotes, normalizeLink6JournalFootnotes, ParsedDoc } from '../lib/docx-engine';
 import {
   analyzeThesis,
   generatePlan,
@@ -235,7 +235,7 @@ export function ArtikelGeminiView({ onBackToHome, onExportComplete, isStandalone
       keywordsId: (p.sections.find(s=>s.id==='abstract')?.items.filter(it=>it.role==='keywords').map(it=>itemText(d,it)).join(' ') || '').replace(/^(?:kata kunci|keywords)\s*:\s*/i,''), keywordsEn: englishKeywords,
     });
     if (result.warnings.length) setMsg({text: 'Catatan template: '+result.warnings.join('; '), type:'warn'});
-    return result.blob;
+    return normalizeLink6JournalFootnotes(result.blob);
   };
 
   // Main pipeline: Read DOCX -> Universal Detector -> Footnote Preservation -> Auto Download

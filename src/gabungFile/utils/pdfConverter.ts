@@ -34,6 +34,31 @@ export function withPdfDeadline<T>(
   });
 }
 
+export async function mapPdfBatch<T,R>(items: readonly T[], limit: number, task: (item:T,index:number)=>Promise<R>): Promise<R[]> {
+  const results = new Array<R>(items.length);
+  let next = 0;
+  const run = async () => {
+    for (;;) {
+      const index = next++;
+      if (index >= items.length) return;
+      results[index] = await task(items[index], index);
+    }
+  };
+  await Promise.all(Array.from({length: Math.min(items.length, Math.max(1, Math.floor(limit) || 1))}, run));
+  return results;
+}
+
+// Only one server fallback at a time: Poppler allows one conversion per service.
+let serverTail: Promise<void> = Promise.resolve();
+let serverUnavailableUntil = 0;
+async function withServerSlot<T>(task:()=>Promise<T>):Promise<T>{
+  const previous=serverTail;
+  let release!:()=>void;
+  serverTail=new Promise<void>(resolve=>{release=resolve;});
+  await previous;
+  try{return await task();}finally{release();}
+}
+
 const PDFJS_CDNS = [
   'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/',
   'https://unpkg.com/pdfjs-dist@3.11.174/build/',
@@ -137,6 +162,8 @@ export async function convertPdfToJpgPages(
     };
   };
 
+  // Read only once. Each worker receives its own copy because PDF.js transfers buffers.
+  const originalBuffer = await withPdfDeadline(file.arrayBuffer(), 15000, 'Membaca PDF');
   const renderBrowser = async (engine: 'local' | 'legacy'): Promise<ConvertedPdfPageResult[]> => {
   let loadingTask: any;
   try {
@@ -145,9 +172,8 @@ export async function convertPdfToJpgPages(
       ? await withPdfDeadline(import('pdfjs-dist/legacy/build/pdf.mjs'), 20000, 'Memuat pembaca PDF lokal')
       : await loadLegacyPdfJsLibrary();
     if (engine === 'local') pdfjsLib.GlobalWorkerOptions.workerSrc = bundledWorkerUrl;
-    const buffer = await withPdfDeadline(file.arrayBuffer(), 15000, 'Membaca PDF');
     loadingTask = pdfjsLib.getDocument({
-      data: new Uint8Array(buffer), isEvalSupported: false,
+      data: new Uint8Array(originalBuffer.slice(0)), isEvalSupported: false,
       // PDF.js 3.x supports older browsers; no modern Promise APIs required.
       useSystemFonts: true, disableFontFace: true, useWasm: false,
       isOffscreenCanvasSupported: false, isImageDecoderSupported: false, verbosity: 0
@@ -196,9 +222,12 @@ export async function convertPdfToJpgPages(
     catch (e: any) { failures.push(e?.message || String(e)); }
   }
   // Dedicated Poppler route; old deployments still support the previous endpoint.
-  const controller = new AbortController();
   let serverError = '';
   try {
+    return await withServerSlot(async () => {
+    if(Date.now()<serverUnavailableUntil)throw new Error('Server sedang tidak terjangkau; menggunakan pembaca cadangan.');
+    const controller = new AbortController();
+    try {
     onProgress?.('Memproses PDF melalui server: ' + file.name);
     const fileBase64 = await fileToBase64(file);
     const data = await withPdfDeadline((async () => {
@@ -215,10 +244,19 @@ export async function convertPdfToJpgPages(
     })(), 100000, 'Konversi PDF server', () => controller.abort());
     validatePdfPageSet(data);
     return data.pages.map((p: any) => result(p.dataUrl, p.width, p.height, p.pageNumber, data.totalPages));
+    } catch (error:any) {
+      // Network and deadline failures are likely shared by the next queued PDF.
+      // Do not retry an unavailable host for every attachment in this batch.
+      if(error?.name==='TypeError'||error?.name==='AbortError'||/NetworkError|Failed to fetch|batas waktu/i.test(error?.message||'')){
+        serverUnavailableUntil=Date.now()+60000;
+      }
+      throw error;
+    } finally { controller.abort(); }
+    });
   } catch (error: any) {
     serverError = error?.message || 'Server tidak tersedia';
     console.warn('[Menu 10] Server PDF gagal:', serverError);
-  } finally { controller.abort(); }
+  }
 
   failures.push('Server: ' + serverError);
   if (typeof window !== 'undefined') {

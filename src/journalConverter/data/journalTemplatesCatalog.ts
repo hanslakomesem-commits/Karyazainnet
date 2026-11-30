@@ -13,6 +13,8 @@ export interface JournalMasterChoice {
   abstractLanguage?: string;
   note: string;
   hasMaster: boolean;
+  bundleEntry?: string;
+  requiresEnglishTitle?: boolean;
 }
 export const JOURNAL_MASTER_CATALOG: JournalMasterChoice[] = [
   {
@@ -278,7 +280,13 @@ export const JOURNAL_MASTER_CATALOG: JournalMasterChoice[] = [
     abstractWords: [150, 200], abstractLanguage: 'bilingual',
     note: 'Master unggahan 2026. Judul kapital 13 pt bold; isi 12 pt spasi 1,15; Abstrak dan Abstract masing-masing 150–200 kata (11 pt, spasi 1); maksimal lima kata kunci; daftar pustaka APA 7, spasi 1. Identitas terbit tidak boleh dikarang.',
     hasMaster: true
-  }
+  },
+{"id":"alibbaa","name":"ALIBBAA’","prodiLabel":"PBA — Pendidikan Bahasa Arab","bodyFont":"Garamond","bodySize":12,"line":1,"abstractLanguage":"en-only","requiresEnglishTitle":false,"note":"Master 2020; periksa bahasa dan ketentuan sitasi terbaru.","hasMaster":true,"docx":"masters-6-20261130.zip","bundleEntry":"alibbaa/original.docx"},
+{"id":"rejiem","name":"re-JIEM","prodiLabel":"MPI — Manajemen Pendidikan Islam","bodyFont":"Times New Roman","bodySize":12,"line":1,"abstractLanguage":"bilingual","requiresEnglishTitle":true,"note":"Chicago 17 full note; judul Inggris dan abstrak bilingual.","hasMaster":true,"docx":"masters-6-20261130.zip","bundleEntry":"rejiem/original.docx","titleMax":20},
+{"id":"educons","name":"EDU CONSILIUM","prodiLabel":"BKPI — Bimbingan dan Konseling Pendidikan Islam","bodyFont":"Cambria","bodySize":11,"line":1,"abstractLanguage":"bilingual","requiresEnglishTitle":true,"note":"APA 7; abstrak bilingual dalam tabel asli. Periksa sitasi penulis-tahun.","hasMaster":true,"docx":"masters-6-20261130.zip","bundleEntry":"educons/original.docx","abstractWords":[150,250]},
+{"id":"asshahifah","name":"AS-SHAHIFAH","prodiLabel":"HTN — Hukum Tata Negara","bodyFont":"Garamond","bodySize":12,"line":1,"abstractLanguage":"bilingual","requiresEnglishTitle":false,"note":"Abstrak bilingual; gaya referensi perlu diverifikasi.","hasMaster":true,"docx":"masters-6-20261130.zip","bundleEntry":"asshahifah/original.docx"},
+{"id":"revelatia","name":"REVELATIA","prodiLabel":"IAT — Ilmu Al-Qur’an dan Tafsir","bodyFont":"Palatino Linotype","bodySize":11,"line":1,"abstractLanguage":"bilingual","requiresEnglishTitle":true,"note":"Judul Inggris dan Indonesia, Turabian, abstrak bilingual.","hasMaster":true,"docx":"masters-6-20261130.zip","bundleEntry":"revelatia/original.docx","abstractWords":[150,200]},
+{"id":"almanhaj","name":"AL-MANHAJ","prodiLabel":"HKI — Hukum Keluarga Islam","bodyFont":"Book Antiqua","bodySize":11,"line":1,"abstractLanguage":"en-only","requiresEnglishTitle":false,"note":"Master rekonstruksi dari PDF, bukan DOCX resmi. Chicago 16; periksa hasil sebelum pengiriman.","hasMaster":true,"docx":"masters-6-20261130.zip","bundleEntry":"almanhaj/original.docx"}
 ];
 
 // Grouped for UIN Madura S1 admissions 2026. Missing masters are informational, never selectable.
@@ -293,7 +301,7 @@ export const JOURNAL_FACULTY_GROUPS:JournalFacultyGroup[] = [
       },
       {
         "prodi": "PBA — Pendidikan Bahasa Arab",
-        "templateId": null,
+        "templateId": "alibbaa",
         "candidate": "ALIBBAA’"
       },
       {
@@ -302,7 +310,7 @@ export const JOURNAL_FACULTY_GROUPS:JournalFacultyGroup[] = [
       },
       {
         "prodi": "MPI — Manajemen Pendidikan Islam",
-        "templateId": null,
+        "templateId": "rejiem",
         "candidate": "re-JIEM"
       },
       {
@@ -323,7 +331,7 @@ export const JOURNAL_FACULTY_GROUPS:JournalFacultyGroup[] = [
       },
       {
         "prodi": "BKPI — Bimbingan dan Konseling Pendidikan Islam",
-        "templateId": null,
+        "templateId": "educons",
         "candidate": "Edu Consilium"
       },
       {
@@ -342,7 +350,7 @@ export const JOURNAL_FACULTY_GROUPS:JournalFacultyGroup[] = [
     "entries": [
       {
         "prodi": "HKI — Hukum Keluarga Islam",
-        "templateId": null,
+        "templateId": "almanhaj",
         "candidate": "Al-Manhaj"
       },
       {
@@ -351,7 +359,7 @@ export const JOURNAL_FACULTY_GROUPS:JournalFacultyGroup[] = [
       },
       {
         "prodi": "HTN — Hukum Tata Negara",
-        "templateId": null,
+        "templateId": "asshahifah",
         "candidate": "As-Shahifah"
       }
     ]
@@ -378,7 +386,7 @@ export const JOURNAL_FACULTY_GROUPS:JournalFacultyGroup[] = [
     "entries": [
       {
         "prodi": "IAT — Ilmu Al-Qur’an dan Tafsir",
-        "templateId": null,
+        "templateId": "revelatia",
         "candidate": "REVELATIA"
       },
       {
@@ -427,10 +435,10 @@ export function journalTemplateInstruction(id?: string | null): string {
     ? `Panjang abstrak jurnal: ${t.abstractWords[0]}–${t.abstractWords[1]} kata.` : '';
   const language = t.abstractLanguage === 'id-only'
     ? 'Abstrak dan kata kunci Bahasa Indonesia saja (tanpa Inggris).'
-    : 'Abstrak mengikuti bahasa pada pedoman jurnal.';
+    : t.abstractLanguage === 'en-only' ? 'Abstract dan Keywords Inggris diperlukan.' : 'Abstrak mengikuti bahasa pada pedoman jurnal.';
   const maxTitle = t.titleMax ? `Batas judul jurnal: ${t.titleMax} kata.` : '';
   const specific = t.id === 'mubtadi' ? ' KHUSUS MUBTADI: Abstrak Indonesia dan Abstract Inggris masing-masing satu paragraf 150–200 kata, maksimal lima kata kunci per bahasa. Cantumkan tujuan, metode, subjek/populasi, sampel, instrumen dan hasil hanya jika tersedia. Bagian PENDAHULUAN, METODE, HASIL PENELITIAN DAN PEMBAHASAN, KESIMPULAN, DAFTAR PUSTAKA. Gunakan sitasi penulis-tahun dan referensi APA 7 berdasarkan sumber nyata; jangan mengarang catatan kaki, nomor halaman, email, nomor WA, DOI atau data. ' : '';
-  return `JURNAL TARGET: ${t.name}. ${maxTitle} ${n} ${language} ${specific} ` +
+  return `JURNAL TARGET: ${t.name}. ${maxTitle} ${n} ${language} ${specific} ${t.bundleEntry?t.note:''} ` +
     'Pertahankan data penelitian, jenis metode, hasil, angka, kutipan dan referensi yang benar-benar ada di skripsi. ' +
     'Jangan membuat DOI, volume, nomor, tahun publikasi, narasumber atau rujukan yang tidak ada. ' +
     'Jika aturan jurnal bertentangan dengan target umum 18 halaman, utamakan aturan jurnal; ' +

@@ -5,6 +5,14 @@
 import { backendUrl } from '../../utils/deploymentBridge';
 import bundledWorkerUrl from 'pdfjs-dist/legacy/build/pdf.worker.min.mjs?url';
 
+// Standard PDF fonts such as Helvetica and Times-Roman are often not embedded
+// in university letters produced by FPDF. Keep fonts alongside the local worker.
+function standardPdfFontUrl(): string {
+  const base = import.meta.env.BASE_URL || '/';
+  const relative = import.meta.env.DEV ? 'node_modules/pdfjs-dist/standard_fonts/' : 'pdfjs-standard-fonts/';
+  return new URL(relative, new URL(base, window.location.origin)).href;
+}
+
 export interface ConvertedPdfPageResult {
   file: File;
   dataUrl: string;
@@ -175,7 +183,11 @@ export async function convertPdfToJpgPages(
     loadingTask = pdfjsLib.getDocument({
       data: new Uint8Array(originalBuffer.slice(0)), isEvalSupported: false,
       // PDF.js 3.x supports older browsers; no modern Promise APIs required.
-      useSystemFonts: true, disableFontFace: true, useWasm: false,
+      // Allow PDF.js to load embedded fonts and substitute Base-14 fonts.
+      // Disabling FontFace without standard font data can render only images/QR.
+      useSystemFonts: true, disableFontFace: false,
+      standardFontDataUrl: standardPdfFontUrl(), useWorkerFetch: false,
+      useWasm: false,
       isOffscreenCanvasSupported: false, isImageDecoderSupported: false, verbosity: 0
     });
     const destroy = () => { void Promise.resolve(loadingTask?.destroy()).catch(() => {}); };

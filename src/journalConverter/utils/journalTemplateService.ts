@@ -94,13 +94,23 @@ async function normalizeWithLibreOffice(draft: Blob, templateId: string): Promis
 export async function buildTemplateArticleWord(
   article: JournalArticle, templateId: string, titleEn = '',
 ): Promise<TemplateBuildResult> {
-  return applyJournalMasterToWord(await buildJournalDocx(article), templateId, {
+  const journal=findJournalMaster(templateId);
+  if(!journal)throw Error('Jurnal tidak dikenal.');
+  const result=await applyJournalMasterToWord(await buildJournalDocx(article), templateId, {
     titleEn, title: article.metadata.judul || '', author: article.metadata.nama || '',
     affiliation: [article.metadata.prodi, article.metadata.instansi].filter(Boolean).join(', '),
     email: article.metadata.email || '', abstractId: article.abstract.abstrakIndo || '',
     abstractEn: article.abstract.abstrakEnglish || '', keywordsId: (article.abstract.keywordsIndo || []).join(', '),
     keywordsEn: (article.abstract.keywordsEnglish || []).join(', '),
+    qcLink7:'1',
   });
+  const range=journal.abstractWords;
+  if(range?.length===2){
+    const abstracts=journal.abstractLanguage==='id-only'?[article.abstract.abstrakIndo]:journal.abstractLanguage==='en-only'?[article.abstract.abstrakEnglish]:[article.abstract.abstrakIndo,article.abstract.abstrakEnglish];
+    for(const abstract of abstracts){const n=(abstract||'').trim().split(/\s+/).filter(Boolean).length;if(n<range[0]||n>range[1])result.warnings.push('Panjang abstrak '+n+' kata; pedoman '+journal.name+': '+range.join('–')+' kata. Periksa sebelum publikasi.');}
+  }
+  result.warnings.push('Daftar pustaka dipertahankan dari sumber. Tata letak mengikuti master; gaya sitasi '+journal.name+' perlu diverifikasi, tidak dikonversi dengan data rekaan.');
+  return result;
 }
 
 export async function applyJournalMasterToWord(word: Blob, templateId: string, metadata: Record<string,string>): Promise<TemplateBuildResult> {
@@ -115,7 +125,7 @@ export async function applyJournalMasterToWord(word: Blob, templateId: string, m
   const rules = await rulesResp.json() as Record<string, Record<string, unknown>>;
   const rule = rules[templateId];
   if (!rule) throw new Error('Aturan jurnal terpilih tidak ditemukan.');
-  const interim = await engine.build(await word.arrayBuffer(), master, rule, {...metadata, phone:'', doi:'', volume:'', issue:'', publicationDate:'', received:'', revised:'', accepted:'', published:''});
+  const interim = await engine.build(await word.arrayBuffer(), master, {...rule,...(metadata.qcLink7==='1'?{qcLink7:true}:{})}, {...metadata, phone:'', doi:'', volume:'', issue:'', publicationDate:'', received:'', revised:'', accepted:'', published:''});
   if (!interim.blob || interim.blob.size < 1000) throw new Error('Mesin template menghasilkan file kosong.');
   const saved = await normalizeWithLibreOffice(interim.blob, templateId);
   const warnings = Array.isArray(interim.details?.warnings) ? interim.details.warnings : [];

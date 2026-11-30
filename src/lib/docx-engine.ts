@@ -165,7 +165,8 @@ export async function readDocx(fileOrBuffer: File | Blob | ArrayBuffer): Promise
     if(item.type!=='p'||item.footnoteIds.length)continue;
     const knownStyle=noteStyles.has(item.style.toLowerCase().replace(/\s/g,''));
     const exactNumberedNote=/^\d{1,5}[.)]?\s+/.test(item.text)&&noteTexts.has(canonicalNoteText(item.text));
-    if(knownStyle||exactNumberedNote)item.text='';
+    if(exactNumberedNote||(knownStyle&&noteTexts.has(canonicalNoteText(item.text))))item.text='';
+    else if(knownStyle&&item.text)throw Error('Ditemukan catatan kaki sebagai teks biasa yang tidak memiliki rujukan Word yang dapat dipastikan (blok '+(item.index+1)+'). Periksa sumber agar referensi tidak hilang.');
   }
   return { arrayBuffer: ab, zip, xml, items, footnotes };
 }
@@ -384,10 +385,9 @@ function normalizeTextNodes(p: Element, role: string) {
   }
   for (const br of [...q(p, 'br')]) {
     if (!(br.getAttributeNS(W, 'type') || br.getAttribute('w:type'))) {
-      const parent = br.parentNode as Element;
-      const t = parent?.getElementsByTagNameNS(W, 't')?.[0];
-      if (t) t.textContent = (t.textContent || '') + ' ';
-      br.remove();
+      const t=wEl(p.ownerDocument,'t');
+      t.setAttributeNS('http://www.w3.org/XML/1998/namespace','xml:space','preserve');
+      t.textContent=' ';br.replaceWith(t);
     }
   }
   const texts = q(p, 't');
@@ -768,7 +768,11 @@ async function normalizeArticleFootnotes(zip:JSZip,doc:Document,body:Element,sec
  for(const n of copies)root.appendChild(n);
  zip.file(notePath,ser().serializeToString(notes));
  // Section-specific placement takes priority over inherited global settings.
- sect.insertBefore(footnoteProperties(doc),sect.firstChild);
+ for(const section of new Set([sect,...q(body,'sectPr')])){
+    rmChildren(section,['footnotePr']);
+    const firstNonHeader=[...section.children].find(n=>!['headerReference','footerReference'].includes(n.localName));
+    section.insertBefore(footnoteProperties(doc),firstNonHeader||null);
+  }
  const settingsFile=zip.file('word/settings.xml');
  if(settingsFile){
   const sd=parser().parseFromString(await settingsFile.async('string'),'application/xml');
@@ -927,6 +931,20 @@ export async function buildArticleDocx(
     mimeType: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
     compression: 'DEFLATE',
   });
+}
+
+// Apply the same note placement after a journal master has replaced section properties.
+export async function normalizeLink6JournalFootnotes(word:Blob):Promise<Blob>{
+ const zip=await JSZip.loadAsync(await word.arrayBuffer());
+ const file=zip.file('word/document.xml');
+ if(!file)throw Error('Dokumen artikel tidak valid.');
+ const doc=parser().parseFromString(await file.async('string'),'application/xml');
+ const body=q(doc,'body')[0],sect=body&&q(body,'sectPr').slice(-1)[0];
+ if(!body||!sect)throw Error('Pengaturan halaman artikel tidak ditemukan.');
+ if(!q(body,'footnoteReference').length)return word;
+ await normalizeArticleFootnotes(zip,doc,body,sect);
+ zip.file('word/document.xml',ser().serializeToString(doc));
+ return zip.generateAsync({type:'blob',mimeType:'application/vnd.openxmlformats-officedocument.wordprocessingml.document',compression:'DEFLATE'});
 }
 
 export function sourceFootnotes(docData: ParsedDoc, plan: any) {

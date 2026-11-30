@@ -114,7 +114,7 @@ function cloneItem(node: Element, index: number): DocItem {
     xml: ser().serializeToString(node),
     style: !isTbl ? styleId(node) : '',
     boldRatio: !isTbl ? getBoldRatio(node) : 0,
-    footnoteIds: !isTbl ? footnoteIds(node) : [],
+    footnoteIds: footnoteIds(node),
     tableRows: isTbl ? extractTableRows(node) : undefined,
   };
 }
@@ -135,6 +135,7 @@ export async function readDocx(fileOrBuffer: File | Blob | ArrayBuffer): Promise
   if (!body) throw new Error('Format document.xml tidak memiliki w:body.');
 
   const nodes = [...body.children].filter(x => x.localName === 'p' || x.localName === 'tbl');
+  // Preserve source indices: exclude confirmed misplaced note paragraphs by blanking their selection text.
   const items: DocItem[] = nodes.map((n, i) => cloneItem(n, i));
 
   const footnotes = new Map<string, string>();
@@ -143,10 +144,29 @@ export async function readDocx(fileOrBuffer: File | Blob | ArrayBuffer): Promise
     const fx = parser().parseFromString(await ff.async('string'), 'application/xml');
     for (const fn of fx.getElementsByTagNameNS(W, 'footnote')) {
       const id = fn.getAttributeNS(W, 'id') || fn.getAttribute('w:id');
-      if (id != null) footnotes.set(String(id), norm(getText(fn)));
+      const type=fn.getAttributeNS(W,'type');
+      if (id != null && (!type || type==='normal')) footnotes.set(String(id), norm(getText(fn)));
     }
   }
 
+  const canonicalNoteText=(s:string)=>norm(s).replace(/^\d{1,5}[.)]?\s+/, '').toLocaleLowerCase('id');
+  const noteTexts=new Set([...footnotes.values()].map(canonicalNoteText).filter(s=>s.length>=25));
+  const noteStyles=new Set<string>(['footnotetext','endnotetext','tekscatatankaki','catatankaki']);
+  const stylesFile=zip.file('word/styles.xml');
+  if(stylesFile){
+    const styles=parser().parseFromString(await stylesFile.async('string'),'application/xml');
+    for(const st of q(styles,'style')){
+      const id=st.getAttributeNS(W,'styleId')||'';
+      const name=q(st,'name')[0]?.getAttributeNS(W,'val')||'';
+      if(/^(?:footnote text|endnote text|teks catatan kaki|teks catatan akhir|catatan kaki)$/i.test(name))noteStyles.add(id.toLowerCase().replace(/\s/g,''));
+    }
+  }
+  for(const item of items){
+    if(item.type!=='p'||item.footnoteIds.length)continue;
+    const knownStyle=noteStyles.has(item.style.toLowerCase().replace(/\s/g,''));
+    const exactNumberedNote=/^\d{1,5}[.)]?\s+/.test(item.text)&&noteTexts.has(canonicalNoteText(item.text));
+    if(knownStyle||exactNumberedNote)item.text='';
+  }
   return { arrayBuffer: ab, zip, xml, items, footnotes };
 }
 
@@ -222,7 +242,7 @@ function createSpacing(doc: Document, { before = 0, after = 0, line = 360, rule 
  */
 function setParaFormat(doc: Document, p: Element, role: string) {
   const pPr = ensurePPr(doc, p);
-  rmChildren(pPr, ['sectPr', 'pageBreakBefore', 'keepNext', 'spacing', 'ind', 'jc', 'tabs']);
+  rmChildren(pPr, ['sectPr', 'pageBreakBefore', 'keepNext', 'keepLines', 'spacing', 'ind', 'jc', 'tabs']);
 
   let align = 'both';
   if (['title', 'identity', 'identityUniv', 'author', 'sectionCenter'].includes(role)) align = 'center';
@@ -230,9 +250,10 @@ function setParaFormat(doc: Document, p: Element, role: string) {
 
   // 1. keepNext (must appear before spacing, ind, jc in schema)
   const needsKeepNext = ['sectionCenter', 'section', 'sectionLeft', 'subheading', 'conclusionHeading'].includes(role);
-  if (needsKeepNext) {
-    pPr.appendChild(wEl(doc, 'keepNext'));
-  }
+  // Override inherited thesis heading/page-break styles, even for ordinary paragraphs.
+  pPr.appendChild(wEl(doc,'keepNext',needsKeepNext?'1':'0'));
+  pPr.appendChild(wEl(doc,'keepLines','0'));
+  pPr.appendChild(wEl(doc,'pageBreakBefore','0'));
 
   // 2. spacing
   let spEl: Element;
@@ -279,7 +300,9 @@ function setParaFormat(doc: Document, p: Element, role: string) {
 
   // Clean page breaks inside normal paragraphs
   for (const br of q(p, 'br')) {
-    if ((br.getAttributeNS(W, 'type') || br.getAttribute('w:type')) === 'page') br.remove();
+    if (['page','column'].includes(br.getAttributeNS(W,'type')||br.getAttribute('w:type')||'')){
+      const t=wEl(doc,'t');t.setAttributeNS('http://www.w3.org/XML/1998/namespace','xml:space','preserve');t.textContent=' ';br.replaceWith(t);
+    }
   }
 }
 
@@ -355,7 +378,10 @@ function forceRuns(doc: Document, p: Element, role: string) {
 }
 
 function normalizeTextNodes(p: Element, role: string) {
-  for (const tab of q(p, 'tab')) tab.remove();
+  for(const mark of q(p,'lastRenderedPageBreak'))mark.remove();
+  for (const tab of q(p, 'tab')) {
+    const t=wEl(p.ownerDocument,'t');t.setAttributeNS('http://www.w3.org/XML/1998/namespace','xml:space','preserve');t.textContent=' ';tab.replaceWith(t);
+  }
   for (const br of [...q(p, 'br')]) {
     if (!(br.getAttributeNS(W, 'type') || br.getAttribute('w:type'))) {
       const parent = br.parentNode as Element;
@@ -373,6 +399,7 @@ function normalizeTextNodes(p: Element, role: string) {
       .replace(/[ \t]{2,}/g, ' ');
     v = v.replace(/\s+([,.;:!?])/g, '$1').replace(/([,.;:!?])(?=[A-Za-zÀ-ÿ])/g, '$1 ');
     t.textContent = v;
+    t.setAttributeNS('http://www.w3.org/XML/1998/namespace','xml:space','preserve');
   }
   if (texts.length) {
     texts[0].textContent = (texts[0].textContent || '').replace(/^\s+/, '');
@@ -662,6 +689,101 @@ function buildCleanSect(doc: Document): Element {
   return sect;
 }
 
+// Link 6: rebuild the actual footnote part, never paste note text into w:body.
+function footnoteProperties(doc:Document, settings=false):Element{
+ const fp=wEl(doc,'footnotePr');
+ for(const [k,v] of [['pos','pageBottom'],['numFmt','decimal'],['numStart','1'],['numRestart','continuous']])fp.appendChild(wEl(doc,k,v));
+ if(settings)for(const id of [-1,0]){const ref=wEl(doc,'footnote');ref.setAttributeNS(W,'w:id',String(id));fp.appendChild(ref);}
+ return fp;
+}
+function normalizeNoteParagraph(p:Element){
+ const d=p.ownerDocument,pp=ensurePPr(d,p);
+ // Remove inherited pagination/numbering and retain the original citation runs, hyperlinks and italics.
+ while(pp.firstChild)pp.removeChild(pp.firstChild);
+ pp.appendChild(wEl(d,'keepNext','0'));
+ pp.appendChild(wEl(d,'keepLines','0'));
+ pp.appendChild(wEl(d,'pageBreakBefore','0'));
+ pp.appendChild(createSpacing(d,{before:0,after:0,line:240}));
+ pp.appendChild(createIndent(d,{left:0,right:0,firstLine:0}));
+ pp.appendChild(wEl(d,'jc','left'));
+ for(const br of q(p,'br')){
+  if(['page','column'].includes(br.getAttributeNS(W,'type')||'')){
+   const t=wEl(d,'t');t.setAttributeNS('http://www.w3.org/XML/1998/namespace','xml:space','preserve');t.textContent=' ';br.replaceWith(t);
+  }
+ }
+ for(const mark of q(p,'lastRenderedPageBreak'))mark.remove();
+ for(const run of q(p,'r')){
+  const rp=ensureRPr(d,run),marker=q(run,'footnoteRef').length>0;
+  rmChildren(rp,['rStyle','rFonts','sz','szCs','vertAlign']);
+  const rf=wEl(d,'rFonts');for(const key of ['ascii','hAnsi','eastAsia','cs'])rf.setAttributeNS(W,'w:'+key,'Times New Roman');
+  rp.insertBefore(rf,rp.firstChild);
+  rp.appendChild(wEl(d,'sz',marker?18:20));rp.appendChild(wEl(d,'szCs',marker?18:20));
+  if(marker)rp.appendChild(wEl(d,'vertAlign','superscript'));
+  for(const t of q(run,'t'))t.setAttributeNS('http://www.w3.org/XML/1998/namespace','xml:space','preserve');
+ }
+}
+async function normalizeArticleFootnotes(zip:JSZip,doc:Document,body:Element,sect:Element){
+ const refs=q(body,'footnoteReference');
+ const notePath='word/footnotes.xml',file=zip.file(notePath);
+ if(!file){
+  if(refs.length)throw Error('Rujukan footnote ditemukan tetapi word/footnotes.xml tidak tersedia pada skripsi.');
+  return;
+ }
+ const notes=parser().parseFromString(await file.async('string'),'application/xml');
+ if(notes.getElementsByTagName('parsererror').length)throw Error('XML catatan kaki skripsi tidak valid.');
+ const root=notes.documentElement,source=new Map<string,Element>();
+ for(const n of q(root,'footnote')){
+  const id=n.getAttributeNS(W,'id'),type=n.getAttributeNS(W,'type');
+  if(id!==null&&(!type||type==='normal'))source.set(id,n);
+ }
+ const copies:Element[]=[];
+ for(const [i,ref] of refs.entries()){
+  const id=ref.getAttributeNS(W,'id')||'',original=source.get(id);
+  if(!original)throw Error('Isi footnote sumber '+id+' tidak ditemukan. Artikel tidak diekspor agar rujukan tidak hilang.');
+  const note=original.cloneNode(true) as Element;
+  note.setAttributeNS(W,'w:id',String(i+1));
+  note.removeAttributeNS(W,'type');
+  // A custom marker is not a standard Word numbered footnote. Do not silently
+  // remove user text in ambiguous custom-marker documents.
+  if(ref.hasAttributeNS(W,'customMarkFollows')&& !['0','false','off'].includes(ref.getAttributeNS(W,'customMarkFollows')||'')){
+   throw Error('Footnote '+id+' memakai penanda khusus. Ubah penanda menjadi angka otomatis Word sebelum ekspor.');
+  }
+  ref.removeAttributeNS(W,'customMarkFollows');ref.setAttributeNS(W,'w:id',String(i+1));
+  const paras=q(note,'p');
+  if(!paras.length)throw Error('Footnote '+id+' tidak memiliki paragraf.');
+  if(!q(note,'footnoteRef').length){
+   const rr=wEl(notes,'r');rr.appendChild(wEl(notes,'footnoteRef'));
+   const firstP=paras[0],pp=ensurePPr(notes,firstP);
+   firstP.insertBefore(rr,pp.nextSibling);
+  }
+  for(const p of paras)normalizeNoteParagraph(p);
+  copies.push(note);
+ }
+ while(root.firstChild)root.removeChild(root.firstChild);
+ for(const [id,type] of [[-1,'separator'],[0,'continuationSeparator']] as const){
+  const n=wEl(notes,'footnote');n.setAttributeNS(W,'w:id',String(id));n.setAttributeNS(W,'w:type',type);
+  const p=wEl(notes,'p'),r=wEl(notes,'r');r.appendChild(wEl(notes,type));p.appendChild(r);
+  normalizeNoteParagraph(p);n.appendChild(p);root.appendChild(n);
+ }
+ for(const n of copies)root.appendChild(n);
+ zip.file(notePath,ser().serializeToString(notes));
+ // Section-specific placement takes priority over inherited global settings.
+ sect.insertBefore(footnoteProperties(doc),sect.firstChild);
+ const settingsFile=zip.file('word/settings.xml');
+ if(settingsFile){
+  const sd=parser().parseFromString(await settingsFile.async('string'),'application/xml');
+  if(sd.getElementsByTagName('parsererror').length)throw Error('XML pengaturan Word tidak valid.');
+  const sr=sd.documentElement,fp=footnoteProperties(sd,true),old=[...sr.children].find(n=>n.localName==='footnotePr');
+  if(old)sr.replaceChild(fp,old);
+  else {
+   const afterNames=new Set(['endnotePr','compat','docVars','rsids','mathPr','uiCompat97To2003','attachedSchema','themeFontLang','clrSchemeMapping','doNotIncludeSubdocsInStats','doNotAutoCompressPictures','forceUpgrade','captions','readModeInkLockDown','smartTagType','schemaLibrary','shapeDefaults','doNotEmbedSmartTags','decimalSymbol','listSeparator']);
+   const before=[...sr.children].find(n=>afterNames.has(n.localName));sr.insertBefore(fp,before||null);
+  }
+  zip.file('word/settings.xml',ser().serializeToString(sd));
+ }
+ if(q(body,'footnoteReference').length!==copies.length)throw Error('Jumlah footnote artikel tidak konsisten.');
+}
+
 function englishParagraphs(en: any): string[] {
   if (Array.isArray(en?.paragraphs) && en.paragraphs.length) {
     return en.paragraphs.map(norm).filter(Boolean);
@@ -756,6 +878,7 @@ export async function buildArticleDocx(
       }
       const src = docData.items[x.index];
       if (!src && !x.customText) continue;
+      if(src && !src.text && src.type==='p')continue; // excluded note-like or empty source
 
       let role = x.role === 'bibliography' ? 'bibliography' : x.role === 'subheading' ? 'subheading' : x.role === 'numbered' ? 'numbered' : 'body';
       if (sec.id === 'abstract') role = x.role === 'keywords' ? 'abstractKeywords' : 'abstractBody';
@@ -784,6 +907,7 @@ export async function buildArticleDocx(
 
   // 3. Clean section properties and footer with exact schema ordering
   const sect = buildCleanSect(doc);
+  await normalizeArticleFootnotes(zip,doc,body,sect);
   await ensureFooter(zip, doc, sect);
   body.appendChild(sect);
 

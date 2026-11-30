@@ -11,7 +11,8 @@ import { buildCoverCdDocx } from './utils/coverCdExport';
 import { database } from '../storage/client'; // ZAINNET_LINK7_QUOTA_SERVER_GUARD_20261112
 import { isSuspiciousFilenameTitle, isValidThesisTitle, extractMetadataFromSkripsiText } from './components/SkripsiUploader';
 import { AlertCircle, Loader2, FileText, Archive } from 'lucide-react';
-import { JOURNAL_MASTER_CATALOG, JOURNAL_FACULTY_GROUPS, findJournalMaster } from './data/journalTemplatesCatalog';
+import { JOURNAL_MASTER_CATALOG, findJournalMaster } from './data/journalTemplatesCatalog';
+import { JournalFacultyPicker } from './JournalFacultyPicker';
 import { buildTemplateArticleWord } from './utils/journalTemplateService';
 
 interface JournalConverterAppProps {
@@ -61,6 +62,7 @@ export default function App({ onGenerationStarted, onArticleComplete, onDownload
   // ZAINNET_LINK7_DUA_MODE_TEMPLATE_V1
   const [articleMode, setArticleMode] = useState<'choose' | 'normal' | 'template'>('choose');
   const [selectedJournalId, setSelectedJournalId] = useState('');
+  const [journalFaculty,setJournalFaculty]=useState('');
   const [mubtadiMasterStatus,setMubtadiMasterStatus]=useState<'checking'|'ready'|'missing'>('checking');
   useEffect(()=>{
     if(selectedJournalId!=='mubtadi')return;
@@ -802,7 +804,7 @@ export default function App({ onGenerationStarted, onArticleComplete, onDownload
               <button type="button" onClick={() => setArticleMode('template')}
                 className="text-left rounded-xl p-5 border-2 border-emerald-300 hover:bg-emerald-50 focus-visible:outline-4 focus-visible:outline-emerald-400">
                 <span className="block text-lg font-bold">2. Buat Artikel dengan Template</span>
-                <span className="block text-sm mt-2 text-slate-600">Pilih salah satu dari 15 jurnal dengan master Word dan aturan sendiri.</span>
+                <span className="block text-sm mt-2 text-slate-600">Pilih fakultas, lalu template jurnal sesuai program studi Anda.</span>
               </button>
             </div>
           </section>
@@ -811,26 +813,12 @@ export default function App({ onGenerationStarted, onArticleComplete, onDownload
           <section className="max-w-5xl mx-auto mt-6 p-5 bg-white rounded-2xl shadow-sm border border-emerald-200">
             <div className="flex items-center justify-between gap-3 flex-wrap">
               <h2 className="text-xl font-bold">Pilih Template Jurnal ({JOURNAL_MASTER_CATALOG.length} jurnal)</h2>
-              <button type="button" onClick={() => { setArticleMode('choose'); setSelectedJournalId(''); }}
+              <button type="button" onClick={() => { setArticleMode('choose'); setJournalFaculty(''); setSelectedJournalId(''); templateCache.current=null; }}
                 className="text-sm text-blue-700 underline">Kembali ke pilihan</button>
             </div>
-            <label htmlFor="zainnet-jurnal-template" className="block text-sm mt-3 mb-2 font-semibold">Pilih fakultas, prodi, dan template jurnal</label>
-            <select id="zainnet-jurnal-template" value={selectedJournalId}
-              onChange={e => { setMubtadiMasterStatus('checking'); setSelectedJournalId(e.target.value); templateCache.current = null; }}
-              className="w-full border-2 border-slate-300 rounded-lg p-3 bg-white text-slate-900">
-              <option value="">-- Pilih template sesuai fakultas dan prodi --</option>
-              {JOURNAL_FACULTY_GROUPS.map(group => (
-                <optgroup key={group.label} label={group.label}>
-                  {group.entries.map(entry => {
-                    const master=JOURNAL_MASTER_CATALOG.find(t=>t.id===entry.templateId);
-                    return master
-                      ? <option key={master.id} value={master.id}>{entry.prodi} — {master.name}</option>
-                      : <option key={entry.prodi} value={'missing:'+entry.prodi} disabled>{entry.prodi} — Belum tersedia{entry.candidate?' ('+entry.candidate+')':''}</option>;
-                  })}
-                </optgroup>
-              ))}
-            </select>
-            <p className="mt-2 text-xs text-slate-600">UIN Madura (dahulu IAIN Madura) — pilihan dikelompokkan per fakultas. Prodi dengan keterangan Belum tersedia tidak dapat dipilih sampai master resmi siap.</p>
+            <JournalFacultyPicker faculty={journalFaculty} journalId={selectedJournalId} disabled={isLoading}
+              onFaculty={faculty=>{setJournalFaculty(faculty);setSelectedJournalId('');setMubtadiMasterStatus('checking');templateCache.current=null;}}
+              onJournal={id=>{setSelectedJournalId(id);setMubtadiMasterStatus('checking');templateCache.current=null;}}/>
             {findJournalMaster(selectedJournalId) && (
               <div className="mt-3 rounded-lg bg-emerald-50 border border-emerald-200 p-3 text-sm text-slate-700">
                 <p><strong>Font:</strong> {findJournalMaster(selectedJournalId)?.bodyFont} {findJournalMaster(selectedJournalId)?.bodySize || ''} pt</p>
@@ -843,7 +831,7 @@ export default function App({ onGenerationStarted, onArticleComplete, onDownload
             )}
             <p className="text-xs mt-3 text-amber-800">Naskah disusun otomatis berdasarkan skripsi. Master asli dipakai untuk format Word; hasil wajib diperiksa karena tidak semua format jurnal dapat dijamin identik.</p>
             {selectedJournalId==='mubtadi'&&mubtadiMasterStatus!=='ready'&&<p role="status" className="mt-3 rounded-lg border border-amber-200 bg-amber-50 p-3 text-sm text-amber-900">{mubtadiMasterStatus==='checking'?'Memeriksa master Word MUBTADI 2026...':'Master MUBTADI 2026 belum tersedia atau belum cocok dengan file asli. Pilih template lain atau hubungi admin. Pembuatan artikel belum dimulai.'}</p>}
-            {!selectedJournalId && <p className="text-sm mt-2 text-rose-700">Pilih jurnal terlebih dahulu agar menu unggah skripsi terbuka.</p>}
+            {!selectedJournalId && <p className="text-sm mt-2 text-rose-700">Pilih fakultas lalu template jurnal agar menu unggah skripsi terbuka.</p>}
           </section>
         )}
         {activeTab === 'upload' && !article && (articleMode === 'normal' || (articleMode === 'template' && !!selectedJournalId && (selectedJournalId!=='mubtadi'||mubtadiMasterStatus==='ready'))) && (

@@ -1,5 +1,6 @@
 import React, { useState, useRef, useMemo } from 'react';
-import { JOURNAL_MASTER_CATALOG, JOURNAL_FACULTY_GROUPS } from '../journalConverter/data/journalTemplatesCatalog';
+import { JOURNAL_MASTER_CATALOG } from '../journalConverter/data/journalTemplatesCatalog';
+import { JournalFacultyPicker } from '../journalConverter/JournalFacultyPicker';
 import { applyJournalMasterToWord } from '../journalConverter/utils/journalTemplateService';
 import {
   FileText,
@@ -76,6 +77,7 @@ export function ArtikelGeminiView({ onBackToHome, onExportComplete, isStandalone
   const [plan, setPlan] = useState<ArticlePlan | null>(null);
   const [blob, setBlob] = useState<Blob | null>(null);
   const [journalId, setJournalId] = useState('');
+  const [journalFaculty,setJournalFaculty]=useState('');
   const [templateBusy, setTemplateBusy] = useState(false);
 
   // Form states (Hanya Nama, Prodi, Universitas sesuai revisi)
@@ -240,7 +242,7 @@ export function ArtikelGeminiView({ onBackToHome, onExportComplete, isStandalone
 
   // Main pipeline: Read DOCX -> Universal Detector -> Footnote Preservation -> Auto Download
   const runAnalysis = async () => {
-    if (!file) return;
+    if (!file || (journalFaculty && !journalId)) return;
     setIsAnalyzing(true);
     setProgress(20);
     setMsg({ text: 'Membaca seluruh struktur XML DOCX skripsi & memetakan footnote...', type: 'info' });
@@ -569,21 +571,11 @@ export function ArtikelGeminiView({ onBackToHome, onExportComplete, isStandalone
 
             <div className="mt-4">
               <label className="block text-xs font-bold text-slate-300 mb-1.5">Format artikel / template jurnal per fakultas</label>
-              <select value={journalId} disabled={isAnalyzing || templateBusy || isTidying || isTidyingAll} onChange={e=>setJournalId(e.target.value)} className="w-full bg-[#081526] border border-[#2a4562] rounded-xl px-3 py-2 text-sm text-slate-200">
-                <option value="">Artikel biasa — tanpa template jurnal</option>
-                {JOURNAL_FACULTY_GROUPS.map(group => (
-                <optgroup key={group.label} label={group.label}>
-                  {group.entries.map(entry => {
-                    const master=JOURNAL_MASTER_CATALOG.find(t=>t.id===entry.templateId);
-                    return master
-                      ? <option key={master.id} value={master.id}>{entry.prodi} — {master.name}</option>
-                      : <option key={entry.prodi} value={'missing:'+entry.prodi} disabled>{entry.prodi} — Belum tersedia{entry.candidate?' ('+entry.candidate+')':''}</option>;
-                  })}
-                </optgroup>
-              ))}
-              </select>
-              <p className="mt-2 text-xs text-slate-400">Prodi dengan keterangan Belum tersedia belum memiliki master resmi di ZAIN.NET.</p>
-              <p className="mt-2 text-xs text-slate-400">{JOURNAL_MASTER_CATALOG.find(t=>t.id===journalId)?.note || 'Format artikel standar tetap tersedia.'}</p>
+              <JournalFacultyPicker faculty={journalFaculty} journalId={journalId} dark allowNormal
+                disabled={isAnalyzing || templateBusy || isTidying || isTidyingAll}
+                onFaculty={faculty=>{setJournalFaculty(faculty);setJournalId('');}}
+                onJournal={setJournalId}/>
+              <p className="mt-2 text-xs text-slate-400">{JOURNAL_MASTER_CATALOG.find(t=>t.id===journalId)?.note || (journalFaculty?'Pilih template jurnal terlebih dahulu.':'Format artikel standar tetap tersedia.')}</p>
             </div>
             {/* Mode Artikel */}
             <div className="mt-4">
@@ -719,7 +711,7 @@ export function ArtikelGeminiView({ onBackToHome, onExportComplete, isStandalone
             <div className="mt-5 space-y-2">
               <button
                 type="button"
-                disabled={!file || isAnalyzing}
+                disabled={!file || isAnalyzing || (!!journalFaculty && !journalId)}
                 onClick={runAnalysis}
                 className="w-full py-3 px-4 rounded-xl font-bold text-sm bg-gradient-to-r from-sky-400 via-sky-500 to-emerald-400 text-slate-950 shadow-lg shadow-sky-500/20 hover:brightness-110 active:scale-[0.99] disabled:opacity-40 disabled:cursor-not-allowed transition flex items-center justify-center gap-2"
               >
@@ -814,7 +806,7 @@ export function ArtikelGeminiView({ onBackToHome, onExportComplete, isStandalone
 
                 <button
                   type="button"
-                  disabled={!blob || !doc || !plan || isTidyingAll || isAnalyzing || templateBusy}
+                  disabled={!blob || !doc || !plan || isTidyingAll || isAnalyzing || templateBusy || (!!journalFaculty && !journalId)}
                   onClick={async () => {
                     if (blob && doc && plan) {
                       setTemplateBusy(true);

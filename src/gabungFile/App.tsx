@@ -3,7 +3,7 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-import React, { useState } from 'react';
+import React, { useState, useRef } from 'react';
 import { Header } from './components/Header';
 import { DocxUploader } from './components/DocxUploader';
 import { ScanUploader } from './components/ScanUploader';
@@ -29,7 +29,7 @@ import { performQuickHeaderOcr } from './utils/ocrService';
 import { applyScansToDocx } from './utils/docxModifier';
 import { validateDocxBlob } from './utils/docxValidator';
 import { rotateImageFile, autoRotateKartuBimbingan } from './utils/imageUtils';
-import { isPdfFile, convertPdfToJpgPages } from './utils/pdfConverter';
+import { isPdfFile, convertPdfToJpgPages, withPdfDeadline } from './utils/pdfConverter';
 import { DocumentCropModal } from './components/DocumentCropModal';
 import { autoProcessDocumentPhoto, loadImage, CropResult } from './utils/documentCropper';
 
@@ -49,6 +49,7 @@ export default function App({ onExportComplete }: GabungFileProps = {}) {
   const [ocrProgress, setOcrProgress] = useState('');
   const [isConvertingPdf, setIsConvertingPdf] = useState(false);
   const [pdfConversionStatus, setPdfConversionStatus] = useState<string>('');
+  const uploadBusy = useRef(false);
 
   // Auto-Crop state (tanpa rotasi otomatis)
   const [scanToCrop, setScanToCrop] = useState<ScanFile | null>(null);
@@ -288,6 +289,10 @@ export default function App({ onExportComplete }: GabungFileProps = {}) {
 
   // 2. Handle Scans Upload (Mendukung upload gambar JPG/PNG dan file dokumen PDF dengan auto-convert ke JPG)
   const handleAddScanFiles = async (fileList: FileList | File[]) => {
+    if(uploadBusy.current){alert('Unggahan sebelumnya masih diproses. Selesaikan dahulu sebelum menambah berkas.');return;}
+    uploadBusy.current=true;
+    try {
+    const failedPdfs: string[] = [];
     const newScans: ScanFile[] = [];
     const files = Array.from(fileList);
 
@@ -320,11 +325,14 @@ export default function App({ onExportComplete }: GabungFileProps = {}) {
 
             for (const page of convertedPages) {
               let pageFile = page.file;
+              let pageDataUrl=page.dataUrl, pageWidth=page.width, pageHeight=page.height;
 
-              // Cek apakah Kartu Bimbingan perlu auto-rotasi
+              // Rotation is optional. Keep the original converted page if it fails.
               if (/bimbingan|kartu/i.test(pageFile.name) && page.height > page.width * 1.05) {
-                const rotRes = await autoRotateKartuBimbingan(pageFile);
-                pageFile = rotRes.file;
+                try {
+                  const rotRes = await withPdfDeadline(autoRotateKartuBimbingan(pageFile),10000,'Rotasi kartu bimbingan');
+                  pageFile = rotRes.file;pageDataUrl=rotRes.dataUrl;pageWidth=rotRes.width;pageHeight=rotRes.height;
+                } catch (e) { console.warn('Rotasi PDF dilewati:',e); }
               }
 
               newScans.push({
@@ -332,10 +340,10 @@ export default function App({ onExportComplete }: GabungFileProps = {}) {
                 file: pageFile,
                 name: pageFile.name,
                 size: pageFile.size,
-                dataUrl: page.dataUrl,
-                width: page.width,
-                height: page.height,
-                aspectRatio: page.width / page.height,
+                dataUrl: pageDataUrl,
+                width: pageWidth,
+                height: pageHeight,
+                aspectRatio: pageWidth / pageHeight,
                 detectionSource: 'filename',
                 confidence: 'high',
                 rotation: 0,
@@ -345,6 +353,7 @@ export default function App({ onExportComplete }: GabungFileProps = {}) {
               });
             }
           } catch (pdfErr: any) {
+            failedPdfs.push(pdfFile.name + ': ' + (pdfErr?.message || 'Konversi gagal'));
             console.error(`Gagal mengonversi PDF ${pdfFile.name}:`, pdfErr);
             addLog(`Gagal mengonversi PDF "${pdfFile.name}": ${pdfErr?.message || 'Error pembacaan PDF'}`, 'error');
           }
@@ -415,8 +424,11 @@ export default function App({ onExportComplete }: GabungFileProps = {}) {
       setPdfConversionStatus('');
     }
 
+    if (failedPdfs.length) {
+      alert('PDF berikut belum berhasil diproses. File yang berhasil tetap disimpan.\n\n' + failedPdfs.join('\n\n'));
+    }
     if (newScans.length === 0) {
-      if (files.length > 0) {
+      if (files.length > 0 && !failedPdfs.length) {
         alert('Tidak ada file gambar atau dokumen PDF yang didukung. Harap pilih file JPG, PNG, atau PDF.');
       }
       return;
@@ -433,7 +445,7 @@ export default function App({ onExportComplete }: GabungFileProps = {}) {
       if (unassignedScans.length > 0) {
         for (const scan of unassignedScans) {
           try {
-            const ocr = await performQuickHeaderOcr(scan.file);
+            const ocr = await withPdfDeadline(performQuickHeaderOcr(scan.file),20000,'Pengenalan dokumen');
             if (ocr) {
               scan.ocrSnippet = ocr;
               const match = autoMatchScan(scan, updatedTargets);
@@ -459,6 +471,14 @@ export default function App({ onExportComplete }: GabungFileProps = {}) {
       setCurrentStep(4);
     } else {
       setScans(mergedScans);
+    }
+    } catch(e:any) {
+      addLog('Unggahan lampiran gagal: '+(e?.message||'Periksa berkas'), 'error');
+      alert('Unggahan lampiran gagal: '+(e?.message||'Periksa berkas'));
+    } finally {
+      uploadBusy.current=false;
+      setIsConvertingPdf(false);
+      setPdfConversionStatus('');
     }
   };
 

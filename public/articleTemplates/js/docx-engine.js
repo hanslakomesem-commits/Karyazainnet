@@ -138,6 +138,12 @@ function valueOf(slot,info,meta,warnings,rule){
  dateRevised:'Revised: '+(meta?.revised||'—'),dateAccepted:'Accepted: '+(meta?.accepted||'—'),
  datePublished:'Published: '+(meta?.published||'—'),
  dateHistory:'Article history: Received: '+(meta?.received||'—')+'; Revised: '+(meta?.revised||'—')+'; Accepted: '+(meta?.accepted||'—')+'; Published: '+(meta?.published||'—')};
+ if(rule.id==='mubtadi'){
+  if(slot==='title')return info.title.toLocaleUpperCase('id');
+  if(slot==='keywordsIdLabel')return 'Kata Kunci: '+(info.keywordsId||'—');
+  if(slot==='keywordsEnLabel')return 'Keywords: '+(info.keywordsEn||'—');
+  if(slot==='phoneLabel')return meta?.phone?'No. WA: '+meta.phone:'';
+ }
  if(slot==='')return '';
  if(slot.startsWith('literal:'))return slot.slice(8);
  if(slot==='abstractEn'&&!en){warnings.push('Abstrak Bahasa Inggris tidak ditemukan; bagian template dikosongkan.');return '—';}
@@ -169,7 +175,18 @@ function replaceFront(tDoc,rule,info,meta,warnings){
   const p=locateP(tDoc,idx);
   if(!p){missing.push('p'+idx);continue;}
   if(rule.id==='rabbani' && ['1','2','4','5','6'].includes(idx))replaceRabbaniFront(p,valueOf(slot,info,meta,warnings,rule),['1','2'].includes(idx)?13:idx==='4'?11:10);
-  else replaceText(p,valueOf(slot,info,meta,warnings,rule));filled++;
+  else if(rule.id==='mubtadi'){
+   const value=valueOf(slot,info,meta,warnings,rule);
+   replaceText(p,value);
+   const abstract=['21','22','23','26','27','28'].includes(idx);
+   if(abstract||['7','10','12','14','18'].includes(idx)){
+    const size=abstract?11:idx==='7'?13:12;
+    for(const rr of get(p,'r'))if(get(rr,'t').length)setFont(rr,{bodyFont:'Times New Roman',bodySize:size},false);
+    const pp=first(p,'pPr')||make(tDoc,'pPr');if(!pp.parentNode)p.insertBefore(pp,p.firstChild);
+    const sp=first(pp,'spacing')||make(tDoc,'spacing');if(!sp.parentNode)pp.appendChild(sp);
+    attr(sp,'line',240);attr(sp,'lineRule','auto');
+   }
+  }else replaceText(p,valueOf(slot,info,meta,warnings,rule));filled++;
  }
  for(const [bi,pi,slot] of rule.textboxes||[]){
   // RABBANI Indonesia-only replaces its anchored shapes with a native table.
@@ -353,10 +370,34 @@ function appendMain(tDoc,rule,srcContent,prototypes,warnings){
  if(!els[cut]||els[cut].localName==='sectPr')throw Error('Penanda badan utama jurnal tidak valid: '+rule.id);
  const originalSec=els.findLast(n=>n.localName==='sectPr')||null;
  for(let i=els.length-1;i>=cut;i--){if(els[i]!==originalSec)body.removeChild(els[i]);}
- let count=0;
+ let count=0, inReferences=false, resultsHeadingSeen=false;
  for(const sourceEl of srcContent){if(sourceEl.localName==='sectPr')continue;
   const node=tDoc.importNode(sourceEl,true);
   normalizeArticleNode(node,rule,prototypes);
+  if(rule.id==='mubtadi'&&node.localName==='p'){
+   const label=cleanHeading(textOf(node),rule);
+   if(/^DAFTAR PUSTAKA$|^REFERENCES$/i.test(label))inReferences=true;
+   if(/^METODE(?: PENELITIAN)?$/i.test(label))replaceText(node,'METODE');
+   if(/^KESIMPULAN(?: DAN SARAN)?$/i.test(label))replaceText(node,'KESIMPULAN');
+   if(/^HASIL(?: PENELITIAN)?(?: DAN PEMBAHASAN)?$/i.test(label)){
+    if(!resultsHeadingSeen){
+     const heading=node.cloneNode(true);replaceText(heading,'HASIL PENELITIAN DAN PEMBAHASAN');
+     if(originalSec)body.insertBefore(heading,originalSec);else body.appendChild(heading);
+     count++;resultsHeadingSeen=true;
+    }
+    replaceText(node,'Hasil Penelitian');
+    for(const rr of get(node,'r'))if(get(rr,'t').length)setFont(rr,{bodyFont:'Times New Roman',bodySize:11,headingSize:11},true);
+   }else if(/^PEMBAHASAN$/i.test(label)){
+    replaceText(node,'Pembahasan');
+    for(const rr of get(node,'r'))if(get(rr,'t').length)setFont(rr,{bodyFont:'Times New Roman',bodySize:11,headingSize:11},true);
+   }
+   if(inReferences&&!/^DAFTAR PUSTAKA$|^REFERENCES$/i.test(label)){
+    const pp=first(node,'pPr'),sp=pp&&first(pp,'spacing');
+    if(sp){attr(sp,'line',240);attr(sp,'lineRule','auto');attr(sp,'before',0);attr(sp,'after',0);}
+    if(pp){const ind=first(pp,'ind')||make(tDoc,'ind');if(!ind.parentNode)pp.appendChild(ind);
+     ind.removeAttributeNS(NS.w,'firstLine');attr(ind,'left',720);attr(ind,'hanging',720);}
+   }
+  }
   if(originalSec)body.insertBefore(node,originalSec);else body.appendChild(node);
   count++;
  }
@@ -501,6 +542,16 @@ async function editJournalHeader(tplZip,templateDoc,info,rule,warnings){
   const part=normal('word/'+rel.getAttribute('Target'));if(!tplZip.file(part)||done.has(part))continue;
   done.add(part);
   const h=parse(await tplZip.file(part).async('string'));
+  if(rule.id==='mubtadi'){
+   let edits=0;
+   for(const p of get(h,'p')){
+    const s=textOf(p);
+    if(/^Nama Penulis,? dkk$/i.test(s)){replaceText(p,displayAuthor(info.author));edits++;}
+    else if(/^Judul Penelitian$/i.test(s)){replaceText(p,shortTitle(info.title,rule.headerMaxChars||55));edits++;}
+   }
+   if(edits){tplZip.file(part,serialize(h));count++;}
+   continue;
+  }
   const eligible=get(h,'p').filter(p=>headerTextMatchesRule(textOf(p),key,rule));
   // Do not touch the journal's masthead merely because it contains 'Title'.
   const p=eligible.find(p=>textOf(p).length>5&& !/\b(?:Journal Homepage|ISSN|DOI)\b/i.test(textOf(p)));
@@ -675,6 +726,9 @@ async function safeguardHeaderFooter(tplZip,rule,meta){
     const ts=get(paragraph,'t');if(!ts.length)continue;
     ts[0].textContent=dateReplacement;ts[0].setAttributeNS(NS.xml,'xml:space','preserve');
     for(const t of ts.slice(1))t.textContent='';edited=true;
+   }
+   if(rule.id==='mubtadi' && /^Vol\.\s*3\s*No\.\s*2.*2022$/i.test(s)){
+    replaceText(paragraph,'');edited=true;
    }
    if(rule.id==='sociale' && /Vol\.\s*99.*Month\s*2099/i.test(s)){
     // Keep "SOCIALE" and the paragraph style but clear sample volume/year.
@@ -854,10 +908,20 @@ async function build(articleBuffer,templateBuffer,rule,metadata={}){
  if(rabbaniIndonesiaOnly){info.abstractEn='';info.keywordsEn='';}
  if(!info.title)throw Error('Judul artikel tidak terdeteksi. Isi Judul manual pada formulir.');
  const headingP=bodyEls(tplDoc)[Number(rule.cut)];if(!headingP)throw Error('Letak paragraf isi template berubah.');
+ if(rule.id==='mubtadi'){
+  const els=bodyEls(tplDoc);
+  const checks=[[7,/^JUDUL ARTIKEL ILMIAH/i],[21,/^Abstrak/i],[26,/^Abstract/i],[35,/^PENDAHULUAN/i]];
+  if(checks.some(([i,pat])=>!els[i]||!pat.test(textOf(els[i]))))throw Error('Master MUBTADI tidak sesuai file 2026 yang dipetakan. Gunakan master asli.');
+ }
  const prototype=findPrototype(tplDoc,rule);
  if(rule.id==='rabbani'&&rule.compatMaster==='word2010'&&(!prototype.heading||!prototype.body))throw Error('Master Word2010 RABBANI tidak memiliki contoh format paragraf.');
  const actualRule={...rule,pageWidthTwips:availablePageWidth(tplDoc)};
  const frontCount=replaceFront(tplDoc,rule,info,metadata,warnings)+fillRabbaniWord2010Table(tplDoc,info,metadata,rule,warnings);
+ if(rule.id==='mubtadi'){
+  for(const p of get(bodyEls(tplDoc)[32],'p')){
+   if(/^https:\/\/doi\.org\/10\.19105\/tjpi$/i.test(textOf(p)))replaceText(p,'');
+  }
+ }
  if(rule.id==='nuansa')fitNuansaLongTitle(tplDoc,info,warnings);
  safeEditorDates(tplZip,tplDoc,rule,metadata);
  // This must run BEFORE appendMain, while template prefix indices are stable.
@@ -887,6 +951,12 @@ async function build(articleBuffer,templateBuffer,rule,metadata={}){
  if(!info.abstractEn && !rabbaniIndonesiaOnly)warnings.push('Tidak ada Abstract Inggris di sumber; tidak membuat terjemahan otomatis.');
  if(!info.abstractId)warnings.push('Tidak ada Abstrak Indonesia di sumber; tidak membuat terjemahan otomatis.');
  if(/mabny/.test(rule.id))warnings.push('MABNY membutuhkan abstrak terstruktur; periksa Purpose/Methodology/Findings/Implications/Originality.');
+ if(rule.id==='mubtadi'){
+  if(!info.email)warnings.push('Email penulis belum diisi.');
+  if(!metadata.phone)warnings.push('Nomor WhatsApp penulis belum diisi; jangan mengarang nomor.');
+  if(info.keywordsId.split(/[,;]/).filter(s=>s.trim()).length>5||info.keywordsEn.split(/[,;]/).filter(s=>s.trim()).length>5)warnings.push('MUBTADI membatasi kata kunci maksimal lima.');
+  warnings.push('MUBTADI: periksa sitasi penulis-tahun dan daftar pustaka APA 7 terhadap sumber. Volume/nomor/tahun terbit dan DOI artikel hanya diisi editor.');
+ }
  if(rule.id==='rabbani')warnings.push('RABBANI: hanya abstrak Bahasa Indonesia digunakan sesuai pilihan pengguna. Contoh tanggal penerbitan, volume, nomor, DOI dan jumlah halaman tidak menjadi metadata artikel; periksa hasil di Word 2010.');
  warnings.push('Volume/nomor/tahun/DOI contoh dari template mungkin belum diterbitkan; editor wajib memverifikasi dan melengkapinya sebelum pengiriman.');
  if(headers<Object.keys(rule.header||{}).length)warnings.push('Sebagian running header tidak terpetakan secara otomatis; cek semua halaman di Word.');

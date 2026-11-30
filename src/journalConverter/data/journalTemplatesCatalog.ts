@@ -281,6 +281,140 @@ export const JOURNAL_MASTER_CATALOG: JournalMasterChoice[] = [
   }
 ];
 
+// Grouped for UIN Madura S1 admissions 2026. Missing masters are informational, never selectable.
+export interface JournalFacultyGroup { label:string; entries:Array<{prodi:string;templateId:string|null;candidate?:string}> }
+export const JOURNAL_FACULTY_GROUPS:JournalFacultyGroup[] = [
+  {
+    "label": "Fakultas Tarbiyah dan Ilmu Keguruan (FTIK)",
+    "entries": [
+      {
+        "prodi": "PAI — Pendidikan Agama Islam",
+        "templateId": "rabbani"
+      },
+      {
+        "prodi": "PBA — Pendidikan Bahasa Arab",
+        "templateId": null,
+        "candidate": "ALIBBAA’"
+      },
+      {
+        "prodi": "TBI — Tadris Bahasa Inggris",
+        "templateId": "panyonara"
+      },
+      {
+        "prodi": "MPI — Manajemen Pendidikan Islam",
+        "templateId": null,
+        "candidate": "re-JIEM"
+      },
+      {
+        "prodi": "PGMI — Pendidikan Guru Madrasah Ibtidaiyah",
+        "templateId": "mubtadi"
+      },
+      {
+        "prodi": "PIAUD — Pendidikan Islam Anak Usia Dini",
+        "templateId": "kiddo"
+      },
+      {
+        "prodi": "TIPS — Tadris Ilmu Pengetahuan Sosial",
+        "templateId": "sociale"
+      },
+      {
+        "prodi": "TBIN — Tadris Bahasa Indonesia",
+        "templateId": "ghancaran"
+      },
+      {
+        "prodi": "BKPI — Bimbingan dan Konseling Pendidikan Islam",
+        "templateId": null,
+        "candidate": "Edu Consilium"
+      },
+      {
+        "prodi": "TM — Tadris Matematika",
+        "templateId": null,
+        "candidate": "SETTONG"
+      },
+      {
+        "prodi": "TIPA — Tadris IPA",
+        "templateId": "enasa"
+      }
+    ]
+  },
+  {
+    "label": "Fakultas Syariah",
+    "entries": [
+      {
+        "prodi": "HKI — Hukum Keluarga Islam",
+        "templateId": null,
+        "candidate": "Al-Manhaj"
+      },
+      {
+        "prodi": "HES — Hukum Ekonomi Syariah",
+        "templateId": "alhuquq"
+      },
+      {
+        "prodi": "HTN — Hukum Tata Negara",
+        "templateId": null,
+        "candidate": "As-Shahifah"
+      }
+    ]
+  },
+  {
+    "label": "Fakultas Ekonomi dan Bisnis Islam (FEBI)",
+    "entries": [
+      {
+        "prodi": "PBS / ES — Perbankan Syariah / Ekonomi Syariah",
+        "templateId": "iqtishadia"
+      },
+      {
+        "prodi": "AS — Akuntansi Syariah",
+        "templateId": "shafin"
+      },
+      {
+        "prodi": "MBS — Manajemen Bisnis Syariah",
+        "templateId": "mabny"
+      }
+    ]
+  },
+  {
+    "label": "Fakultas Ushuluddin dan Dakwah (FAUD)",
+    "entries": [
+      {
+        "prodi": "IAT — Ilmu Al-Qur’an dan Tafsir",
+        "templateId": null,
+        "candidate": "REVELATIA"
+      },
+      {
+        "prodi": "KPI — Komunikasi dan Penyiaran Islam",
+        "templateId": "meyarsa"
+      },
+      {
+        "prodi": "ILHA — Ilmu Hadis",
+        "templateId": "elnubuwwah"
+      },
+      {
+        "prodi": "Psikologi Islam",
+        "templateId": null,
+        "candidate": "Jurnal khusus belum terverifikasi"
+      }
+    ]
+  },
+  {
+    "label": "Jurnal lintas fakultas / prodi",
+    "entries": [
+      {
+        "prodi": "Sosial, budaya, dan keislaman",
+        "templateId": "karsa"
+      },
+      {
+        "prodi": "Sosial dan keagamaan Islam",
+        "templateId": "nuansa"
+      },
+      {
+        "prodi": "Pengabdian masyarakat",
+        "templateId": "perdikan"
+      }
+    ]
+  }
+];
+
 export function findJournalMaster(id?: string | null) {
   return JOURNAL_MASTER_CATALOG.find(item => item.id === id);
 }

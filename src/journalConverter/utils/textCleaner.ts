@@ -178,7 +178,7 @@ export function cleanSectionContent(text: string): string {
   // Remove any remaining prefix matching "C. Hasil penelitian:" or similar inline at the very beginning
   cleaned = cleaned.replace(/^(?:[A-E]\.\s*(?:Hasil\s+Penelitian|Pembahasan|Metode\s+Penelitian|Pendahuluan|Kesimpulan(?:\s+dan\s+Saran)?)\s*[:\.\-–—]\s*)/i, '').trim();
 
-  return cleanEnglishParentheses(cleaned);
+  return cleaned;
 }
 
 export interface MethodologyDetectionResult {

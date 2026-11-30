@@ -62,6 +62,7 @@ export default function App({ onGenerationStarted, onArticleComplete, onDownload
   // ZAINNET_LINK7_DUA_MODE_TEMPLATE_V1
   const [articleMode, setArticleMode] = useState<'choose' | 'normal' | 'template'>('choose');
   const [selectedJournalId, setSelectedJournalId] = useState('');
+  const [journalTitleEn,setJournalTitleEn]=useState('');
   const [journalFaculty,setJournalFaculty]=useState('');
   const [mubtadiMasterStatus,setMubtadiMasterStatus]=useState<'checking'|'ready'|'missing'>('checking');
   useEffect(()=>{
@@ -88,9 +89,9 @@ export default function App({ onGenerationStarted, onArticleComplete, onDownload
   const getArticleWord = async (readyArticle: JournalArticle): Promise<Blob> => {
     if (articleMode !== 'template') return buildJournalDocx(readyArticle);
     if (!findJournalMaster(selectedJournalId)) throw new Error('Jurnal belum dipilih.');
-    const key = selectedJournalId + ':' + JSON.stringify(readyArticle);
+    const key = selectedJournalId + ':' + journalTitleEn + ':' + JSON.stringify(readyArticle);
     if (templateCache.current?.key === key) return templateCache.current.blob;
-    const formatted = await buildTemplateArticleWord(readyArticle, selectedJournalId);
+    const formatted = await buildTemplateArticleWord(readyArticle, selectedJournalId, journalTitleEn.trim());
     templateCache.current = { key, blob: formatted.blob };
     setTemplateWarnings(formatted.warnings);
     return formatted.blob;
@@ -391,6 +392,7 @@ export default function App({ onGenerationStarted, onArticleComplete, onDownload
     if (articleMode === 'template' && !findJournalMaster(templateId)) {
       setErrorMsg('Pilih master jurnal yang tersedia terlebih dahulu.'); return;
     }
+    if(findJournalMaster(templateId)?.requiresEnglishTitle&&!journalTitleEn.trim()){setErrorMsg('Isi judul artikel dalam Bahasa Inggris terlebih dahulu.');return;}
     if (templateId==='mubtadi'&&mubtadiMasterStatus!=='ready') { setErrorMsg('Master MUBTADI belum terverifikasi. Jangan lanjutkan sebelum tersedia.'); return; }
     if (generationBusy.current) return; // Prevent double-click / duplicate charge.
     generationBusy.current = true;
@@ -817,15 +819,16 @@ export default function App({ onGenerationStarted, onArticleComplete, onDownload
                 className="text-sm text-blue-700 underline">Kembali ke pilihan</button>
             </div>
             <JournalFacultyPicker faculty={journalFaculty} journalId={selectedJournalId} disabled={isLoading}
-              onFaculty={faculty=>{setJournalFaculty(faculty);setSelectedJournalId('');setMubtadiMasterStatus('checking');templateCache.current=null;}}
-              onJournal={id=>{setSelectedJournalId(id);setMubtadiMasterStatus('checking');templateCache.current=null;}}/>
+              onFaculty={faculty=>{setJournalTitleEn('');setJournalFaculty(faculty);setSelectedJournalId('');setMubtadiMasterStatus('checking');templateCache.current=null;}}
+              onJournal={id=>{setJournalTitleEn('');setSelectedJournalId(id);setMubtadiMasterStatus('checking');templateCache.current=null;}}/>
+            {findJournalMaster(selectedJournalId)?.requiresEnglishTitle&&<label className="mt-4 block text-sm font-bold">Judul artikel Bahasa Inggris (wajib)<input value={journalTitleEn} onChange={e=>{setJournalTitleEn(e.target.value);templateCache.current=null;}} disabled={isLoading} className="mt-1 w-full rounded-lg border border-slate-300 p-3 font-normal" placeholder="Masukkan terjemahan judul yang sudah diperiksa"/></label>}
             {findJournalMaster(selectedJournalId) && (
               <div className="mt-3 rounded-lg bg-emerald-50 border border-emerald-200 p-3 text-sm text-slate-700">
                 <p><strong>Font:</strong> {findJournalMaster(selectedJournalId)?.bodyFont} {findJournalMaster(selectedJournalId)?.bodySize || ''} pt</p>
                 <p><strong>Aturan:</strong> {findJournalMaster(selectedJournalId)?.note}</p>
                 <a target="_blank" rel="noreferrer" className="text-blue-700 underline" download
                   href={`${import.meta.env.BASE_URL}articleTemplates/${findJournalMaster(selectedJournalId)?.docx}`}>
-                  Lihat/unduh master DOCX asli
+                  {findJournalMaster(selectedJournalId)?.bundleEntry?'Unduh paket enam master (ZIP)':'Lihat/unduh master DOCX asli'}
                 </a>
               </div>
             )}
@@ -834,7 +837,7 @@ export default function App({ onGenerationStarted, onArticleComplete, onDownload
             {!selectedJournalId && <p className="text-sm mt-2 text-rose-700">Pilih fakultas lalu template jurnal agar menu unggah skripsi terbuka.</p>}
           </section>
         )}
-        {activeTab === 'upload' && !article && (articleMode === 'normal' || (articleMode === 'template' && !!selectedJournalId && (selectedJournalId!=='mubtadi'||mubtadiMasterStatus==='ready'))) && (
+        {activeTab === 'upload' && !article && (articleMode === 'normal' || (articleMode === 'template' && !!selectedJournalId && (!findJournalMaster(selectedJournalId)?.requiresEnglishTitle || !!journalTitleEn.trim()) && (selectedJournalId!=='mubtadi'||mubtadiMasterStatus==='ready'))) && (
           <div>
             {articleMode === 'normal' && (
               <button type="button" onClick={() => setArticleMode('choose')}

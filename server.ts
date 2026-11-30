@@ -87,7 +87,12 @@ const frontendOrigins = new Set(
 );
 app.use((req, res, next) => {
   const origin = req.headers.origin;
-  if (origin && frontendOrigins.has(origin)) {
+  // The two exact public ZAIN.NET origins may use this dedicated conversion route.
+  // Do not expand the origin allowlist for unrelated APIs.
+  const menu10Origin = req.path === '/api/menu10/convert-pdf' &&
+    (origin === 'https://www.zainnet.store' || origin === 'https://zainnet.store');
+  const allowedOrigin = !!origin && (frontendOrigins.has(origin) || menu10Origin);
+  if (allowedOrigin && origin) {
     res.setHeader('Access-Control-Allow-Origin', origin);
     res.setHeader('Access-Control-Expose-Headers', 'X-Zainnet-AutoFixed');
     res.setHeader('Vary', 'Origin');
@@ -96,7 +101,7 @@ app.use((req, res, next) => {
     res.setHeader('Access-Control-Max-Age', '600');
   }
   if (req.method === 'OPTIONS') {
-    return res.status(origin && !frontendOrigins.has(origin) ? 403 : 204).end();
+    return res.status(origin && !allowedOrigin ? 403 : 204).end();
   }
   next();
 });
@@ -1792,6 +1797,73 @@ function getFileMimeType(fileName: string): string {
   if (ext === '.odt') return 'application/vnd.oasis.opendocument.text';
   return 'application/octet-stream';
 }
+
+// Menu 10: native Poppler avoids PDF.js canvas/worker failures on scanned PDFs.
+// Isolated route: existing PhotoGrid and other PDF clients retain their old API.
+let menu10PdfJobs = 0;
+app.post('/api/menu10/convert-pdf', async (req, res) => {
+  const raw = req.body?.fileBase64;
+  if (typeof raw !== 'string' || !raw || raw.length > 28 * 1024 * 1024) {
+    return res.status(400).json({ error: 'PDF kosong atau melebihi batas server 20 MB.' });
+  }
+  const buffer = Buffer.from(raw, 'base64');
+  if (!buffer.subarray(0, 1024).includes(Buffer.from('%PDF-')) || buffer.length > 20 * 1024 * 1024) {
+    return res.status(400).json({ error: 'Berkas bukan PDF yang valid atau terlalu besar.' });
+  }
+  if (menu10PdfJobs >= 1) {
+    return res.status(503).json({ error: 'Konverter PDF sedang digunakan. Coba kembali.' });
+  }
+  menu10PdfJobs++;
+  let dir: string | undefined;
+  try {
+    const {execFile} = await import('node:child_process');
+    const {promisify} = await import('node:util');
+    const {tmpdir} = await import('node:os');
+    const run = promisify(execFile);
+    dir = await fs.promises.mkdtemp(path.join(tmpdir(), 'zain-menu10-'));
+    const input = path.join(dir, 'input.pdf');
+    await fs.promises.writeFile(input, buffer);
+    const {stdout} = await run('pdfinfo', [input], {timeout: 12000, maxBuffer: 256*1024});
+    const total = Number(stdout.match(/^Pages:\s+(\d+)\s*$/m)?.[1]);
+    if (!Number.isInteger(total) || total < 1 || total > 50) {
+      return res.status(422).json({error:'PDF tidak memiliki halaman yang valid atau melebihi 50 halaman.'});
+    }
+    const scale = Math.min(3, Math.max(1, Number(req.body?.scale) || 2.4));
+    const quality = Math.round(Math.min(95, Math.max(50, Number(req.body?.quality) || 94)));
+    const dpi = Math.round(scale * 72);
+    const dimensions = await run('pdfinfo', ['-f','1','-l',String(total),input], {timeout: 8000,maxBuffer:256*1024});
+    const sizes = [...dimensions.stdout.matchAll(/^Page\s+\d+\s+size:\s+([\d.]+)\s+x\s+([\d.]+)\s+pts/mg)];
+    if (sizes.length !== total) throw new Error('Ukuran halaman tidak terbaca.');
+    const maxSide = Math.max(...sizes.map(m=>Math.max(Number(m[1]),Number(m[2]))));
+    const safeDpi=Math.max(1,Math.min(dpi, Math.floor(4096*72/maxSide)));
+    const prefix = path.join(dir, 'page');
+    await run('pdftoppm', ['-r', String(safeDpi), '-jpeg', '-jpegopt', 'quality='+quality, '-f','1','-l',String(total),input,prefix], {
+      timeout: 70000, maxBuffer: 512*1024
+    });
+    const names = (await fs.promises.readdir(dir)).filter(n => /^page-\d+\.jpg$/i.test(n))
+      .sort((a,b)=>Number(a.match(/\d+/)?.[0])-Number(b.match(/\d+/)?.[0]));
+    if (names.length !== total) throw new Error('Konversi belum menghasilkan semua halaman.');
+    const {loadImage} = await import('@napi-rs/canvas');
+    const pages: any[] = [];
+    let outputBytes=0;
+    for (let i=0;i<names.length;i++) {
+      if (Number(names[i].match(/\d+/)?.[0]) !== i+1) throw new Error('Urutan halaman tidak lengkap.');
+      const jpeg=await fs.promises.readFile(path.join(dir,names[i]));
+      outputBytes+=jpeg.length;
+      if (outputBytes>35*1024*1024) throw new Error('Hasil terlalu besar. Pisahkan PDF menjadi beberapa berkas.');
+      const image=await loadImage(jpeg);
+      if (!image.width || !image.height) throw new Error('Halaman JPEG tidak valid.');
+      pages.push({pageNumber:i+1,width:image.width,height:image.height,dataUrl:'data:image/jpeg;base64,'+jpeg.toString('base64')});
+    }
+    return res.json({success:true,totalPages:total,pages});
+  } catch (error:any) {
+    console.warn('[Menu10] Native conversion failed:',error?.code || error?.name || 'error');
+    return res.status(500).json({error:'Konverter PDF server gagal. Coba kembali atau gunakan pembaca browser.'});
+  } finally {
+    if (dir) await fs.promises.rm(dir,{recursive:true,force:true}).catch(()=>{});
+    menu10PdfJobs--;
+  }
+});
 
 // API: High-speed server-side PDF to JPG conversion with text extraction
 app.post('/api/convert-pdf-to-jpg', async (req, res) => {

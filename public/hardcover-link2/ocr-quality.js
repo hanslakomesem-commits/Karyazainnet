@@ -1,5 +1,5 @@
 // Smart OCR V5: conservative source-only character and identity checks.
-export const TRANSLIT_GROUPS=['aā','iī','uū','hḥ','sṣśšṡ','tṭṯ','dḍḏ','zẓż','gġ','‘’ʿʾ'];
+export const TRANSLIT_GROUPS=['aā','iī','uū','hḥ','sṣṡ','tṭṯ','dḍḏ','zẓż','gġ','‘’ʿʾ'];
 export const AMBIGUOUS_GROUPS=['QO','qo','Il1','O0','B8','S5','Z2','G6'];
 export function translitVariants(ch){
  const low=ch.toLowerCase();
@@ -22,7 +22,7 @@ export function allowedTitleCorrection(before,after){
 }
 export function parseStudentNumber(lines){
  const rows=lines.map(x=>String(x??'').normalize('NFC').trim()).filter(Boolean);
- const label=/^(?:N\s*\.?\s*[IP1]\s*\.?\s*M\.?|NO\.?\s*INDUK|رقم\s+(?:قيد\s+)?الطالب)\s*[:.\-]?\s*(.*)$/iu;
+ const label=/^(?:N\s*\.?\s*[IP1]\s*\.?\s*M\.?|NO\.?\s*INDUK|رقم\s+(?:قيد\s+)?الطالب)(?=\s|[:.\-\d٠-٩۰-۹]|$)\s*[:.\-]?\s*(.*)$/iu;
  for(let i=0;i<rows.length;i++){
   const m=rows[i].match(label);if(!m)continue;
   const raw=(m[1]||rows[i+1]||'').trim();

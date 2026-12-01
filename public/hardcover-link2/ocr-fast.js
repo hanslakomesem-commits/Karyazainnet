@@ -5,7 +5,7 @@ import {abortIfNeeded} from './ocr-quality.js?v=5.0';
  * Worker bilingual Indonesia + Inggris dipakai ulang sepanjang sesi, juga untuk PDF scan.
  */
 import {COVER_ZONES,zoneBounds} from './ocr-zones.js?v=5.0';
-let worker=null,workerLanguage=null,loadingPromise=null;
+let worker=null,workerLanguage=null,loadingPromise=null,generation=0;
 let onProgress=()=>{};
 export function setOCRProgress(cb){onProgress=typeof cb==='function'?cb:()=>{};}
 function stage(message){try{onProgress(message);}catch{}}
@@ -23,7 +23,7 @@ const STATUSES={
   'recognizing text':'Mengenali tulisan'
 };
 export async function resetOCR(){
-  const old=worker;worker=null;workerLanguage=null;loadingPromise=null;
+  generation++;const old=worker;worker=null;workerLanguage=null;loadingPromise=null;
   if(old)try{await deadline(old.terminate(),6000,'Menutup worker OCR');}catch{}
 }
 export async function getOCRWorker(lang='ind+eng'){
@@ -32,6 +32,7 @@ export async function getOCRWorker(lang='ind+eng'){
   if(loadingPromise){try{await loadingPromise;}catch{}if(worker && workerLanguage===lang)return worker;}
   if(worker)await resetOCR();
   stage('Menyiapkan model OCR lokal (penggunaan pertama dapat lebih lama)');
+  const requestGeneration=generation;
   const promise=globalThis.Tesseract.createWorker(lang,1,{logger(message){
     const label=STATUSES[message.status]||message.status||'Memproses OCR';
     const percent=Number.isFinite(message.progress)?` ${Math.round(message.progress*100)}%`:'';
@@ -40,6 +41,7 @@ export async function getOCRWorker(lang='ind+eng'){
   loadingPromise=promise;
   try{
     const next=await deadline(promise,90000,'Mengunduh/memuat model OCR');
+    if(requestGeneration!==generation){try{await next.terminate();}catch{}throw Error('Worker OCR lama sudah dibatalkan.');}
     worker=next;workerLanguage=lang;stage('Model siap dan dipakai ulang');return next;
   }catch(e){promise.then(w=>w.terminate()).catch(()=>{});throw Error(`Model OCR gagal dimuat: ${e.message}`);}
   finally{if(loadingPromise===promise)loadingPromise=null;}
@@ -131,7 +133,7 @@ export async function recognizeLocalResult(blob,{lang='ind+eng',isPrepared=false
     const result=await deadline(reader.recognize(prepared,{}, {text:true,blocks:true,hocr:true}),42000,'Pengenalan tulisan');
     abortIfNeeded(signal);
     return {text:String(result?.data?.text||''),confidence:Number(result?.data?.confidence),data:result?.data||{},preparedImage:prepared};
-  }catch(error){await resetOCR();throw Error(`OCR gagal: ${error.message}`);}
+  }catch(error){if(worker===reader)await resetOCR();throw Error(`OCR gagal: ${error.message}`);}
 }
 export async function recognizeLocal(blob,{detail=false,isPrepared=false}={}){
   // Kontrak lama dipertahankan untuk kompatibilitas.

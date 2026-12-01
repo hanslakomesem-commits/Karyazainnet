@@ -30,7 +30,7 @@ export function decideItalic(votes){
  const negative=good.filter(v=>v.italic-v.normal>=.045).length;
  return positive>=2&&positive>=negative+2&&positive/good.length>=.65;
 }
-function glyphMask(image,box){
+export function glyphMask(image,box){
  const W=image.width,H=image.height,d=image.data;
  const x0=Math.max(0,Math.floor(box.x0)),y0=Math.max(0,Math.floor(box.y0)),x1=Math.min(W,Math.ceil(box.x1)),y1=Math.min(H,Math.ceil(box.y1));
  if(x1-x0<4||y1-y0<9||x1-x0>180||y1-y0>200)return null;
@@ -59,7 +59,7 @@ function distance(a,b){
  let diff=0;for(let i=0;i<a.values.length;i++)diff+=Math.abs(a.values[i]-b.values[i]);
  return diff/a.values.length+Math.min(.16,Math.abs(Math.log(a.aspect/b.aspect))*.16);
 }
-function createMatcher(){
+export function createMatcher(){
  const canvas=document.createElement('canvas');canvas.width=100;canvas.height=100;
  const ctx=canvas.getContext('2d',{willReadFrequently:true});if(!ctx)throw Error('Canvas OCR tidak tersedia');
  const cache=new Map();
@@ -68,7 +68,7 @@ function createMatcher(){
   const out=[];
   for(const family of fonts)for(const weight of ['normal','bold']){
    ctx.fillStyle='#fff';ctx.fillRect(0,0,100,100);
-   ctx.fillStyle='#000';ctx.font=(italic?'italic ':'normal ')+weight+' 58px "'+family+'"';ctx.textAlign='center';ctx.textBaseline='alphabetic';ctx.fillText(ch,50,77);
+   ctx.fillStyle='#000';ctx.font=(italic?'italic ':'normal ')+weight+' 58px '+(family==='serif'?family:'"'+family+'"');ctx.textAlign='center';ctx.textBaseline='alphabetic';ctx.fillText(ch,50,77);
    const mask=glyphMask(ctx.getImageData(0,0,100,100),{x0:4,y0:4,x1:96,y1:96});if(mask)out.push(mask);
   }
   cache.set(key,out);return out;
@@ -79,7 +79,18 @@ export function applyVisualWords(value,words,{italic=false}={}){
  const text=String(value??'');const tokens=[...text.matchAll(/\S+/gu)];if(!tokens.length)return null;
  const starts=[];
  for(let i=0;i<=words.length-tokens.length;i++)if(tokens.every((t,j)=>clean(t[0])===clean(words[i+j].original)))starts.push(i);
- if(starts.length!==1)return null;
+ if(starts.length!==1){
+  if(starts.length>1)return null;
+  // Recover uniquely aligned character streams when OCR merely splits or joins a word.
+  const stream=words.flatMap((w,i)=>Array.from(clean(w.original)).filter(ch=>! /\s/u.test(ch)).map((ch,k)=>({ch,i,k})));
+  const target=Array.from(text).filter(ch=>! /\s/u.test(ch));
+  const matches=[];for(let i=0;i<=stream.length-target.length;i++){if(target.every((ch,j)=>ch===stream[i+j].ch))matches.push(i);if(matches.length>1)return null;}
+  if(matches.length!==1)return null;
+  let index=matches[0],changes=0,italicWords=0;const segments=[],seen=new Set();
+  const push=(ch,it)=>{if(segments.at(-1)?.italic===it)segments.at(-1).text+=ch;else segments.push({text:ch,italic:it});};
+  for(const ch of Array.from(text)){if(/\s/u.test(ch)){push(ch,false);continue;}const ref=stream[index++],w=words[ref.i],candidate=Array.from(w.corrected||w.original)[ref.k]||ch;const replacement=allowedTitleCorrection(ch,candidate)?candidate:ch;if(replacement!==ch)changes++;const it=italic&&(Array.isArray(w.italicMask)?w.italicMask[ref.k]===true:w.italic===true);if(it&&!seen.has(ref.i))italicWords++;seen.add(ref.i);push(replacement,it);}
+  return {text:segments.map(s=>s.text).join(''),segments,changes,italicWords,uncertain:[...seen].reduce((n,i)=>n+(words[i].uncertain||0),0)};
+ }
  const segments=[];let cursor=0,changes=0,italicWords=0,uncertain=0;
  const push=(text,ital)=>{if(!text)return;if(segments.at(-1)?.italic===ital)segments.at(-1).text+=text;else segments.push({text,italic:ital});};
  for(const [i,token] of tokens.entries()){
@@ -156,8 +167,8 @@ export async function inspectOCRTypography(ocr,signal){
    }).join('');
    const font=String(word.font_name||word.fontName||'');
    const explicit=word.is_italic===true||/(?:italic|oblique|kursiv)/iu.test(font);
-   const whole=explicit||decideItalic(votes);const mixed=italicMask.includes(true)&&italicMask.includes(false);
-   results.push({original,corrected,uncertain,suggestions,italic:whole||italicMask.includes(true),italicMask:mixed?chars.map((_,i)=>italicMask[i]===true):undefined});
+   const whole=explicit||decideItalic(votes);const partial=!explicit&&italicMask.includes(true)&&(!whole||italicMask.includes(false));
+   results.push({original,corrected,uncertain,suggestions,italic:whole||italicMask.includes(true),italicMask:partial?chars.map((_,i)=>italicMask[i]===true):undefined});
   }
   return results;
  }finally{matcher?.close();if(canvas)canvas.width=canvas.height=0;bitmap?.close?.();}

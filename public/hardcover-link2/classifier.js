@@ -93,13 +93,13 @@ export function categorize(lines, hints=[]){
  const kindIndex=findIndex(TYPES);const kind=kindIndex>=0?txt[kindIndex]:'';
  const studentNumber=parseStudentNumber(txt);const nim=studentNumber.value;if(studentNumber.ambiguous)warnings.push('NIM/NPM tidak terbaca utuh; jangan menebak angka. Periksa sumber.');
  const olehIndex=findIndex(/^(?:OLEH|WRITTEN\s+BY|PREPARED\s+BY|SUBMITTED\s+BY|BY)\s*[:.]?(?:\s+.+)?$/u);
- let nama=olehIndex>=0?getAfter(olehIndex,/^(?:OLEH|WRITTEN\s+BY|PREPARED\s+BY|SUBMITTED\s+BY)\s*[:.]?\s*/iu):'';
+ let nama=olehIndex>=0?getAfter(olehIndex,/^(?:OLEH|WRITTEN\s+BY|PREPARED\s+BY|SUBMITTED\s+BY|BY)\s*[:.]?\s*/iu):'';
  if(nama&&/^(NIM|NAMA|SKRIPSI|TESIS|THESIS|WRITTEN\s+BY)/iu.test(nama))nama='';
  if(nama&&olehIndex>=0){const first=txt[olehIndex].replace(/^(?:OLEH|WRITTEN\s+BY|PREPARED\s+BY|SUBMITTED\s+BY|BY)\s*[:.]?\s*/iu,'').trim();const start=olehIndex+(first?1:2);if(/^\p{L}[\p{L}\p{M} .’'’-]{1,70}$/u.test(txt[start]||'')&&/^N\s*\.?\s*[IP1]\s*\.?\s*M\b/iu.test(txt[start+1]||'')&&!TYPES.test(txt[start]))nama+=' '+txt[start];}
  if(!nama){const namaIndex=findIndex(/^NAMA\s*[:.]/u);if(namaIndex>=0)nama=getAfter(namaIndex,/^NAMA\s*[:.]\s*/iu);}
- const prodiIndex=findIndex(/^(?:PROGRAM\s+STUDI|PRODI|JURUSAN)\b/iu);
- const fakultasIndex=findIndex(/^FAKULTAS\b/iu);
- const footerStart=kindIndex>=0?kindIndex+1:0;
+ const footerStart=kindIndex>=0?kindIndex+1:olehIndex>=0?olehIndex+1:0;
+ const prodiIndex=upper.findIndex((line,i)=>i>=footerStart&&/^(?:PROGRAM\s+STUDI|PRODI|JURUSAN)\b/iu.test(line));
+ const fakultasIndex=upper.findIndex((line,i)=>i>=footerStart&&/^FAKULTAS\b/iu.test(line));
  const englishProdi=upper.findIndex((line,i)=>i>=footerStart&&
    (/^(?:DEPARTMENT\s+OF|STUDY\s+PROGRAM\s+(?:OF|IN)|PROGRAM\s+OF)\s+\S/iu.test(line)||
     /\b(?:STUDY\s+PROGRAM|TEACHING\s+LEARNING\s+PROGRAM|EDUCATION\s+PROGRAM|LANGUAGE\s+PROGRAM|DEPARTMENT)$/iu.test(line)));
@@ -113,7 +113,22 @@ export function categorize(lines, hints=[]){
  // Prefer complete institution text in the bottom block, including continued lines.
  const campus=campusIdentity(kindIndex>=0?txt.slice(kindIndex+1):olehIndex>=0?txt.slice(olehIndex+1):txt),universitas=campus.universitas,kota=campus.kota;
  if(institutionLooksIncomplete(universitas))warnings.push('Nama kampus mungkin terpotong. Bandingkan baris kampus dengan tulisan pada logo.');
- let date='';for(let i=upper.length-1;i>=0;i--){if(new RegExp(`^(?:${MONTHS})\\s+\\d{4}$|^\\d{4}$`,'iu').test(upper[i])){date=txt[i];break;}}
+ let date='';for(let i=upper.length-1;i>=0;i--){if(new RegExp(`^(?:${MONTHS})\\s+\\d{4}$|^\\d{4}$`,'iu').test(upper[i])){date=txt[i];if(/^\d{4}$/u.test(date)&&new RegExp('^(?:'+MONTHS+')}}
+ const boundary=kindIndex>=0?kindIndex:olehIndex>=0?olehIndex:txt.findIndex(x=>/^(?:N\s*\.?\s*[IP1]\s*\.?\s*M|PROGRAM\s+STUDI|FAKULTAS)\b/iu.test(x));
+ if(boundary<0)warnings.push('Batas judul tidak terdeteksi; periksa jumlah baris asli.');
+ let titleCandidates=txt.slice(0,boundary>=0?boundary:Math.min(8,txt.length));
+ if(!titleCandidates.length && kindIndex===0){
+  const nextKind=upper.findIndex((t,i)=>i>0&&TYPES.test(t));
+  if(nextKind>1)titleCandidates=txt.slice(1,nextKind);
+ }
+ titleCandidates=titleCandidates.filter(s=> !/^KEMENTERIAN\b/iu.test(s));
+ const judul=titleCandidates.join('\n');
+ const missing=[['judul',judul],['nama',nama],['nim',nim],['prodi',prodi],['universitas',universitas],['jenis_dokumen',kind],['bulan_tahun',date]].filter(([,v])=>!v).map(([k])=>k);
+ if(missing.length)warnings.push('Periksa kolom belum terdeteksi: '+missing.join(', ')+'. Ekstraksi lokal tidak menebak isinya.');
+ warnings.push('Teks PDF/Word dibaca tanpa Gemini. Periksa italic dan ejaan pada editor sebelum ekspor.');
+ return {judul,nama,nim,prodi,fakultas,universitas,kota,bahasa:detectCoverLanguage(txt),jenis_dokumen:kind,bulan_tahun:date,bulan:(date.match(new RegExp(MONTHS,'iu'))||[])[0]||'',tahun:(date.match(/\d{4}/u)||[])[0]||'',title_segments:judul?[{text:judul,italic:false}]:[],warnings};
+}
+,'iu').test(txt[i-1]||''))date=txt[i-1]+' '+date;break;}}
  const boundary=kindIndex>=0?kindIndex:olehIndex>=0?olehIndex:txt.findIndex(x=>/^(?:N\s*\.?\s*[IP1]\s*\.?\s*M|PROGRAM\s+STUDI|FAKULTAS)\b/iu.test(x));
  if(boundary<0)warnings.push('Batas judul tidak terdeteksi; periksa jumlah baris asli.');
  let titleCandidates=txt.slice(0,boundary>=0?boundary:Math.min(8,txt.length));

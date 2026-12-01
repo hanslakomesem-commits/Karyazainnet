@@ -76,7 +76,7 @@ export const JournalPreview: React.FC<JournalPreviewProps> = ({
   const renderParagraphWithFootnotes = (textBlock: string, sectionId: string) => {
     if (!textBlock) return null;
 
-    const cleanedBlock = cleanSectionContent(textBlock);
+    const cleanedBlock = article.extractive?textBlock:cleanSectionContent(textBlock);
     const paragraphs = cleanedBlock
       .split(/\n+/)
       .map((p) => p.trim())

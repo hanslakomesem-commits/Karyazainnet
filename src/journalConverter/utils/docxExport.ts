@@ -476,7 +476,7 @@ export async function buildJournalDocx(article: JournalArticle): Promise<Blob> {
       })
     );
 
-    const cleanedText = cleanSectionContent(contentText);
+    const cleanedText = article.extractive?contentText:cleanSectionContent(contentText);
     const paras = createFormattedParagraphs(cleanedText, sectionKey, isFirst);
     docChildren.push(...paras);
   };

@@ -1,4 +1,5 @@
-import { DocItem, ParsedDoc } from './docx-engine';
+import type { DocItem, ParsedDoc } from './docx-engine';
+import {resolveLink6Notes,bibliographyHeading,bibliographyEnd,normalizeChapterHeading} from './link6Quality';
 
 const STOP = new Set(
   `yang dan di ke dari pada untuk dengan dalam ini itu adalah sebagai atau oleh akan telah dapat juga karena agar maka namun serta suatu tersebut menjadi lebih tidak ada antara bagi terhadap tentang yaitu yakni saat bila jika sudah masih sangat mereka kami kita saya ia dia para setiap sampai setelah sebelum melalui selama berupa tanpa ketika dimana sehingga merupakan dilakukan melakukan penelitian peneliti hasil berdasarkan data digunakan menggunakan memiliki mengenai terkait secara hal bagian adanya menjadi dibuat memperoleh memberikan menunjukkan diketahui mengetahui menurut bahwa terhadap`.split(
@@ -402,39 +403,14 @@ function refTokens(s: string) {
     .filter(x => x.length > 2 && !REF_STOP.has(x) && !/^\d+$/.test(x));
 }
 
-function cleanFootnoteRef(s: string) {
-  let t = norm(s)
-    .replace(/^[\d\s.]+(?=[A-ZÀ-Ý])/, '')
-    .replace(/\b(?:hlm|hal|halaman|p|pp)\.?\s*\d+(?:[-–]\d+)?\b/gi, '')
-    .replace(/,?\s*\d+(?:[-–]\d+)?\.?$/, '')
-    .replace(/\s+([,.;:])/g, '$1')
-    .replace(/([,.;:])(?=\S)/g, '$1 ')
-    .replace(/\s{2,}/g, ' ')
-    .trim();
-  return t.replace(/[;,]\s*$/, '').trim();
-}
 
-function resolveFootnoteText(doc: ParsedDoc, id: string | number) {
-  const t = norm(doc.footnotes.get(String(id)) || '');
-  if (!t) return '';
-  if (/^ibid(?:em)?\b/i.test(t)) {
-    const n = Number(id);
-    if (Number.isFinite(n)) {
-      for (let k = n - 1; k >= 0; k--) {
-        const prev = norm(doc.footnotes.get(String(k)) || '');
-        if (prev && !/^ibid(?:em)?\b/i.test(prev)) return prev;
-      }
-    }
-  }
-  return t;
-}
 
 function biblioCandidates(items: DocItem[], start: number) {
   if (start < 0) return [];
   let end = items.length;
   for (let i = start + 1; i < items.length; i++) {
     const t = norm(items[i].text);
-    if (/^(LAMPIRAN\b|PERNYATAAN KEASLIAN|BIODATA|RIWAYAT HIDUP)/i.test(t)) {
+    if (bibliographyEnd(t)) {
       end = i;
       break;
     }
@@ -442,8 +418,8 @@ function biblioCandidates(items: DocItem[], start: number) {
   const out: { i: number; text: string; tokens: Set<string> }[] = [];
   for (let i = start + 1; i < end; i++) {
     const t = norm(items[i].text);
-    if (items[i].type !== 'p' || wc(t) < 4) continue;
-    if (/\b(?:19|20)\d{2}\b/.test(t) || /^UNDANG[- ]UNDANG/i.test(t) || wc(t) >= 8) {
+    if (items[i].type !== 'p' || !t || /^\d+$/.test(t) || bibliographyHeading(t)) continue;
+    if (t.length > 2) {
       out.push({ i, text: t, tokens: new Set(refTokens(t)) });
     }
   }
@@ -456,59 +432,28 @@ function overlapScore(a: Set<string>, b: Set<string>) {
   return hit;
 }
 
-function chooseBiblio(doc: ParsedDoc, start: number, maxRefs: number, selectedIndices: number[]) {
-  const items = doc.items || [];
-  const refs = biblioCandidates(items, start);
-  const usedIds: string[] = [];
-  const seenIds = new Set<string>();
-
-  for (const i of selectedIndices) {
-    for (const id of items[i]?.footnoteIds || []) {
-      const k = String(id);
-      if (!seenIds.has(k)) {
-        seenIds.add(k);
-        usedIds.push(k);
-      }
-    }
+function chooseBiblio(doc: ParsedDoc, start: number, _maxRefs: number, selectedIndices: number[]) {
+  const refs=biblioCandidates(doc.items,start);
+  const ids=[...new Set(selectedIndices.flatMap(i=>doc.items[i]?.footnoteIds||[]))];
+  const notes=resolveLink6Notes(doc.items,doc.footnotes);
+  const picked=new Set<number>();
+  let uncertain=!ids.length;
+  for(const id of ids){
+    const raw=notes.get(id)?.text;
+    if(!raw){uncertain=true;continue;}
+    // Primary field data do not require a fabricated published reference.
+    if(/^(?:wawancara|observasi|hasil\s+pra\s*penelitian|hasil\s+penelitian)\b/i.test(raw))continue;
+    const ft=new Set(refTokens(raw));
+    const years=raw.match(/\b(?:18|19|20)\d{2}\b/g)||[];
+    const candidates=refs.map(r=>({...r,score:overlapScore(ft,r.tokens)})).filter(r=>r.score>=3&&(!years.length||years.some(y=>r.text.includes(y)))).sort((x,y)=>y.score-x.score);
+    if(candidates.length&&(!candidates[1]||candidates[0].score>candidates[1].score))picked.add(candidates[0].i);
+    else uncertain=true;
   }
-
-  const selected: { index?: number; virtual?: boolean; text?: string; role: string; source: string }[] = [];
-  const seenRef = new Set<string>();
-
-  if (usedIds.length) {
-    for (const id of usedIds) {
-      const raw = resolveFootnoteText(doc, id);
-      if (!raw) continue;
-      const ft = new Set(refTokens(raw));
-      let best: any = null;
-      for (const r of refs) {
-        const score = overlapScore(ft, r.tokens) + (Array.from(ft).some(x => /^20\d{2}$/.test(x) && r.text.includes(x)) ? 1 : 0);
-        if (!best || score > best.score) best = { ...r, score };
-      }
-      if (best && best.score >= 2) {
-        if (!seenRef.has('i:' + best.i)) {
-          seenRef.add('i:' + best.i);
-          selected.push({ index: best.i, role: 'bibliography', source: 'Sinkron Footnote' });
-        }
-      } else {
-        const text = cleanFootnoteRef(raw);
-        const key = 'v:' + text.toLowerCase();
-        if (text && text.length > 8 && !seenRef.has(key)) {
-          seenRef.add(key);
-          selected.push({ virtual: true, text, role: 'bibliography', source: 'Footnote' });
-        }
-      }
-    }
-    return selected.sort((a, b) => {
-      const ta = a.virtual ? a.text! : items[a.index!]?.text || '';
-      const tb = b.virtual ? b.text! : items[b.index!]?.text || '';
-      return ta.localeCompare(tb, 'id', { sensitivity: 'base' });
-    });
-  }
-
-  return refs.slice(0, maxRefs).map(r => ({ index: r.i, role: 'bibliography', source: 'Daftar Pustaka' }));
+  // Preserve original bibliography when matching is uncertain, rather than invent or omit citations.
+  const kept=uncertain||!picked.size?refs:refs.filter(r=>picked.has(r.i));
+  const unique=[...new Map(kept.map(r=>[norm(r.text).toLowerCase(),r])).values()];
+  return unique.sort((x,y)=>x.text.localeCompare(y.text,'id',{sensitivity:'base'})).map(r=>({index:r.i,role:'bibliography',source:uncertain?'Daftar pustaka asli — perlu verifikasi sitasi':'Sinkron Footnote'}));
 }
-
 export function isTocStyle(item: DocItem) {
   return /^(?:TOC|DAFTARISI|CONTENTS?)\s*\d*$/i.test((item?.style || '').replace(/\s+/g, ''));
 }
@@ -575,7 +520,7 @@ function bestIndex(items: DocItem[], regexes: RegExp[], from = 0, to = items.len
 }
 
 function chapterNum(t: string) {
-  const m = norm(t).match(/^BAB\s+([IVXLCDM]+|\d+)\b/i);
+  const m = normalizeChapterHeading(norm(t)).match(/^BAB\s+([IVXLCDM]+|\d+)\b/i);
   if (!m) return 0;
   if (/^\d+$/.test(m[1])) return +m[1];
   const vals: Record<string, number> = { I: 1, V: 5, X: 10, L: 50, C: 100, D: 500, M: 1000 };
@@ -746,7 +691,7 @@ function detectFallbackBlocks(items: DocItem[], chapterStarts: any[]): ThesisBlo
         end = i;
         break;
       }
-      if (f.role !== 'conclusion' && /^(?:DAFTAR\s+PUSTAKA|REFERENSI|BIBLIOGRAFI)$/i.test(norm(items[i]?.text || ''))) {
+      if (f.role !== 'conclusion' && bibliographyHeading(norm(items[i]?.text || ''))) {
         end = i;
         break;
       }
@@ -799,7 +744,7 @@ function findActualAbstract(items: DocItem[]) {
 function findActualBiblio(items: DocItem[]) {
   const hits: { i: number; s: number }[] = [];
   for (let i = 0; i < items.length; i++) {
-    if (/^(?:DAFTAR\s+PUSTAKA|REFERENSI|BIBLIOGRAFI)$/i.test(norm(items[i]?.text || ''))) {
+    if (bibliographyHeading(norm(items[i]?.text || ''))) {
       hits.push({ i, s: candidateScore(items, i, 'major') + (i / items.length) * 20 });
     }
   }
@@ -961,7 +906,7 @@ function isThesisTitleDeclaration(text: string) {
     );
     // Sesuai revisi: 2 paragraf terakhir pada BAB I A. Konteks Penelitian jangan diambil,
     // karena 2 paragraf terakhir sudah mengarah ke file skripsi aslinya (penegasan judul skripsi).
-    const trimmedCand = rawCand.length > 2 ? rawCand.slice(0, -2) : rawCand;
+    const trimmedCand = rawCand;
     const cand = trimmedCand.filter(i => !isThesisTitleDeclaration(items[i].text));
     const must = cand.slice(0, Math.min(2, cand.length));
     const chosen = chooseOrdered(items, cand, budgets.intro, kwSet, 'intro', must);
@@ -999,7 +944,7 @@ function isThesisTitleDeclaration(text: string) {
 
     for (const i of cand) {
       const t = norm(items[i].text);
-      if (/^(?:DAFTAR\s+PUSTAKA|REFERENSI|BIBLIOGRAFI)$/i.test(t)) break;
+      if (bibliographyHeading(t)) break;
 
       // Filter out sub-headings: "A. Kesimpulan", "A. Saran", "B. Saran", "Saran", etc.
       // Sesuai revisi: "saran: A. Saran di hapus saja cukup langsung ke isi saranya nya"

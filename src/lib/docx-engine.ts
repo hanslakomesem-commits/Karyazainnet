@@ -1,4 +1,5 @@
 import JSZip from 'jszip';
+import {resolveLink6Notes,normalizeChapterHeading,assertSameNotes} from './link6Quality';
 
 const W = 'http://schemas.openxmlformats.org/wordprocessingml/2006/main';
 const R = 'http://schemas.openxmlformats.org/officeDocument/2006/relationships';
@@ -45,7 +46,7 @@ function q(root: Element | Document, local: string): Element[] {
 }
 
 function getText(node: Element): string {
-  return q(node, 't').map(x => x.textContent || '').join('');
+  return Array.from(node.getElementsByTagNameNS(W,'*')).filter(x=>['t','tab','br','cr'].includes(x.localName)).map(x=>x.localName==='t'?x.textContent||'':' ').join('');
 }
 
 function getBoldRatio(p: Element): number {
@@ -110,7 +111,7 @@ function cloneItem(node: Element, index: number): DocItem {
   return {
     index,
     type: isTbl ? 'table' : 'p',
-    text: norm(getText(node)),
+    text: normalizeChapterHeading(norm(getText(node))),
     xml: ser().serializeToString(node),
     style: !isTbl ? styleId(node) : '',
     boldRatio: !isTbl ? getBoldRatio(node) : 0,
@@ -341,7 +342,7 @@ function forceRuns(doc: Document, p: Element, role: string) {
     }
 
     // Preserve existing italic if present
-    const hasItalic = [...rPr.children].some(n => n.localName === 'i' || n.localName === 'iCs');
+    const hasItalic = [...rPr.children].some(n => (n.localName === 'i' || n.localName === 'iCs') && !['0','false','off'].includes(n.getAttributeNS(W,'val')||''));
     const existingRStyle = [...rPr.children].find(n => n.localName === 'rStyle');
 
     // Remove elements to rebuild in strict schema order
@@ -384,6 +385,7 @@ function normalizeTextNodes(p: Element, role: string) {
     const t=wEl(p.ownerDocument,'t');t.setAttributeNS('http://www.w3.org/XML/1998/namespace','xml:space','preserve');t.textContent=' ';tab.replaceWith(t);
   }
   for (const br of [...q(p, 'br')]) {
+    if ((br.getAttributeNS(W,'type')||br.getAttribute('w:type')) === 'page') { br.remove(); continue; }
     if (!(br.getAttributeNS(W, 'type') || br.getAttribute('w:type'))) {
       const t=wEl(p.ownerDocument,'t');
       t.setAttributeNS('http://www.w3.org/XML/1998/namespace','xml:space','preserve');
@@ -397,7 +399,7 @@ function normalizeTextNodes(p: Element, role: string) {
       .replace(/\u00a0/g, ' ')
       .replace(/[\u00ad\ufffe]/g, '')
       .replace(/[ \t]{2,}/g, ' ');
-    v = v.replace(/\s+([,.;:!?])/g, '$1').replace(/([,.;:!?])(?=[A-Za-zÀ-ÿ])/g, '$1 ');
+    // Keep original punctuation: URLs, DOI, abbreviations and transliteration must not be rewritten.
     t.textContent = v;
     t.setAttributeNS('http://www.w3.org/XML/1998/namespace','xml:space','preserve');
   }
@@ -722,7 +724,7 @@ function normalizeNoteParagraph(p:Element){
   for(const t of q(run,'t'))t.setAttributeNS('http://www.w3.org/XML/1998/namespace','xml:space','preserve');
  }
 }
-async function normalizeArticleFootnotes(zip:JSZip,doc:Document,body:Element,sect:Element){
+async function normalizeArticleFootnotes(zip:JSZip,doc:Document,body:Element,sect:Element,resolved?:Map<string,{text:string,baseId:string}>){
  const refs=q(body,'footnoteReference');
  const notePath='word/footnotes.xml',file=zip.file(notePath);
  if(!file){
@@ -740,7 +742,21 @@ async function normalizeArticleFootnotes(zip:JSZip,doc:Document,body:Element,sec
  for(const [i,ref] of refs.entries()){
   const id=ref.getAttributeNS(W,'id')||'',original=source.get(id);
   if(!original)throw Error('Isi footnote sumber '+id+' tidak ditemukan. Artikel tidak diekspor agar rujukan tidak hilang.');
-  const note=original.cloneNode(true) as Element;
+  const replacement=resolved?.get(id);
+  if(resolved&&!replacement)throw Error('Footnote '+id+' tidak memiliki sumber lengkap atau singkatan rujukan ambigu.');
+  const base=replacement?source.get(replacement.baseId):original;
+  if(!base)throw Error('Sumber rujukan sebelumnya tidak ditemukan.');
+  const note=base.cloneNode(true) as Element;
+  if(replacement&&replacement.text!==norm(getText(note))){
+    const textNodes=q(note,'t');
+    const existing=textNodes.map(t=>t.textContent||'').join('');
+    if(norm(existing)!==existing.trim())throw Error('Footnote '+id+' perlu pemeriksaan manual sebelum nomor halaman diubah.');
+    const target=replacement.text;
+    let prefix=0;while(prefix<existing.length&&prefix<target.length&&existing[prefix]===target[prefix])prefix++;
+    let pos=0,changed=false;
+    for(const t of textNodes){const old=t.textContent||'';if(!changed&&pos+old.length>=prefix){t.textContent=old.slice(0,Math.max(0,prefix-pos))+target.slice(prefix);changed=true;}else if(changed)t.textContent='';pos+=old.length;}
+    if(!changed)throw Error('Teks footnote tidak dapat dipertahankan.');
+  }
   note.setAttributeNS(W,'w:id',String(i+1));
   note.removeAttributeNS(W,'type');
   // A custom marker is not a standard Word numbered footnote. Do not silently
@@ -911,7 +927,7 @@ export async function buildArticleDocx(
 
   // 3. Clean section properties and footer with exact schema ordering
   const sect = buildCleanSect(doc);
-  await normalizeArticleFootnotes(zip,doc,body,sect);
+  await normalizeArticleFootnotes(zip,doc,body,sect,resolveLink6Notes(docData.items,docData.footnotes));
   await ensureFooter(zip, doc, sect);
   body.appendChild(sect);
 
@@ -934,7 +950,20 @@ export async function buildArticleDocx(
 }
 
 // Apply the same note placement after a journal master has replaced section properties.
-export async function normalizeLink6JournalFootnotes(word:Blob):Promise<Blob>{
+export async function link6NoteSnapshot(word:Blob):Promise<string[]>{
+ const zip=await JSZip.loadAsync(await word.arrayBuffer());
+ const file=zip.file('word/document.xml');if(!file)throw Error('Word artikel tidak valid.');
+ const doc=parser().parseFromString(await file.async('string'),'application/xml');
+ const body=q(doc,'body')[0];if(!body)throw Error('Isi Word tidak ditemukan.');
+ const refs=q(body,'footnoteReference'),fileNotes=zip.file('word/footnotes.xml');
+ if(!refs.length)return [];
+ if(!fileNotes)throw Error('Bagian footnote hilang.');
+ const notes=parser().parseFromString(await fileNotes.async('string'),'application/xml');
+ const map=new Map(q(notes,'footnote').map(n=>[n.getAttributeNS(W,'id'),norm(getText(n))]));
+ return refs.map(r=>{const t=map.get(r.getAttributeNS(W,'id'));if(!t)throw Error('Footnote tidak memiliki teks sumber.');return t;});
+}
+export async function normalizeLink6JournalFootnotes(word:Blob,expected?:string[]):Promise<Blob>{
+ if(expected)assertSameNotes(expected,await link6NoteSnapshot(word));
  const zip=await JSZip.loadAsync(await word.arrayBuffer());
  const file=zip.file('word/document.xml');
  if(!file)throw Error('Dokumen artikel tidak valid.');

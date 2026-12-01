@@ -683,7 +683,7 @@ async function generateArabicCover(data,mm,mode='coverbarabv1'){
  const scale=8,canvas=document.createElement('canvas'),ctx=canvas.getContext('2d');
  const font=(pt)=>'bold '+(pt*scale)+'px ZainTraditionalArabic';
  const measure=(s,pt)=>{ctx.font=font(pt);return ctx.measureText(s).width/scale;};
- const clean=s=>norm(s).normalize('NFKC');
+ const clean=s=>norm(s).normalize('NFC');
  const digits=s=>clean(s).replace(/[0-9]/g,d=>'٠١٢٣٤٥٦٧٨٩'[Number(d)]);
  async function line(s,pt,cx,top,maxWidth,rotate=false,min=8){
   s=clean(s);if(!s)return;
@@ -703,10 +703,14 @@ async function generateArabicCover(data,mm,mode='coverbarabv1'){
    page.drawImage(image,{x:cx+ih/2,y:h-top-iw/2,width:iw,height:ih,rotate:degrees(90)});
    return;
   }
-  const width=Math.ceil((measure(s,pt)+pt*2)*scale),height=Math.ceil(pt*2.5*scale);
+  ctx.font=font(pt);ctx.direction='rtl';ctx.textAlign='center';ctx.textBaseline='alphabetic';
+  const metrics=ctx.measureText(s),asc=metrics.actualBoundingBoxAscent,desc=metrics.actualBoundingBoxDescent;
+  if(!Number.isFinite(asc)||!Number.isFinite(desc))fail('Browser tidak mendukung pengukuran harakat Arab.');
+  const pad=4,half=Math.max(metrics.width/2,metrics.actualBoundingBoxLeft||0,metrics.actualBoundingBoxRight||0);
+  const width=Math.ceil(2*half+pad*2),height=Math.ceil(asc+desc+pad*2);
   canvas.width=width;canvas.height=height;
-  ctx.font=font(pt);ctx.direction='rtl';ctx.textAlign='center';ctx.textBaseline='middle';ctx.fillStyle='#000';
-  ctx.fillText(s,width/2,height/2);
+  ctx.font=font(pt);ctx.direction='rtl';ctx.textAlign='center';ctx.textBaseline='alphabetic';ctx.fillStyle='#000';
+  ctx.fillText(s,width/2,pad+asc);
   const image=await doc.embedPng(canvas.toDataURL('image/png')),iw=width/scale,ih=height/scale;
   if(rotate)page.drawImage(image,{x:cx+ih/2,y:h-top-iw/2,width:iw,height:ih,rotate:degrees(90)});
   else page.drawImage(image,{x:cx-iw/2,y:h-top-ih/2,width:iw,height:ih});
@@ -728,7 +732,7 @@ async function generateArabicCover(data,mm,mode='coverbarabv1'){
  await line(data.nama,18,cx,352+identityOffset,500);
  await line('رقم قيد الطالب: '+digits(data.nim),18,cx,383+identityOffset,500);
  const prodi=clean(data.prodi),faculty=clean(data.fakultas);
- const footer=[/^قسم\s/u.test(prodi)?prodi:'قسم '+prodi,faculty?(/^(?:من\s+)?كلية\s/u.test(faculty)?faculty:'من كلية '+faculty):'',data.universitas,data.kota,digits(data.bulan_tahun)].filter(Boolean);
+ const footer=[/^(?:من\s+)?(?:قسم|شعبة|برنامج)\s/u.test(prodi)?prodi:'قسم '+prodi,faculty?(/^(?:من\s+)?كلية\s/u.test(faculty)?faculty:'من كلية '+faculty):'',data.universitas,data.kota,digits(data.bulan_tahun)].filter(Boolean);
  for(let i=0;i<footer.length;i++)await line(footer[i],18,cx,807-(footer.length-1-i)*30.35,550);
  const arabInkHeight=(s,pt)=>{
   ctx.font=font(pt);ctx.direction='rtl';ctx.textAlign='center';ctx.textBaseline='alphabetic';

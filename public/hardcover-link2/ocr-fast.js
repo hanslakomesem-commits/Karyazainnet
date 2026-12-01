@@ -96,11 +96,11 @@ function makeCanvas(bitmap,{rect=null,maxSide=2100,maxPixels=3200000,contrast=1.
   if(threshold){ctx.filter='none';adaptiveBinary(ctx,width,height);}
   return canvas;
 }
-export async function prepareOCRImage(blob,{maxSide=2200,contrast=1.35}={}){
+export async function prepareOCRImage(blob,{maxSide=2200,contrast=1.35,maxPixels=2800000}={}){
   stage('Menyiapkan foto agar tulisan tetap terbaca');
   const bitmap=await decodeImage(blob);
   try{
-    const canvas=makeCanvas(bitmap,{maxSide,maxPixels:2800000,contrast,allowUpscale:true});
+    const canvas=makeCanvas(bitmap,{maxSide,maxPixels,contrast,allowUpscale:true});
     const width=canvas.width,height=canvas.height;
     const out=await canvasToBlob(canvas);canvas.width=0;canvas.height=0;
     stage(`Gambar siap ${width} × ${height} px`);return out;
@@ -121,9 +121,9 @@ export async function prepareOCRZones(blob,{threshold=false,keys=null,signal}={}
   }finally{if(typeof bitmap.close==='function')bitmap.close();}
   return output;
 }
-export async function recognizeLocalResult(blob,{lang='ind+eng',isPrepared=false,psm='3',maxSide=2200,signal}={}){
+export async function recognizeLocalResult(blob,{lang='ind+eng',isPrepared=false,psm='3',maxSide=2200,contrast=1.35,maxPixels=2800000,signal}={}){
   abortIfNeeded(signal);
-  const prepared=isPrepared?blob:await prepareOCRImage(blob,{maxSide});
+  const prepared=isPrepared?blob:await prepareOCRImage(blob,{maxSide,contrast,maxPixels});
   abortIfNeeded(signal);
   const reader=await getOCRWorker(lang);
   abortIfNeeded(signal);

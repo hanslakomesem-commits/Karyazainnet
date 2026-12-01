@@ -1,0 +1,11 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {extractArabicCover,normalizeArabicSource,arabicLabelKey,compareArabicReads,orderPdfRow} from '../public/hardcover-link2/arabic-ocr.js';
+const title='دِرَاسَةُ اللُّغَةِ الْعَرَبِيَّةِ\nفِي ضَوْءِ الْقُرْآنِ';
+const sample=[title,'بَحْثٌ جَامِعِيٌّ','إِعْدَادُ الطَّالِبِ:','مُحَمَّدٌ أَحْمَدُ','رَقْمُ قَيْدِ الطَّالِبِ: ٢٢٣٨٣٠٥١٠٧٨','قسم تعليم اللغة العربية','كلية التربية','جامعة مادورا الإسلامية الحكومية','٢٠٢٦ م'].join('\n');
+test('Arabic extraction preserves title rows, dots, harakat and student digits',()=>{const got=extractArabicCover(sample);assert.equal(got.judul,title.normalize('NFC'));assert.equal(got.nim,'22383051078');assert.equal(got.nama,'مُحَمَّدٌ أَحْمَدُ'.normalize('NFC'));assert.equal(got.prodi,'تعليم اللغة العربية');assert.equal(got.fakultas,'التربية');assert.equal(got.bahasa,'ar');assert.equal(got.bulan_tahun,'٢٠٢٦ م');});
+test('label folding never changes original Arabic text',()=>{assert.equal(arabicLabelKey('إِعْدَادُ الطَّالِبِ'),'اعداد الطالب');assert.equal(normalizeArabicSource('قُرْآن'),'قُرْآن'.normalize('NFC'));assert.equal(normalizeArabicSource('ﻻ'),'لا');});
+test('conflicting harakat and letters are surfaced not silently corrected',()=>{const a=extractArabicCover(sample),b=extractArabicCover(sample.replace('دِرَاسَةُ','دَرَاسَةُ'));const result=compareArabicReads(a,b);assert.equal(result.judul,a.judul);assert.equal(result.arabic_alternative.judul,b.judul);assert.ok(result.warnings.some(w=>w.includes('berbeda pada judul')));});
+test('Arabic NIM with ambiguous digit rejected',()=>assert.equal(extractArabicCover(sample.replace('٢٢٣٨٣٠٥١٠٧٨','٢٢٣٨٣٠٥١O٧٨')).nim,''));
+test('RTL PDF spans order right to left but glyph sequences not reversed',()=>{const items=[{x:10,text:'العربية',dir:'rtl',order:1},{x:90,text:'اللغة',dir:'rtl',order:0}];assert.deepEqual(orderPdfRow(items).map(x=>x.text),['اللغة','العربية']);});
+test('mixed RTL/LTR PDF spans maintain text stream order',()=>{const items=[{x:10,text:'2026',dir:'ltr',order:1},{x:90,text:'عام',dir:'rtl',order:0}];assert.deepEqual(orderPdfRow(items).map(x=>x.text),['عام','2026']);});

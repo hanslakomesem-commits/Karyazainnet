@@ -1,20 +1,24 @@
+import {hasArabic,normalizeArabicSource,extractArabicCover,compareArabicReads,orderPdfRow} from './arabic-ocr.js?v=5.1';
 import {abortIfNeeded} from './ocr-quality.js?v=5.0';
 import {recoverLocalTypography} from './ocr-typography.js?v=5.0';
 /* ZAIN.NET • pembaca PDF & DOCX di perangkat pengguna. Tidak ada layanan OCR berbayar. */
 import {categorize,institutionLooksIncomplete} from './classifier.js?v=5.0';
-import {recognizeLocalResult, prepareOCRZones, setOCRProgress} from './ocr-fast.js?v=5.0';
+import {recognizeLocalResult, prepareOCRZones, setOCRProgress} from './ocr-fast.js?v=5.1';
 import {normalizedLines, mergeZones} from './ocr-zones.js?v=5.0';
 import {scanNameUnderline,underlineScore,pdfNameBox} from './name-underline.js?v=4.55';
 import {alignTitleFormatting,pdfFontLooksItalic,titleHasTransliteration} from './title-format.js?v=4.55';
 import {readCoverWithGemini} from './gemini-cover-ocr.js?v=4.55';
-export {setOCRProgress} from './ocr-fast.js?v=5.0';
+export {setOCRProgress} from './ocr-fast.js?v=5.1';
 
 export function withTimeout(promise,ms,label){
  let t;return Promise.race([Promise.resolve(promise),new Promise((_,reject)=>{t=setTimeout(()=>reject(new Error(`${label}: waktu proses melewati ${Math.round(ms/1000)} detik. Coba file lebih kecil atau ulangi.`)),ms);})]).finally(()=>clearTimeout(t));
 }
 const clean=s=>String(s||'').replace(/[\u00a0\u2000-\u200b]/gu,' ').replace(/\s+/gu,' ').trim();
 function normalizedResult(lines,warnings=[],rich=null){
- const data=categorize(lines,warnings);
+ const arabicCount=lines.join(' ').match(/\p{Script=Arabic}/gu)?.length||0;
+ const latinCount=lines.join(' ').match(/[A-Za-z]/gu)?.length||0;
+ const data=arabicCount>=12&&arabicCount>latinCount?extractArabicCover(lines.join('\n')):categorize(lines,warnings);
+ if(data.bahasa==='ar')data.warnings.unshift(...warnings);
  if(rich?.length && data.judul){
   const aligned=alignTitleFormatting(data.judul,rich);
   if(aligned.length && aligned.map(x=>x.text).join('')===data.judul){
@@ -27,23 +31,23 @@ function normalizedResult(lines,warnings=[],rich=null){
 }
 function pdfLines(items,styles={}){
  const spans=[];
- for(const item of items||[]){const text=String(item.str||'').replace(/[\u00a0\u2000-\u200b]/gu,' ');if(!text.trim())continue;
+ for(const [order,item] of (items||[]).entries()){const text=normalizeArabicSource(item.str||'').replace(/[\u00a0\u2000-\u200b]/gu,' ');if(!text.trim())continue;
   const x=item.transform?.[4]||0,y=item.transform?.[5]||0;
-  spans.push({x,y,text,width:Number(item.width)||0,height:Number(item.height)||10,italic:pdfFontLooksItalic(item.fontName,styles[item.fontName]||{})});
+  spans.push({x,y,text,dir:item.dir,order,width:Number(item.width)||0,height:Number(item.height)||10,italic:pdfFontLooksItalic(item.fontName,styles[item.fontName]||{})});
  }
  spans.sort((a,b)=>b.y-a.y||a.x-b.x);
  const groups=[];
  for(const item of spans){let group=groups.find(g=>Math.abs(g.y-item.y)<2.3);if(!group){group={y:item.y,items:[]};groups.push(group);}group.items.push(item);}
  const lines=[];const rich=[];
  for(const group of groups.sort((a,b)=>b.y-a.y)){
-  const items=group.items.sort((a,b)=>a.x-b.x);
+  const items=orderPdfRow(group.items);
   const row=[];
   for(const [index,item] of items.entries()){
    if(index){
     const prev=items[index-1];
     // Text layers may split a single word into different styled runs.
     // Only insert a space when geometry or explicit spaces justify it.
-    const delta=item.x-(prev.x+prev.width);
+    const delta=item.x<prev.x?prev.x-(item.x+item.width):item.x-(prev.x+prev.width);
     const needsSpace=/\s$/u.test(prev.text)||/^\s/u.test(item.text)||delta>Math.max(1.5,Math.min(3,prev.height*.18));
     if(needsSpace)row.push({text:' ',italic:false});
    }
@@ -52,7 +56,7 @@ function pdfLines(items,styles={}){
   const line=clean(row.map(i=>i.text).join(''));
   if(!line)continue;
   lines.push(line);
-  if(rich.length)rich.push({text:' ',italic:false});
+  if(rich.length)rich.push({text:'\n',italic:false});
   rich.push(...row);
  }
  return {lines,rich};
@@ -67,9 +71,26 @@ async function localOCR(blob, tag='Foto', options={}) {
    stage('Mengirim foto ke Gemini 3.1 Flash-Lite...');
    return await readCoverWithGemini(blob,{onProgress:stage});
   }
+  if(lang.includes('ara')){
+   stage('OCR Arab khusus: membaca halaman dengan model ara...');
+   const first=await recognizeLocalResult(blob,{lang:'ara',signal,psm:'3',maxSide:2900,contrast:1.08,maxPixels:4000000});
+   const primary=extractArabicCover(first.text);
+   let second=null;
+   try{
+    abortIfNeeded(signal);
+    stage('OCR Arab: pembacaan pembanding untuk titik, harakat dan baris...');
+    const check=await recognizeLocalResult(blob,{lang:'ara+eng',signal,psm:'6',maxSide:3000,contrast:1.22,maxPixels:4000000});
+    second=extractArabicCover(check.text);
+   }catch(e){abortIfNeeded(signal);primary.warnings.push('Pembacaan pembanding Arab gagal: '+e.message);}
+   const result=compareArabicReads(primary,second);
+   result.warnings.unshift('OCR Arab lokal memakai dua pembacaan tanpa koreksi kamus buatan; hasil harus dicocokkan dengan scan.');
+   if(!hasArabic(result.judul))result.warnings.push('Judul Arab belum terbaca; jangan cetak sebelum koreksi manual.');
+   return result;
+  }
   stage('OCR penuh: menyiapkan teks seluruh halaman');
  const full=await recognizeLocalResult(blob,{lang,signal,psm:'3',maxSide:detail?2400:2100});
  const lines=normalizedLines(full.text);
+ if(lines.join(' ').match(/\p{Script=Arabic}/gu)?.length>=12)return localOCR(blob,tag,{...options,lang:'ara',preferGemini:false});
  const base=normalizedResult(lines,[`OCR ${tag} diproses lokal tanpa token. Selalu cocokkan setiap karakter dengan sumber.`, 'Foto/scan: Q/O dan italic akan diperiksa dari bentuk karakter, hasil tetap perlu diverifikasi.']);
  const mark=await scanNameUnderline(full.data,full.preparedImage,base.nama);
  if(mark.detected===true){base.nama_garis_bawah=true;base.warnings.push('Garis bawah nama terdeteksi dari garis visual foto; pastikan sesuai sumber.');}
@@ -133,7 +154,7 @@ export async function readPDF(file,options={}){
   const extracted=pdfLines(content.items,content.styles);
   const {lines}=extracted;
   const found=lines.join(' ').replace(/\s/g,'');
-  if(found.length>=35 && (lines.some(line => /\b(SKRIPSI|TESIS|THESIS|DISERTASI|DISSERTATION|NIM|FAKULTAS|FACULTY|UNIVERSITAS|UNIVERSITY|WRITTEN)\b/iu.test(line)) || found.length>90)){
+  if(found.length>=35 && !/[\uFFFD\uE000-\uF8FF]/u.test(lines.join('')) && (lines.some(line => /\b(SKRIPSI|TESIS|THESIS|DISERTASI|DISSERTATION|NIM|FAKULTAS|FACULTY|UNIVERSITAS|UNIVERSITY|WRITTEN)\b/iu.test(line)) || found.length>90||hasArabic(lines.join('')))){
    stage('Teks PDF halaman 1 berhasil dibaca tanpa OCR');
    const result=normalizedResult(lines,[`Hanya halaman 1 dari ${doc.numPages} halaman PDF yang dibaca. Periksa urutan baris.`, 'PDF: Italic hanya dipulihkan jika nama font pada text layer menyebut Italic/Oblique; font dengan nama internal anonim perlu pemeriksaan manual.'],extracted.rich);
    if(typeof first.render==='function' && typeof first.getViewport==='function' && result.nama){
@@ -159,13 +180,14 @@ export async function readPDF(file,options={}){
   }
   stage('Halaman 1 berupa scan/gambar; menjalankan OCR lokal');
   const base=first.getViewport({scale:1});
-  const scale=Math.min(1.55,1800/Math.max(base.width,base.height),Math.sqrt(2500000/(base.width*base.height)));
+  const arab=String(options.lang||'').includes('ara');
+  const scale=Math.min(arab?3:2, (arab?2900:2200)/Math.max(base.width,base.height),Math.sqrt((arab?4000000:2800000)/(base.width*base.height)));
   const viewport=first.getViewport({scale});
   const canvas=document.createElement('canvas');canvas.width=Math.round(viewport.width);canvas.height=Math.round(viewport.height);
   const renderTask=first.render({canvasContext:canvas.getContext('2d'),viewport});
   try { await withTimeout(renderTask.promise,30000,'Render halaman 1 PDF scan'); }
   catch(error) { try {renderTask.cancel();} catch(_) {} throw error; }
-  const image=await new Promise(res=>canvas.toBlob(res,'image/png'));
+  const image=await new Promise(res=>canvas.toBlob(res,'image/png'));canvas.width=canvas.height=0;
   if(!image)throw Error('Halaman pertama PDF scan tidak dapat dirender.');
   const result=await localOCR(image,'halaman pertama PDF scan',options);
   result.warnings.push('PDF scan: OCR lokal dipakai hanya untuk halaman 1.');

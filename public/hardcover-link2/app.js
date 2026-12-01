@@ -1,6 +1,6 @@
-import {readPDF,readWord,readPhoto,withTimeout,setOCRProgress} from './document-reader.js?v=5.0';
-import {resetOCR} from './ocr-fast.js?v=5.0';
-import {generatePDF,checkAssets,setUserFonts,setArabicCoverFont} from './pdf-engine.js?v=4.60';
+import {readPDF,readWord,readPhoto,withTimeout,setOCRProgress} from './document-reader.js?v=5.1';
+import {resetOCR} from './ocr-fast.js?v=5.1';
+import {generatePDF,checkAssets,setUserFonts,setArabicCoverFont} from './pdf-engine.js?v=5.1';
 import {canonicalUniversity} from './classifier.js?v=5.0';
 import {recommendUinMaduraCoverStyle} from './cover-auto-style.js?v=4.55';
 import {readAbstractFromFile,isAbstractMetadata} from './abstract-reader.js?v=4.55';
@@ -268,7 +268,7 @@ function updatePDFPreview(o){
   offerDownload(o.pdfBlob,coverFileName(o),'single');
   pendingName=coverFileName(o);
 }
-function showWarnings(o){const w=$('ocrWarnings');w.textContent=o?.warnings?.length?'Perlu diperiksa: '+o.warnings.join('; '):'';w.classList.toggle('hidden',!o?.warnings?.length);}
+function showWarnings(o){const w=$('ocrWarnings');const alternate=o?.data?.arabic_alternative||{};const extra=Object.entries(alternate).map(([field,value])=>'Pembanding '+field+': '+value);const msgs=[...(o?.warnings||[]),...extra];w.textContent=msgs.length?'Perlu diperiksa: '+msgs.join('\n'):'';w.style.whiteSpace='pre-wrap';w.classList.toggle('hidden',!msgs.length);}
 function selectOrder(id,paint=true){
   const o=orders.find(e=>e.id===id);if(!o){activeId=null;paintData(newData());renderPhoto(null);void renderComparison(null);clearPDFPreview();renderOrders();renderThickness();renderCoverStyle();$('activeOrderHeader').textContent='Belum ada pesanan';return;}
   activeId=o.id;
@@ -463,7 +463,7 @@ async function ocrOne(order){
       progress(label);
     };
     setOCRProgress(setStage);
-    const options={ detail:$('ocrAccuracy')?.value==='detail', preferGemini:!isLocal, lang:$('ocrEngine')?.value==='local-arab'?'ara+ind+eng':'ind+eng',signal:controller.signal, onProgress:setStage };
+    const options={ detail:$('ocrAccuracy')?.value==='detail', preferGemini:!isLocal, lang:($('ocrEngine')?.value==='local-arab'||(isLocal&&['coverbarabv1','coverbarabv2'].includes(order.style)))?'ara':'ind+eng',signal:controller.signal, onProgress:setStage };
     const ocr=await withTimeout(method(order.file,options),timeout,`Pembacaan ${kind}`);
     if(revision!==order.revision){order.warnings=['Data berubah saat proses berlangsung; koreksi Anda dipertahankan.'];order.status='periksa';}
     else {order.data={...newData(),...ocr,universitas:canonicalUniversity(ocr.universitas),abstract_text:order.data.abstract_text||ocr.abstract_text||''};if(isArtikelPolos(order)){order.data.jenis_dokumen='ARTIKEL';if(!validThickness(order))order.thickness=10;}applyUinCoverRecommendation(order);order.warnings=Array.isArray(ocr.warnings)?ocr.warnings:[];order.status='periksa';order.verified=false;order.pdfBlob=null;}

@@ -44,6 +44,7 @@ export const ToolViewerModal: React.FC<ToolViewerModalProps> = ({tool,userRole='
   // ZAINNET_LINK7_QUOTA_SERVER_GUARD_20261112
   const link7Saved = useRef(false);
   const link7Confirming = useRef(false);
+  const link6Confirming=useRef(false);
   const finishRef = useRef(onFinishCreation);
   finishRef.current = onFinishCreation;
   const iframeKey = tool?.id;
@@ -119,7 +120,23 @@ export const ToolViewerModal: React.FC<ToolViewerModalProps> = ({tool,userRole='
   const handleLink7DownloadsConfirmed = () => {
     if (link7Saved.current) returnToHomeAfterZip(150);
   };
+  const handleLink6Confirmed = async (fileName:string):Promise<boolean> => {
+    if(!tool||tool.id!=='art-6'||link6Confirming.current)return false;
+    if(done.current)return true;
+    link6Confirming.current=true;
+    setStatus('Menyimpan konfirmasi unduhan Link 6 ke Supabase...');
+    try {
+      if(!finishRef.current)throw Error('Penyelesaian transaksi tidak tersedia.');
+      await finishRef.current(tool,'Unduhan Link 6 dikonfirmasi pengguna: '+fileName);
+      done.current=true;
+      recordSessionCompleted(tool,effectiveUserId,{fileName,reason:'Unduhan dikonfirmasi dan transaksi tersimpan'},[],0,true);
+      setCompleted(true);setStatus('Transaksi berhasil disimpan.');
+      returnToHomeAfterZip(1500);return true;
+    }catch(e:any){setStatus('Transaksi belum terkonfirmasi: '+(e?.message||'Periksa koneksi.'));return false;}
+    finally{link6Confirming.current=false;}
+  };
   const handleCloseTool = () => {
+    if(tool?.id==='art-6'&&link6Confirming.current)return;
     if(isLink7 && link7Confirming.current) return;
     if(isLink7 && !link7Saved.current && link7HoldId) {
       if(!window.confirm('Batalkan pembuatan artikel? Jika belum mengonfirmasi unduhan, saldo tertahan akan dikembalikan.'))return;
@@ -266,12 +283,7 @@ export const ToolViewerModal: React.FC<ToolViewerModalProps> = ({tool,userRole='
                 }
                 onClose();
               }}
-              onExportComplete={(outFileName) => {
-                handleAutoFinishDownload(
-                  outFileName,
-                  'Penyusunan dan perapian artikel ilmiah .DOCX selesai'
-                );
-              }}
+              onExportComplete={handleLink6Confirmed}
             />
           </div>
         ) : tool.id === 'art-7' || tool.url === 'internal://journal-converter' || tool.url === '/journal-converter' ? (

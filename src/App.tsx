@@ -1401,7 +1401,7 @@ function AcademicHubMainApp({ onNavigateToPath, initialToolId }: { onNavigateToP
     // ZAINNET_LINK7_DOWNLOAD_SYNC_FIX_20261112: Supabase RPC is atomic and
     // idempotent per session ID. Never write a decremented local quota first:
     // that caused a second charge when academic_complete_session also debited.
-    if (tool.id === 'art-7' || tool.id === 'plag-2') {
+    if (tool.id === 'art-7' || tool.id === 'plag-2' || tool.id === 'art-6') {
       if (!user?.uid) throw new Error('Masuk ke akun Supabase untuk menyelesaikan transaksi.');
       const finished = getSessionForTool(tool.id, user.uid);
       if (!finished || finished.userId !== user.uid) {
@@ -1409,7 +1409,7 @@ function AcademicHubMainApp({ onNavigateToPath, initialToolId }: { onNavigateToP
       }
       const verifiedSession = { ...finished, status: 'completed', completedAt: Date.now() };
       const hold=tool.id==='art-7'&&link7HoldRef.current?.uid===user.uid?link7HoldRef.current:null;
-      const p_details=details||(tool.id==='plag-2'?'Revisi Menu 5 Link 2 siap; unduhan DOCX diminta':'Unduhan artikel Link 7 dikonfirmasi pengguna');
+      const p_details=details||(tool.id==='art-6'?'Unduhan artikel Link 6 dikonfirmasi pengguna':tool.id==='plag-2'?'Revisi Menu 5 Link 2 siap; unduhan DOCX diminta':'Unduhan artikel Link 7 dikonfirmasi pengguna');
       const { data, error } = hold
         ? await database().rpc('academic_link7_finish',{p_id:hold.id,p_session:verifiedSession,p_details})
         : await database().rpc('academic_complete_session',{p_session:verifiedSession,p_details});

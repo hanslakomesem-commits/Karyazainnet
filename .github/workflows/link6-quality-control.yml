@@ -3,6 +3,9 @@ on:
   push:
     branches: [main]
     paths:
+      - 'src/App.tsx'
+      - 'src/components/ToolViewerModal.tsx'
+      - 'src/lib/gemini-service.ts'
       - 'src/lib/link6Quality.ts'
       - 'src/lib/article-ai.ts'
       - 'src/lib/docx-engine.ts'

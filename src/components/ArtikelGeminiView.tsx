@@ -31,7 +31,7 @@ import {
   ArticlePlan,
   PlanItem,
 } from '../lib/article-ai';
-import {validateTidyResponse} from '../lib/link6Quality';
+import {validateTidyResponse,validateLink6Plan} from '../lib/link6Quality';
 import {
   tidySectionWithGemini,
 } from '../lib/gemini-service';
@@ -67,7 +67,7 @@ function saveBlob(blob: Blob, name: string) {
 
 export interface ArtikelGeminiViewProps {
   onBackToHome?: () => void;
-  onExportComplete?: (fileName: string) => void;
+  onExportComplete?: (fileName: string) => boolean | Promise<boolean>;
   isStandalone?: boolean;
 }
 
@@ -80,6 +80,8 @@ export function ArtikelGeminiView({ onBackToHome, onExportComplete, isStandalone
   const operationLock=useRef(false);
   const confirmedDownload=useRef(false);
   const [requestedDownload,setRequestedDownload]=useState('');
+  const [confirmingDownload,setConfirmingDownload]=useState(false);
+  const [pageReport,setPageReport]=useState('');
   const tidyWithDeadline=async (...args: [string,string,string[],string]) => { const controller=new AbortController(); const timer=setTimeout(()=>controller.abort(),90000); try { return await tidySectionWithGemini(...args,controller.signal); } finally { clearTimeout(timer); } };
   const [journalId, setJournalId] = useState('');
   const [journalTitleEn,setJournalTitleEn]=useState('');
@@ -194,6 +196,8 @@ export function ArtikelGeminiView({ onBackToHome, onExportComplete, isStandalone
 
   // Handle file select
   const handleFile = (f: File) => {
+    if(confirmedDownload.current)return;
+    setPageReport('');
     if(operationLock.current||isAnalyzing||isTidying||isTidyingAll||templateBusy)return;
     if (!f.name.toLowerCase().endsWith('.docx')) {
       setMsg({ text: 'Mohon pilih file Word berekstensi .DOCX.', type: 'warn' });
@@ -219,6 +223,7 @@ export function ArtikelGeminiView({ onBackToHome, onExportComplete, isStandalone
     currentPlan: ArticlePlan
   ) => {
     try {
+      validateLink6Plan(currentPlan);
       const newBlob = await buildArticleDocx(
         currentDoc,
         currentAnalysis,
@@ -238,7 +243,15 @@ export function ArtikelGeminiView({ onBackToHome, onExportComplete, isStandalone
     }
   };
 
+  const measureFinalPages=async (word:Blob)=>{
+    setPageReport('Mengukur halaman Word...');
+    const controller=new AbortController(), timer=setTimeout(()=>controller.abort(),55000);
+    try {const body=new FormData();body.append('article',word,'artikel.docx');const res=await fetch('/api/journal7/count-pages',{method:'POST',body,signal:controller.signal});const data=await res.json();if(!res.ok||data.measured!==true||!Number.isInteger(data.pageCount)||data.pageCount<1)throw Error('Pengukuran tidak tersedia');setPageReport('Hasil render: '+data.pageCount+' halaman'+(data.pageCount<15||data.pageCount>17?' (di luar target 15–17; periksa ketentuan jurnal).':'.'));}
+    catch{setPageReport('Jumlah halaman belum terverifikasi; periksa Word sebelum dicetak.');}
+    finally{clearTimeout(timer);}
+  };
   const exportWithMaster = async (word: Blob, d: ParsedDoc, a: any, p: ArticlePlan) => {
+    validateLink6Plan(p);
     if (!journalId) return word;
     const abs = extractAbstractSource(d, p);
     const result = await applyJournalMasterToWord(word, journalId, {
@@ -253,7 +266,7 @@ export function ArtikelGeminiView({ onBackToHome, onExportComplete, isStandalone
 
   // Main pipeline: Read DOCX -> Universal Detector -> Footnote Preservation -> Auto Download
   const runAnalysis = async () => {
-    if (operationLock.current || !file || (journalFaculty && !journalId) || (needsEnglishTitle&&!journalTitleEn.trim())) return;
+    if (confirmedDownload.current || operationLock.current || !file || (journalFaculty && !journalId) || (needsEnglishTitle&&!journalTitleEn.trim())) return;
     operationLock.current=true;
     setIsAnalyzing(true);
     setBlob(null);setRequestedDownload('');
@@ -279,7 +292,7 @@ export function ArtikelGeminiView({ onBackToHome, onExportComplete, isStandalone
       setMsg({ text: 'Menyusun draft artikel ilmiah dengan penomoran rapi dan footnote asli skripsi...', type: 'info' });
 
       const currentPlan = generatePlan(parsed, evaluated, { mode, mapping });
-      if(['intro','method','discussion','conclusion','biblio'].some(id=>!currentPlan.sections.some(s=>s.id===id&&s.items.length)))throw Error('Struktur atau daftar pustaka belum lengkap. Periksa naskah asli.');
+      validateLink6Plan(currentPlan);
       setPlan(currentPlan);
 
       setProgress(90);
@@ -289,6 +302,7 @@ export function ArtikelGeminiView({ onBackToHome, onExportComplete, isStandalone
       if (!draft) throw new Error('Draft Word gagal dibuat.');
       if (journalId) setMsg({text:'Menerapkan master jurnal dan normalisasi Word...',type:'info'});
       const finalBlob = await exportWithMaster(draft, parsed, evaluated, currentPlan);
+      await measureFinalPages(finalBlob);
 
       setProgress(100);
       const readyAuthor = shortAuthor(author || evaluated.meta.author);
@@ -318,10 +332,8 @@ export function ArtikelGeminiView({ onBackToHome, onExportComplete, isStandalone
   const applyNewPlan = async (customMapping = mapping) => {
     if (operationLock.current || !doc || !analysis) return;
     operationLock.current=true;setRequestedDownload('');setBlob(null);
-    const newPlan = generatePlan(doc, analysis, { mode, mapping: customMapping });
-    setPlan(newPlan);
-    setMsg({ text: 'Pemetaan baru diterapkan. Silakan periksa review draf.', type: 'ok' });
-    try { await updateBlob(doc, analysis, newPlan); } catch(e:any) { setMsg({text:'Gagal membuat ulang Word: '+e.message,type:'warn'}); } finally {operationLock.current=false;}
+    try { const newPlan = generatePlan(doc, analysis, { mode, mapping: customMapping });
+      validateLink6Plan(newPlan); await updateBlob(doc, analysis, newPlan);setPlan(newPlan);setMsg({text:'Pemetaan baru berhasil dibuat.',type:'ok'}); } catch(e:any) { setMsg({text:'Gagal membuat ulang Word: '+e.message,type:'warn'}); } finally {operationLock.current=false;}
   };
 
   // Tidying a single section using Layanan Akademik ZAIN.NET (preserves all footnoteIds!)
@@ -357,9 +369,9 @@ export function ArtikelGeminiView({ onBackToHome, onExportComplete, isStandalone
         }),
       };
 
+      await updateBlob(doc, analysis, newPlan);
       setPlan(newPlan);
       setTidiedSections(prev => ({ ...prev, [secId]: true }));
-      await updateBlob(doc, analysis, newPlan);
       setMsg({ text: `Bagian ${secTitle} berhasil dirapikan: ${res.note}`, type: 'ok' });
     } catch (e: any) {
       setMsg({ text: `Gagal merapikan bagian: ${e.message || String(e)}`, type: 'warn' });
@@ -370,7 +382,7 @@ export function ArtikelGeminiView({ onBackToHome, onExportComplete, isStandalone
 
   // Batch Tidying: Polishes all eligible sections sequentially with Layanan Akademik ZAIN.NET
   const tidyAllSectionsWithGemini = async () => {
-    if (!doc || !plan || !analysis) return;
+    if (operationLock.current || confirmedDownload.current || !doc || !plan || !analysis) return;
 
     const eligibleSections = plan.sections.filter(s => s.id !== 'abstract' && s.id !== 'biblio');
     if (eligibleSections.length === 0) return;
@@ -427,12 +439,12 @@ export function ArtikelGeminiView({ onBackToHome, onExportComplete, isStandalone
         }
       }
 
+      await updateBlob(doc, analysis, currentWorkingPlan);
       setPlan(currentWorkingPlan);
       setTidiedSections(newlyTidied);
-      await updateBlob(doc, analysis, currentWorkingPlan);
 
       setMsg({
-        text: `⚡ <b>Selesai Sempurna!</b> Seluruh bab naskah artikel (${eligibleSections.length} bab) berhasil dirapikan berstandar jurnal ilmiah Layanan Akademik ZAIN.NET. Paragraf dengan catatan kaki, teks Arab, atau italic eksplisit dipertahankan.`,
+        text: `Perapian paragraf yang memenuhi pemeriksaan selesai. Paragraf dengan catatan kaki, teks Arab, atau italic eksplisit dipertahankan.`,
         type: 'ok',
       });
     } catch (err: any) {
@@ -596,9 +608,9 @@ export function ArtikelGeminiView({ onBackToHome, onExportComplete, isStandalone
               <label className="block text-xs font-bold text-slate-300 mb-1.5">Format artikel / template jurnal per fakultas</label>
               <JournalFacultyPicker faculty={journalFaculty} journalId={journalId} dark allowNormal
                 disabled={isAnalyzing || templateBusy || isTidying || isTidyingAll}
-                onFaculty={faculty=>{setJournalTitleEn('');setJournalFaculty(faculty);setJournalId('');}}
-                onJournal={id=>{setJournalTitleEn('');setJournalId(id);}}/>
-              {needsEnglishTitle&&<label className="mt-3 block text-sm text-slate-200 font-bold">Judul artikel Bahasa Inggris (wajib)<input value={journalTitleEn} onChange={e=>setJournalTitleEn(e.target.value)} disabled={isAnalyzing||templateBusy} className="mt-1 w-full rounded-lg border border-slate-600 bg-slate-900 p-3 font-normal" placeholder="Terjemahan judul yang sudah diperiksa"/></label>}
+                onFaculty={faculty=>{setRequestedDownload('');setJournalTitleEn('');setJournalFaculty(faculty);setJournalId('');}}
+                onJournal={id=>{setRequestedDownload('');setJournalTitleEn('');setJournalId(id);}}/>
+              {needsEnglishTitle&&<label className="mt-3 block text-sm text-slate-200 font-bold">Judul artikel Bahasa Inggris (wajib)<input value={journalTitleEn} onChange={e=>(setJournalTitleEn(e.target.value),setRequestedDownload(''))} disabled={isAnalyzing||templateBusy} className="mt-1 w-full rounded-lg border border-slate-600 bg-slate-900 p-3 font-normal" placeholder="Terjemahan judul yang sudah diperiksa"/></label>}
               <p className="mt-2 text-xs text-slate-400">{JOURNAL_MASTER_CATALOG.find(t=>t.id===journalId)?.note || (journalFaculty?'Pilih template jurnal terlebih dahulu.':'Format artikel standar tetap tersedia.')}</p>
             </div>
             {/* Mode Artikel */}
@@ -623,7 +635,7 @@ export function ArtikelGeminiView({ onBackToHome, onExportComplete, isStandalone
                   type="text"
                   placeholder="Deteksi otomatis dari cover skripsi..."
                   value={author}
-                  onChange={e => setAuthor(e.target.value)}
+                  onChange={e => (setAuthor(e.target.value),setRequestedDownload(''))}
                   className="w-full bg-[#081526] border border-[#2a4562] focus:border-sky-400 rounded-xl px-3 py-2 text-sm text-slate-200 outline-none transition placeholder:text-slate-600"
                 />
               </div>
@@ -633,7 +645,7 @@ export function ArtikelGeminiView({ onBackToHome, onExportComplete, isStandalone
                   type="text"
                   placeholder="Contoh: Pendidikan Agama Islam"
                   value={prodi}
-                  onChange={e => setProdi(e.target.value)}
+                  onChange={e => (setProdi(e.target.value),setRequestedDownload(''))}
                   className="w-full bg-[#081526] border border-[#2a4562] focus:border-sky-400 rounded-xl px-3 py-2 text-sm text-slate-200 outline-none transition placeholder:text-slate-600"
                 />
               </div>
@@ -643,7 +655,7 @@ export function ArtikelGeminiView({ onBackToHome, onExportComplete, isStandalone
                   type="text"
                   placeholder="Contoh: Universitas Islam Negeri Madura"
                   value={univ}
-                  onChange={e => setUniv(e.target.value)}
+                  onChange={e => (setUniv(e.target.value),setRequestedDownload(''))}
                   className="w-full bg-[#081526] border border-[#2a4562] focus:border-sky-400 rounded-xl px-3 py-2 text-sm text-slate-200 outline-none transition placeholder:text-slate-600"
                 />
               </div>
@@ -838,6 +850,7 @@ export function ArtikelGeminiView({ onBackToHome, onExportComplete, isStandalone
                       const dlName = `Artikel_${shortAuthor(author || analysis?.meta?.author)}${journalId ? '_'+journalId : ''}.docx`;
                       const fresh=await updateBlob(doc,analysis,plan);
                       const output = await exportWithMaster(fresh, doc, analysis, plan);
+                      await measureFinalPages(output);
                       saveBlob(output, dlName);setRequestedDownload(dlName);
                       setMsg({
                         text: `Unduhan <b>${dlName}</b> dimulai. Periksa folder unduhan.`,
@@ -863,7 +876,8 @@ export function ArtikelGeminiView({ onBackToHome, onExportComplete, isStandalone
               </div>
             </div>
 
-            {requestedDownload && <div className="mb-4 p-3 rounded-xl bg-emerald-950 border border-emerald-600 text-sm text-emerald-100"><p>Pastikan file {requestedDownload} sudah tersimpan dan dapat dibuka. Jika belum, tekan Download .DOCX lagi.</p>{onExportComplete && <button type="button" disabled={isAnalyzing||isTidying||isTidyingAll||templateBusy} className="mt-2 bg-emerald-500 text-slate-950 rounded-lg px-3 py-2 font-bold" onClick={()=>{if(confirmedDownload.current||operationLock.current)return;confirmedDownload.current=true;setRequestedDownload('');onExportComplete(requestedDownload);}}>File sudah tersimpan — selesaikan transaksi</button>}</div>}
+            {pageReport && <p className="mb-3 text-sm text-sky-200">{pageReport}</p>}
+            {requestedDownload && <div className="mb-4 p-3 rounded-xl bg-emerald-950 border border-emerald-600 text-sm text-emerald-100"><p>Pastikan file {requestedDownload} sudah tersimpan dan dapat dibuka. Jika belum, tekan Download .DOCX lagi.</p>{onExportComplete && <button type="button" disabled={confirmingDownload||isAnalyzing||isTidying||isTidyingAll||templateBusy} className="mt-2 bg-emerald-500 text-slate-950 rounded-lg px-3 py-2 font-bold" onClick={async()=>{if(confirmedDownload.current||operationLock.current)return;operationLock.current=true;setConfirmingDownload(true);try{const ok=await onExportComplete(requestedDownload);if(ok){confirmedDownload.current=true;setRequestedDownload('');}else setMsg({text:'Transaksi belum tersimpan. Tekan konfirmasi lagi untuk mencoba sesi yang sama.',type:'warn'});}catch(e:any){setMsg({text:'Konfirmasi gagal: '+e.message,type:'warn'});}finally{operationLock.current=false;setConfirmingDownload(false);}}>{confirmingDownload?'Menyimpan transaksi...':'File sudah tersimpan — selesaikan transaksi'}</button>}</div>}
             {/* Active Batch Tidying Status Banner */}
             {isTidyingAll && (
               <div className="mb-4 p-3 rounded-xl bg-amber-950/70 border border-amber-500/60 text-amber-200 text-xs flex items-center justify-between gap-3 shadow-lg animate-pulse">

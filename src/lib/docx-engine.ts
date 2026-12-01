@@ -918,7 +918,11 @@ export async function buildArticleDocx(
         }
         body.appendChild(pElem);
       } else if (src) {
-        body.appendChild(cleanCopied(doc, src, role));
+        const original=cleanCopied(doc,src,role);
+        if(role==='bibliography'&&Array.isArray(x.bibliographyIndices)){
+          for(const i of x.bibliographyIndices.slice(1)){const next=docData.items[i];if(!next||next.type!=='p')throw Error('Sambungan daftar pustaka tidak valid.');const p=cleanCopied(doc,next,role);const space=makeP(doc,' ','body');const run=q(space,'r')[0];if(run){const t=q(run,'t')[0];if(t)t.textContent=' ';original.appendChild(run);}for(const child of [...p.children])if(child.localName!=='pPr')original.appendChild(child);}
+        }
+        body.appendChild(original);
       }
     }
     // Catatan: Abstrak Bahasa Inggris ditiadakan sesuai instruksi revisi:
@@ -960,7 +964,14 @@ export async function link6NoteSnapshot(word:Blob):Promise<string[]>{
  if(!fileNotes)throw Error('Bagian footnote hilang.');
  const notes=parser().parseFromString(await fileNotes.async('string'),'application/xml');
  const map=new Map(q(notes,'footnote').map(n=>[n.getAttributeNS(W,'id'),norm(getText(n))]));
- return refs.map(r=>{const t=map.get(r.getAttributeNS(W,'id'));if(!t)throw Error('Footnote tidak memiliki teks sumber.');return t;});
+ return refs.map(r=>{const t=map.get(r.getAttributeNS(W,'id'));if(!t)throw Error('Footnote tidak memiliki teks sumber.');
+   let p:Element|null=r.parentElement;while(p&&p.localName!=='p')p=p.parentElement;
+   if(!p)throw Error('Posisi footnote tidak ditemukan.');
+   let prior='',after='',seen=false;
+   for(const n of Array.from(p.getElementsByTagNameNS(W,'*'))){if(n===r){seen=true;continue;}if(n.localName==='t'){if(seen)after+=n.textContent||'';else prior+=n.textContent||'';}}
+   const canon=(x:string)=>x.normalize('NFC').replace(/\s+/g,' ').trim();
+   return JSON.stringify([t,canon(prior).slice(-100),canon(after).slice(0,100)]);
+ });
 }
 export async function normalizeLink6JournalFootnotes(word:Blob,expected?:string[]):Promise<Blob>{
  if(expected)assertSameNotes(expected,await link6NoteSnapshot(word));

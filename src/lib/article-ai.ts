@@ -1,5 +1,5 @@
 import type { DocItem, ParsedDoc } from './docx-engine';
-import {resolveLink6Notes,bibliographyHeading,bibliographyEnd,normalizeChapterHeading} from './link6Quality';
+import {resolveLink6Notes,bibliographyHeading,bibliographyEnd,normalizeChapterHeading,joinBibliographyParts} from './link6Quality';
 
 const STOP = new Set(
   `yang dan di ke dari pada untuk dengan dalam ini itu adalah sebagai atau oleh akan telah dapat juga karena agar maka namun serta suatu tersebut menjadi lebih tidak ada antara bagi terhadap tentang yaitu yakni saat bila jika sudah masih sangat mereka kami kita saya ia dia para setiap sampai setelah sebelum melalui selama berupa tanpa ketika dimana sehingga merupakan dilakukan melakukan penelitian peneliti hasil berdasarkan data digunakan menggunakan memiliki mengenai terkait secara hal bagian adanya menjadi dibuat memperoleh memberikan menunjukkan diketahui mengetahui menurut bahwa terhadap`.split(
@@ -415,15 +415,15 @@ function biblioCandidates(items: DocItem[], start: number) {
       break;
     }
   }
-  const out: { i: number; text: string; tokens: Set<string> }[] = [];
+  const out: { i: number; text: string }[] = [];
   for (let i = start + 1; i < end; i++) {
     const t = norm(items[i].text);
     if (items[i].type !== 'p' || !t || /^\d+$/.test(t) || bibliographyHeading(t)) continue;
     if (t.length > 2) {
-      out.push({ i, text: t, tokens: new Set(refTokens(t)) });
+      out.push({ i, text: t });
     }
   }
-  return out;
+  return joinBibliographyParts(out).map(r=>({...r,tokens:new Set(refTokens(r.text))}));
 }
 
 function overlapScore(a: Set<string>, b: Set<string>) {
@@ -452,7 +452,7 @@ function chooseBiblio(doc: ParsedDoc, start: number, _maxRefs: number, selectedI
   // Preserve original bibliography when matching is uncertain, rather than invent or omit citations.
   const kept=uncertain||!picked.size?refs:refs.filter(r=>picked.has(r.i));
   const unique=[...new Map(kept.map(r=>[norm(r.text).toLowerCase(),r])).values()];
-  return unique.sort((x,y)=>x.text.localeCompare(y.text,'id',{sensitivity:'base'})).map(r=>({index:r.i,role:'bibliography',source:uncertain?'Daftar pustaka asli — perlu verifikasi sitasi':'Sinkron Footnote'}));
+  return unique.sort((x,y)=>x.text.localeCompare(y.text,'id',{sensitivity:'base'})).map(r=>({index:r.i,bibliographyIndices:r.indices,role:'bibliography',source:uncertain?'Daftar pustaka asli — perlu verifikasi sitasi':'Sinkron Footnote'}));
 }
 export function isTocStyle(item: DocItem) {
   return /^(?:TOC|DAFTARISI|CONTENTS?)\s*\d*$/i.test((item?.style || '').replace(/\s+/g, ''));

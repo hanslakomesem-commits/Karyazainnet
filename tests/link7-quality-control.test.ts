@@ -51,8 +51,25 @@ const cases=[
     "none",
     "BAB V\nKesimpulan penelitian.",
     0
+  ],
+  [
+    "Arabic and corporate authors across blank PDF lines",
+    "DAFTAR PUSTAKA\nal-Zuhaili, Wahbah. Al-Fiqh al-Islami wa Adillatuhu. Jilid 9. Damsyiq: Daral-\n\nFikr, 2007.\n\nal-Syatibi, Abu Ishaq al-Syatibi. al-Muwafaqat fi Ushul al-Syari’ah. Juz II.\n\nBadan Pusat Statistik Kabupaten Pamekasan. Kecamatan Pademawu Dalam\n\nAngka 2025.\n\nDepartemen Agama RI. Al-Qur’an dan Terjemahannya. Bandung: Syaamil\nLAMPIRAN",
+    4
+  ],
+  [
+    "wrapped URL",
+    "DAFTAR PUSTAKA\nSari, A. (2021). Artikel.\n\nhttps://contoh.id/penduduk-\n\nusia-produktif/\n\n?abc=123&x=2\n\nDiakses tanggal 10 Juni 2026.\nAhmad, B. (2022). Buku.\nLAMPIRAN",
+    2
+  ],
+  [
+    "capitalized title continuations",
+    "DAFTAR PUSTAKA\nSari, A. (2021). “Problematika Iddah Dan Ihdad (Menurut Madzhab\n\nSyariah dalam Psikoterapi Keluarga Muslim”. Maqasid: Jurnal Studi\n\n234 Tentang Iddah Perempuan Yang Meninggal Suaminya: Pendekatan\n\nTafsir Ahkam Dan Psikologi”.\nAhmad, B. (2022). Buku.\nLAMPIRAN",
+    2
   ]
 ];
 for(const [name,input,n] of cases as [string,string,number][])test(name,()=>{const got=extractStage3Sources(input).references;assert.equal(got.length,n);assert.ok(!got.some(s=>/Pamekasan|Keaslian Tulisan|Data fiktif|Bukan rujukan|FOTO KEGIATAN/.test(s)));});
 test('ambiguous author year does not create note',()=>{const notes=matchStage3Footnotes(['Ahmad, A. (2020). Buku A.','Sari, B. (2021). Buku B.','Sari, C. (2021). Buku C.'],{pendahuluan:'Ahmad (2020) dan Sari (2021).'},'chicago');assert.equal(notes.length,1);assert.equal(notes[0].anchorWord,'Ahmad (2020)');});
 test('APA does not create automatic footnotes',()=>assert.equal(matchStage3Footnotes(['Ahmad, A. (2020). Buku A.'],{pendahuluan:'Ahmad (2020).'},'apa').length,0));
+
+test('wrapped URL retains complete address',()=>assert.ok(extractStage3Sources("DAFTAR PUSTAKA\nSari, A. (2021). Artikel.\n\nhttps://contoh.id/penduduk-\n\nusia-produktif/\n\n?abc=123&x=2\n\nDiakses tanggal 10 Juni 2026.\nAhmad, B. (2022). Buku.\nLAMPIRAN").references[0].includes('https://contoh.id/penduduk-usia-produktif/?abc=123&x=2')));

@@ -73,3 +73,23 @@ test('ambiguous author year does not create note',()=>{const notes=matchStage3Fo
 test('APA does not create automatic footnotes',()=>assert.equal(matchStage3Footnotes(['Ahmad, A. (2020). Buku A.'],{pendahuluan:'Ahmad (2020).'},'apa').length,0));
 
 test('wrapped URL retains complete address',()=>assert.ok(extractStage3Sources("DAFTAR PUSTAKA\nSari, A. (2021). Artikel.\n\nhttps://contoh.id/penduduk-\n\nusia-produktif/\n\n?abc=123&x=2\n\nDiakses tanggal 10 Juni 2026.\nAhmad, B. (2022). Buku.\nLAMPIRAN").references[0].includes('https://contoh.id/penduduk-usia-produktif/?abc=123&x=2')));
+
+
+import {resolveOriginalNotes} from '../src/journalConverter/utils/extractiveArticle';
+test('V3 Ibid resolves against original anchor order, not selected notes',()=>{
+ const notes=resolveOriginalNotes('A[^3]\nB[^4]\nC[^5]',{'3':'Penulis, Buku (Jakarta: Penerbit, 2022), 4.','4':'Ibid., 7.','5':'Ibid.'});
+ assert.equal(notes['4'],'Penulis, Buku (Jakarta: Penerbit, 2022), 7.');
+ assert.equal(notes['5'],notes['4']);
+});
+test('V3 unresolved Ibid and Op Cit are not invented',()=>{
+ const notes=resolveOriginalNotes('A[^1]\nB[^2]\nC[^3]',{'1':'Ibid., 5.','2':'Penulis, Op. Cit., 7.','3':'Ibid.'});
+ assert.deepEqual(notes,{});
+});
+test('V3 publication year is never replaced by Ibid page',()=>{
+ const notes=resolveOriginalNotes('A[^1]\nB[^2]',{'1':'Penulis, Buku, 2022.','2':'Ibid., 7.'});
+ assert.equal(notes['2'],undefined);
+});
+test('V3 bibliography stops at standalone declaration and deduplicates',()=>{
+ const raw='DAFTAR RUJUKAN\nSari, A. (2021). Buku.\nSari, A. (2021). Buku.\nPERNYATAAN KEASLIAN TULISAN\nData bukan rujukan.';
+ assert.deepEqual(extractStage3Sources(raw).references,['Sari, A. (2021). Buku.']);
+});

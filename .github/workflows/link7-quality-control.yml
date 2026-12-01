@@ -1,5 +1,12 @@
 name: Link 7 quality control
 on:
+  push:
+    branches: [main]
+    paths:
+      - 'server/journal7/**'
+      - 'src/journalConverter/**'
+      - 'tests/link7-quality-control.test.ts'
+      - '.github/workflows/link7-quality-control.yml'
   pull_request:
     branches: [main]
     paths:

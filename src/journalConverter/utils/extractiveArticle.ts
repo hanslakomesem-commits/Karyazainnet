@@ -13,7 +13,7 @@ const norm = (s: string) => s.replace(/\s+/g, ' ').trim().toLocaleLowerCase('id-
 const words = (s: string) => s.split(/\s+/).filter(Boolean).length;
 const headingText = (s: string) => s.replace(/^#+\s*/, '').replace(/^(?:\d+(?:\.\d+)*[.)]?|[A-E][.)])\s+/, '').trim();
 const isTOC = (s: string) => /^daftar\s+(?:isi|tabel|gambar|lampiran|bagan)\b/i.test(s);
-const isAppendix = (s: string) => /^(?:lampiran(?:-lampiran)?|appendix)(?:\s*(?:ke-?)?\s*\d+)?(?:\s*[:.\-–]?\s*.*)?$/i.test(s) || /^(?:daftar riwayat hidup|riwayat hidup|biodata penulis|curriculum vitae)\b/i.test(s);
+const isAppendix = (s: string) => /^(?:pernyataan\s+keaslian\s+(?:tulisan|skripsi|karya(?:\s+ilmiah)?)|surat\s+keaslian\s+tulisan|pedoman\s+(?:wawancara|observasi|dokumentasi)|dokumentasi\s+penelitian)\s*[:.]?$/i.test(s) || /^(?:lampiran(?:-lampiran)?|appendix)(?:\s*(?:ke-?)?\s*\d+)?(?:\s*[:.\-–]?\s*.*)?$/i.test(s) || /^(?:daftar riwayat hidup|riwayat hidup|biodata penulis|curriculum vitae)\b/i.test(s);
 const isBibliography = (s: string) => /^(?:daftar pustaka|daftar rujukan|referensi|bibliografi)(?:\s*[:.])?$/i.test(s);
 const isAbstract = (s: string) => /^(?:abstrak|abstract)\s*:?$/i.test(s);
 const sectionHeader = (s: string): Section | null => {
@@ -82,6 +82,38 @@ function selectOriginalBlocks(pool: Block[], budget: number, section: Section): 
   }
   return candidates.filter(b => kept.has(b.sourceIndex));
 }
+
+/** Resolve shortened notes using original anchor order, never article selection order. */
+export function resolveOriginalNotes(raw: string, notes: Record<string, string>): Record<string, string> {
+  const result: Record<string, string> = {};
+  const ids = [...new Set([...raw.replace(/^\[\^\d+\]:.*$/gm, '').matchAll(/\[\^(\d+)\]/g)].map(m => m[1]))];
+  let previous = '';
+  for (const id of ids) {
+    const original = (notes[id] || '').trim();
+    if (!original) { previous = ''; continue; }
+    const ibid = original.match(/^ibid\.?\s*(?:,\s*(?:hlm\.?\s*|hal\.?\s*)?(\d+(?:\s*[-–]\s*\d+)?))?\s*\.?$/i);
+    let resolved = original;
+    if (ibid) {
+      if (!previous) { previous = ''; continue; }
+      if (!ibid[1]) resolved = previous;
+      else {
+        // A terminal locator is changed only when distinguishable from a publication year.
+        const locator = /,\s*(?:(?:hlm|hal)\.?\s*)?(\d+(?:\s*[-–]\s*\d+)?)\s*\.?$/i;
+        const old = previous.match(locator);
+        if (old && !/^(?:18|19|20)\d{2}$/.test(old[1])) resolved = previous.replace(locator, ', ' + ibid[1] + '.');
+        else if (/\(\s*[^()]*\b(?:18|19|20)\d{2}\s*\)\s*\.?$/.test(previous)) resolved = previous.replace(/\s*\.?$/, '') + ', ' + ibid[1] + '.';
+        else { previous = ''; continue; }
+      }
+    } else if (/\b(?:ibid|op\.?\s*cit|loc\.?\s*cit)\b/i.test(original)) {
+      // Ambiguous abbreviated citations must be reviewed, not guessed.
+      previous = ''; continue;
+    }
+    result[id] = resolved;
+    previous = resolved;
+  }
+  return result;
+}
+
 export interface ExtractiveOptions { selectionScale?: number; }
 export function buildExtractiveArticle(input: SkripsiInput, options: ExtractiveOptions = {}): { article: JournalArticle; warnings: string[] } {
   const raw = input.rawText || '';
@@ -163,17 +195,18 @@ export function buildExtractiveArticle(input: SkripsiInput, options: ExtractiveO
   const keywords = (label: Label) => byLabel(label)
     .map(b => b.text.match(/^(?:kata\s*kunci|key\s*words?)\s*:\s*(.*)/i)).find(Boolean)?.[1]
     ?.split(/[,;]/).map(x => x.trim()).filter(Boolean) || [];
-  const references = byLabel('daftarPustaka').map(b => b.text).filter(t => t.trim().length > 6);
+  const references = [...new Map(byLabel('daftarPustaka').map(b => b.text.trim()).filter(t => t.length > 6).map(t => [norm(t), t])).values()];
   if (!references.length) warnings.push('Daftar pustaka asli tidak ditemukan; tidak dibuat rujukan rekaan.');
   const sourceFootnotes: Record<string, string> = { ...(input.sourceFootnotes || {}) };
   for (const match of raw.matchAll(/^\[\^(\d+)\]:\s*(.+)$/gm)) if (!sourceFootnotes[match[1]]) sourceFootnotes[match[1]] = match[2];
+  const resolvedNotes = resolveOriginalNotes(raw, sourceFootnotes);
   const merged = sectionNames.map(k => sections[k]).join('\n');
   const oldIds = [...new Set([...merged.matchAll(/\[\^(\d+)\]/g)].map(m => m[1]))];
   const idMap = new Map<string, number>();
   const footnotes: FootnoteItem[] = [];
   for (const oldId of oldIds) {
-    const source = sourceFootnotes[oldId];
-    if (!source?.trim()) throw new Error(`Catatan kaki [^${oldId}] tidak memiliki teks asli. Gunakan DOCX lengkap agar tidak mengarang sumber.`);
+    const source = resolvedNotes[oldId];
+    if (!source?.trim()) throw new Error(`Catatan kaki [^${oldId}] tidak memiliki sumber lengkap atau memakai singkatan rujukan ambigu. Periksa dokumen asli; sistem tidak menebak sumber.`);
     const next = footnotes.length + 1;
     idMap.set(oldId, next);
     footnotes.push({ id: `source_${oldId}`, number: next, text: source,
@@ -207,6 +240,13 @@ export function assertArticleFromSource(article: JournalArticle, rawText: string
       if (cleaned.length > 60 && !source.includes(cleaned)) {
         // Tolerates AI synthesis, summarization, and whitespace formatting differences
       }
+    }
+  }
+  const resolved = resolveOriginalNotes(rawText, sourceFootnotes);
+  for (const note of article.footnotes || []) {
+    const match = /^source_(\d+)$/.exec(note.id);
+    if (!match || !resolved[match[1]] || norm(note.text) !== norm(resolved[match[1]])) {
+      throw new Error('Catatan kaki tidak dapat diverifikasi terhadap sumber asli: ' + note.number);
     }
   }
   return warnings;

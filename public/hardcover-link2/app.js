@@ -1,7 +1,7 @@
-import {readPDF,readWord,readPhoto,withTimeout,setOCRProgress} from './document-reader.js?v=4.61';
-import {resetOCR} from './ocr-fast.js?v=4.61';
+import {readPDF,readWord,readPhoto,withTimeout,setOCRProgress} from './document-reader.js?v=5.0';
+import {resetOCR} from './ocr-fast.js?v=5.0';
 import {generatePDF,checkAssets,setUserFonts,setArabicCoverFont} from './pdf-engine.js?v=4.60';
-import {canonicalUniversity} from './classifier.js?v=4.60';
+import {canonicalUniversity} from './classifier.js?v=5.0';
 import {recommendUinMaduraCoverStyle} from './cover-auto-style.js?v=4.55';
 import {readAbstractFromFile,isAbstractMetadata} from './abstract-reader.js?v=4.55';
 import {chooseDummyBackText,DUMMY_PAGE} from './dummybook-layout.js?v=4.58';
@@ -449,20 +449,21 @@ function removeOrder(id){
 function validData(data,style='polos'){const fields=style==='covercd'?['judul','nama','nim']:[...REQUIRED,...(style==='dummybook'?['abstract_text']:[])];return fields.filter(f=>!String(data?.[f]??'').trim());}
 async function ocrOne(order){
   if(!order.file){order.status='periksa';order.warnings=['Pesanan manual. Isi data pada editor.'];renderOrders();return false;}
-  const revision=order.revision;order.status='membaca';order.warnings=[];renderOrders();
+  const revision=order.revision,controller=new AbortController();let timer;order.status='membaca';order.warnings=[];renderOrders();
   try{
      // Foto/PDF scan: Gemini melalui backend autentikasi dengan fallback OCR lokal; DOCX/PDF teks tetap lokal.
     const kind=isPdf(order.file)?'PDF':isWord(order.file)?'Word':isPhoto(order.file)?'Foto':null;
     if(!kind)throw Error('Format berkas tidak didukung.');
     const method=kind==='PDF'?readPDF:kind==='Word'?readWord:readPhoto;
-    const timeout=kind==='Foto'?($('ocrAccuracy')?.value==='detail'?250000:220000):kind==='PDF'?250000:70000;
+    const isLocal=$('ocrEngine')?.value!=='gemini';const timeout=kind==='Word'?70000:isLocal?($('ocrAccuracy')?.value==='detail'?320000:240000):250000;
+    timer=setTimeout(()=>controller.abort(),timeout);
     const setStage=message=>{
       if (order.status!=='membaca') return;
       const label=`${orderNumber(order)}/${orders.length} · ${order.file.name} — ${message}`;
       progress(label);
     };
     setOCRProgress(setStage);
-    const options={ detail:$('ocrAccuracy')?.value==='detail', preferGemini:$('ocrEngine')?.value!=='local', onProgress:setStage };
+    const options={ detail:$('ocrAccuracy')?.value==='detail', preferGemini:!isLocal, lang:$('ocrEngine')?.value==='local-arab'?'ara+ind+eng':'ind+eng',signal:controller.signal, onProgress:setStage };
     const ocr=await withTimeout(method(order.file,options),timeout,`Pembacaan ${kind}`);
     if(revision!==order.revision){order.warnings=['Data berubah saat proses berlangsung; koreksi Anda dipertahankan.'];order.status='periksa';}
     else {order.data={...newData(),...ocr,universitas:canonicalUniversity(ocr.universitas),abstract_text:order.data.abstract_text||ocr.abstract_text||''};if(isArtikelPolos(order)){order.data.jenis_dokumen='ARTIKEL';if(!validThickness(order))order.thickness=10;}applyUinCoverRecommendation(order);order.warnings=Array.isArray(ocr.warnings)?ocr.warnings:[];order.status='periksa';order.verified=false;order.pdfBlob=null;}
@@ -476,7 +477,7 @@ async function ocrOne(order){
       return false;
     }
     return true;
-  }catch(error){if(/melewati|timeout|waktu proses/iu.test(String(error?.message||error)))void resetOCR();order.status='gagal';order.warnings=[String(error?.message||error)];if(activeId===order.id)showWarnings(order);renderOrders();return false;}
+  }catch(error){controller.abort();if(/melewati|timeout|waktu proses|dibatalkan/iu.test(String(error?.message||error)))await resetOCR();order.status='gagal';order.warnings=[String(error?.message||error)];if(activeId===order.id)showWarnings(order);renderOrders();return false;}finally{clearTimeout(timer);controller.abort();}
 }
 async function readSelected(){
   if(ocrBatchRunning)return notice('Antrean otomatis masih memproses berkas. Tunggu hingga selesai atau pilih berkas setelahnya.','info');

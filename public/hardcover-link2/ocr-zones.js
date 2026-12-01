@@ -1,3 +1,4 @@
+import {parseStudentNumber,orderedSubsequence} from './ocr-quality.js?v=5.0';
 /* ZAIN.NET V4.6: helper murni OCR zona. Tidak memakai API/token.
  * Semua koordinat relatif terhadap foto yang sudah dinormalisasi orientasinya.
  */
@@ -21,33 +22,20 @@ const AMBIGUOUS = /[|{}<>]/u;
 const normalize=s=>String(s||'').replace(/\s+/gu,' ').trim();
 function goodTitle(text){
   const cleaned=normalize(text);
-  return cleaned.length>20 && cleaned.split(' ').length>=4 && !AMBIGUOUS.test(cleaned);
+  return /[\p{L}\p{N}]/u.test(cleaned) && !AMBIGUOUS.test(cleaned);
 }
 export function titleFromZone(text){
   const lines=normalizedLines(text), candidate=[];
   for (const line of lines){
     const upper=line.toLocaleUpperCase('id-ID');
     if(TYPE.test(upper) || /^(OLEH\s*:?|N\s*\.?I\s*\.?M|NAMA\s*:?)/iu.test(upper)) break;
-    if (/^(UNIVERSITAS|FAKULTAS|PROGRAM STUDI|PRODI|UIN\b)/iu.test(upper)) break;
-    if (line.length>4 && !/^\d{4}$/u.test(line) && !/^\W+$/u.test(line))candidate.push(line);
+    if (/^(FAKULTAS|PROGRAM STUDI|PRODI)\b/iu.test(upper)) break;
+    if (/[\p{L}\p{N}]/u.test(line) && !/^\d{4}$/u.test(line))candidate.push(line);
   }
   const title=candidate.join('\n');
   return goodTitle(title)?title:'';
 }
-export function nimFromZone(text){
-  const lines=normalizedLines(text);
-  for (let i=0;i<lines.length;i++){
-    // Jangan mengganti O→0 atau I→1 tanpa bukti. Semua digit harus hasil OCR asli.
-    const line=lines[i];
-    const hit=line.match(/\bN\s*\.?\s*[I1]\s*\.?\s*M\s*\.?\s*[:.\-\s]*([0-9][0-9\s.\-]{6,19}[0-9])\b/iu);
-    if (hit) return hit[1].replace(/[^0-9]/gu,'');
-    if (/^N\s*\.?\s*[I1]\s*\.?\s*M\s*\.?\s*[:.\-]?$/iu.test(line)) {
-      const next=(lines[i+1]||'').replace(/[\s.\-]/gu,'');
-      if (/^\d{8,16}$/u.test(next))return next;
-    }
-  }
-  return '';
-}
+export function nimFromZone(text){return parseStudentNumber(normalizedLines(text)).value;}
 export function nameFromZone(text){
   const lines=normalizedLines(text);
   for (let i=0;i<lines.length;i++){
@@ -64,7 +52,7 @@ export function nameFromZone(text){
 export function typeFromZone(text){
   return normalizedLines(text).find(line=>TYPE.test(line.toLocaleUpperCase('id-ID')))||'';
 }
-import {campusIdentity,institutionLooksIncomplete,coverLanguage} from './classifier.js?v=4.55';
+import {campusIdentity,institutionLooksIncomplete,coverLanguage} from './classifier.js?v=5.0';
 export function footerFromZone(text){
   const lines=normalizedLines(text);const result={};
   const identified=campusIdentity(lines);if(identified.universitas)result.universitas=identified.universitas;if(identified.kota)result.kota=identified.kota;
@@ -100,6 +88,7 @@ export function mergeZones(base,zoneText={},confidences={}){
     if(!value)continue;
     const existing=normalize(result[key]);
     if(!existing){result[key]=value;recovered++;continue;}
+    if(key==='judul'&&existing===normalize(value)&&String(result.judul)!==value){result.warnings.push('Pemenggalan baris OCR utama berbeda dari zona; cocokkan dengan scan. Baris utama dipertahankan.');}
     if(existing.toLocaleUpperCase('id-ID')!==normalize(value).toLocaleUpperCase('id-ID')){
       if(key==='universitas'&&institutionLooksIncomplete(existing)&&normalize(value).toLocaleUpperCase('id-ID').startsWith(existing.toLocaleUpperCase('id-ID')+' ')){result.universitas=value;recovered++;continue;}
       // Jika judul penuh terpotong tetapi 75%+ kata sebelumnya muncul lagi pada zona,
@@ -107,8 +96,8 @@ export function mergeZones(base,zoneText={},confidences={}){
       if(key==='judul'){
         const a=existing.toLocaleUpperCase('id-ID').split(/\s+/gu).filter(Boolean);
         const b=normalize(value).toLocaleUpperCase('id-ID').split(/\s+/gu).filter(Boolean);
-        const found=a.filter(w=>b.includes(w)).length;
-        if(a.length>=4 && b.length>=a.length+2 && found/a.length>=.75 && !/\b(?:OLEH|NIM|FAKULTAS|UNIVERSITAS)\b/iu.test(value)){
+        const found=orderedSubsequence(a,b);
+        if(a.length>=4 && b.length>=a.length+1 && found && !/\b(?:OLEH|NIM|FAKULTAS|UNIVERSITAS)\b/iu.test(value)){
           result.judul=value;improvedTitle=true;continue;
         }
       }

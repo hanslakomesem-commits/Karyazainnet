@@ -7,6 +7,7 @@ on:
       - 'server/hardcoverCoverOcr/**'
       - 'tests/hardcover-title-lines.test.mjs'
       - 'tests/hardcover-ocr-typography.test.mjs'
+      - 'tests/hardcover-ocr-v5.test.mjs'
       - '.github/workflows/hardcover-title-lines.yml'
   pull_request:
     paths:
@@ -14,6 +15,7 @@ on:
       - 'server/hardcoverCoverOcr/**'
       - 'tests/hardcover-title-lines.test.mjs'
       - 'tests/hardcover-ocr-typography.test.mjs'
+      - 'tests/hardcover-ocr-v5.test.mjs'
 permissions:
   contents: read
 jobs:
@@ -24,7 +26,7 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
-      - run: node --test tests/hardcover-title-lines.test.mjs tests/hardcover-ocr-typography.test.mjs
+      - run: node --test tests/hardcover-title-lines.test.mjs tests/hardcover-ocr-typography.test.mjs tests/hardcover-ocr-v5.test.mjs
       - run: node --check public/hardcover-link2/pdf-engine.js && node --check public/hardcover-link2/app.js && node --check public/hardcover-link2/document-reader.js && node --check public/hardcover-link2/ocr-typography.js && node --check public/hardcover-link2/ocr-fast.js
       - run: npm ci --no-audit --no-fund
       - run: npm run build

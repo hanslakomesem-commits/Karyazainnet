@@ -1,9 +1,10 @@
+import {abortIfNeeded} from './ocr-quality.js?v=5.0';
 /* ZAIN.NET V4.6 — OCR statis, tanpa Gemini atau token.
  * Cepat: satu pembacaan seluruh foto.
  * Teliti: satu pembacaan + tiga zona yang diproses di resolusi lebih tinggi.
  * Worker bilingual Indonesia + Inggris dipakai ulang sepanjang sesi, juga untuk PDF scan.
  */
-import {COVER_ZONES,zoneBounds} from './ocr-zones.js?v=4.47';
+import {COVER_ZONES,zoneBounds} from './ocr-zones.js?v=5.0';
 let worker=null,workerLanguage=null,loadingPromise=null;
 let onProgress=()=>{};
 export function setOCRProgress(cb){onProgress=typeof cb==='function'?cb:()=>{};}
@@ -97,32 +98,38 @@ export async function prepareOCRImage(blob,{maxSide=2200,contrast=1.35}={}){
   stage('Menyiapkan foto agar tulisan tetap terbaca');
   const bitmap=await decodeImage(blob);
   try{
-    const canvas=makeCanvas(bitmap,{maxSide,maxPixels:3600000,contrast});
+    const canvas=makeCanvas(bitmap,{maxSide,maxPixels:2800000,contrast,allowUpscale:true});
     const width=canvas.width,height=canvas.height;
     const out=await canvasToBlob(canvas);canvas.width=0;canvas.height=0;
     stage(`Gambar siap ${width} × ${height} px`);return out;
   }finally{if(typeof bitmap.close==='function')bitmap.close();}
 }
-export async function prepareOCRZones(blob,{threshold=false}={}){
+export async function prepareOCRZones(blob,{threshold=false,keys=null,signal}={}){
+  abortIfNeeded(signal);
   const bitmap=await decodeImage(blob);const output={};
   try{
     const width=bitmap.width||bitmap.naturalWidth,height=bitmap.height||bitmap.naturalHeight;
-    for(const zone of COVER_ZONES){
+    for(const zone of COVER_ZONES.filter(z=>!keys||keys.includes(z.id))){
+      abortIfNeeded(signal);
       stage(`Mempertajam zona ${zone.label}`);
       const rect=zoneBounds(zone,width,height);
-      const canvas=makeCanvas(bitmap,{rect,maxSide:1950,maxPixels:2400000,allowUpscale:true,contrast:threshold?1.1:1.6,threshold});
+      const canvas=makeCanvas(bitmap,{rect,maxSide:1950,maxPixels:1800000,allowUpscale:true,contrast:threshold?1.1:1.6,threshold});
       output[zone.id]=await canvasToBlob(canvas);canvas.width=0;canvas.height=0;
     }
   }finally{if(typeof bitmap.close==='function')bitmap.close();}
   return output;
 }
-export async function recognizeLocalResult(blob,{lang='ind+eng',isPrepared=false,psm='3',maxSide=2200}={}){
+export async function recognizeLocalResult(blob,{lang='ind+eng',isPrepared=false,psm='3',maxSide=2200,signal}={}){
+  abortIfNeeded(signal);
   const prepared=isPrepared?blob:await prepareOCRImage(blob,{maxSide});
+  abortIfNeeded(signal);
   const reader=await getOCRWorker(lang);
+  abortIfNeeded(signal);
   try{
     // Layout seluruh cover dan zona teks memiliki segmentasi halaman berbeda.
     if(typeof reader.setParameters==='function')await deadline(reader.setParameters({tessedit_pageseg_mode:String(psm),preserve_interword_spaces:'1'}),6000,'Mengatur mode OCR');
     const result=await deadline(reader.recognize(prepared,{}, {text:true,blocks:true,hocr:true}),42000,'Pengenalan tulisan');
+    abortIfNeeded(signal);
     return {text:String(result?.data?.text||''),confidence:Number(result?.data?.confidence),data:result?.data||{},preparedImage:prepared};
   }catch(error){await resetOCR();throw Error(`OCR gagal: ${error.message}`);}
 }

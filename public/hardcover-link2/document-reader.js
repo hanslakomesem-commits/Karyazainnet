@@ -1,12 +1,13 @@
-import {recoverLocalTypography} from './ocr-typography.js?v=4.61';
+import {abortIfNeeded} from './ocr-quality.js?v=5.0';
+import {recoverLocalTypography} from './ocr-typography.js?v=5.0';
 /* ZAIN.NET • pembaca PDF & DOCX di perangkat pengguna. Tidak ada layanan OCR berbayar. */
-import {categorize,institutionLooksIncomplete} from './classifier.js?v=4.60';
-import {recognizeLocalResult, prepareOCRZones, setOCRProgress} from './ocr-fast.js?v=4.61';
-import {normalizedLines, mergeZones} from './ocr-zones.js?v=4.60';
+import {categorize,institutionLooksIncomplete} from './classifier.js?v=5.0';
+import {recognizeLocalResult, prepareOCRZones, setOCRProgress} from './ocr-fast.js?v=5.0';
+import {normalizedLines, mergeZones} from './ocr-zones.js?v=5.0';
 import {scanNameUnderline,underlineScore,pdfNameBox} from './name-underline.js?v=4.55';
 import {alignTitleFormatting,pdfFontLooksItalic,titleHasTransliteration} from './title-format.js?v=4.55';
 import {readCoverWithGemini} from './gemini-cover-ocr.js?v=4.55';
-export {setOCRProgress} from './ocr-fast.js?v=4.61';
+export {setOCRProgress} from './ocr-fast.js?v=5.0';
 
 export function withTimeout(promise,ms,label){
  let t;return Promise.race([Promise.resolve(promise),new Promise((_,reject)=>{t=setTimeout(()=>reject(new Error(`${label}: waktu proses melewati ${Math.round(ms/1000)} detik. Coba file lebih kecil atau ulangi.`)),ms);})]).finally(()=>clearTimeout(t));
@@ -60,13 +61,14 @@ function pdfLines(items,styles={}){
 // ulangi hanya area yang relevan dengan resolusi lebih besar. Semua proses di browser.
 async function localOCR(blob, tag='Foto', options={}) {
  const stage=message=>{try{options.onProgress?.(message);}catch{}};
- const detail=!!options.detail;
+ const detail=!!options.detail,signal=options.signal,lang=options.lang||'ind+eng';
+ abortIfNeeded(signal);
   if(options.preferGemini!==false){
    stage('Mengirim foto ke Gemini 3.1 Flash-Lite...');
    return await readCoverWithGemini(blob,{onProgress:stage});
   }
   stage('OCR penuh: menyiapkan teks seluruh halaman');
- const full=await recognizeLocalResult(blob,{lang:'ind+eng',psm:'3',maxSide:detail?2400:2100});
+ const full=await recognizeLocalResult(blob,{lang,signal,psm:'3',maxSide:detail?2400:2100});
  const lines=normalizedLines(full.text);
  const base=normalizedResult(lines,[`OCR ${tag} diproses lokal tanpa token. Selalu cocokkan setiap karakter dengan sumber.`, 'Foto/scan: Q/O dan italic akan diperiksa dari bentuk karakter, hasil tetap perlu diverifikasi.']);
  const mark=await scanNameUnderline(full.data,full.preparedImage,base.nama);
@@ -78,19 +80,20 @@ async function localOCR(blob, tag='Foto', options={}) {
  const essentialMissing=!base.judul||!base.nama||!base.nim||!base.jenis_dokumen||!base.prodi;
  // Mode Cepat: hanya satu percobaan jika lengkap, pembacaan identitas tambahan jika belum lengkap.
  // Mode Teliti: judul, identitas, bagian bawah, dan teks logo sebagai pembanding.
- const needsCampus=(!base.universitas||institutionLooksIncomplete(base.universitas)||!base.kota);
- const zonesNeeded=detail||!lines.length?['judul','identitas','kampus','logo']:[...new Set([... (essentialMissing?['judul','identitas','kampus'].filter(k=>k==='judul'?!base.judul:k==='identitas'?!base.nama||!base.nim:false):[]),...(needsCampus?['kampus','logo']:[])])];
- if(!zonesNeeded.length){stage('Memeriksa bentuk Q/O dan italic secara lokal');return recoverLocalTypography(base,[full]);}
+ const needsCampus=(!base.universitas||institutionLooksIncomplete(base.universitas)||!base.prodi);
+ const zonesNeeded=detail||!lines.length?['judul','identitas','kampus','logo']:[...new Set([... (essentialMissing?['judul','identitas','kampus'].filter(k=>k==='judul'?!base.judul:k==='identitas'?!base.nama||!base.nim||!base.jenis_dokumen:!base.prodi):[]),...(needsCampus?['kampus','logo']:[])])];
+ if(!zonesNeeded.length){stage('Memeriksa bentuk Q/O dan italic secara lokal');return recoverLocalTypography(base,[full],signal);}
  stage(detail?'Mode Teliti: membaca ulang tiga zona':'Memulihkan kolom yang belum terbaca');
  let blobs={};
- try {blobs=await prepareOCRZones(blob,{threshold:detail && confidence!==null && confidence<72});}
- catch(error){base.warnings.push(`Gagal memproses zona: ${error.message}. Hasil utama tetap dapat dikoreksi.`);return recoverLocalTypography(base,[full]);}
+ try {blobs=await prepareOCRZones(blob,{threshold:false,keys:zonesNeeded,signal});}
+ catch(error){base.warnings.push(`Gagal memproses zona: ${error.message}. Hasil utama tetap dapat dikoreksi.`);return recoverLocalTypography(base,[full],signal);}
  const zoneText={},zoneResults={};let zoneNameUnderline=null;
  for(const key of zonesNeeded){
+   abortIfNeeded(signal);
    stage(`OCR zona ${key} (${zonesNeeded.indexOf(key)+1}/${zonesNeeded.length})`);
    try{
-     const result=await recognizeLocalResult(blobs[key],{lang:'ind+eng',isPrepared:true,psm:'6'});
-     zoneText[key]=result.text;
+     const result=await recognizeLocalResult(blobs[key],{lang,signal,isPrepared:true,psm:'6'});
+     zoneText[key]=result.text;delete blobs[key];
      if(key==='judul'||key==='identitas')zoneResults[key]=result;
      if(key==='identitas' && !base.nama_garis_bawah){
       const parsed=normalizedResult(normalizedLines(result.text));
@@ -107,10 +110,11 @@ async function localOCR(blob, tag='Foto', options={}) {
  merged.warnings=merged.warnings.filter(w=>!w.startsWith('Periksa kolom belum terdeteksi:'));
  const remaining=['judul','nama','nim','prodi','universitas','jenis_dokumen','bulan_tahun'].filter(k=>!merged[k]);
  if(remaining.length)merged.warnings.push(`Kolom yang masih perlu diisi: ${remaining.join(', ')}.`);
+ if(lang.includes('ara'))merged.warnings.push('Model Arab aktif; label Arab dan harakat wajib diverifikasi manual.');
  if(detail)merged.warnings.push('Hasil zona harus diverifikasi. Deteksi italic dan ejaan/transliterasi dari foto belum dijamin oleh OCR lokal.');
  stage('Selesai menggabungkan hasil OCR dan pemeriksaan zona');
  stage('Memeriksa bentuk Q/O dan italic secara lokal');
- return recoverLocalTypography(merged,[zoneResults.judul,zoneResults.identitas,full]);
+ return recoverLocalTypography(merged,[zoneResults.judul,zoneResults.identitas,full],signal);
 }
 export async function readPhoto(file,options={}){return localOCR(file,'foto',options);}
 export async function readPDF(file,options={}){

@@ -1,3 +1,4 @@
+import {TRANSLIT_GROUPS,AMBIGUOUS_GROUPS,translitVariants,chooseVisualVariant,allowedTitleCorrection,abortIfNeeded} from './ocr-quality.js?v=5.0';
 /** Local visual verification. No network, no dictionary-based substitution.
  * OCR bounding boxes are essential; uncertain matches leave source text unchanged.
  * Scores are shape distances, not calibrated probabilities.
@@ -18,10 +19,10 @@ export function ocrWords(data){
  visit(data);return out;
 }
 export function decideQO(original,q,o){
- if(!/^[QO]$/.test(original)||!Number.isFinite(q)||!Number.isFinite(o))return original;
+ if(!/^[QOqo]$/.test(original)||!Number.isFinite(q)||!Number.isFinite(o))return original;
  // Require a good absolute match AND a separation from the competing shape.
  if(Math.min(q,o)>.19||Math.abs(q-o)<.055)return original;
- return q<o?'Q':'O';
+ return original===original.toLowerCase()?(q<o?'q':'o'):(q<o?'Q':'O');
 }
 export function decideItalic(votes){
  const good=votes.filter(v=>Number.isFinite(v.normal)&&Number.isFinite(v.italic)&&Math.min(v.normal,v.italic)<=.20);
@@ -84,18 +85,20 @@ export function applyVisualWords(value,words,{italic=false}={}){
  for(const [i,token] of tokens.entries()){
   const word=words[starts[0]+i],replacement=word.corrected||token[0];
   // A visual check may change only uppercase Q/O, never any other character.
-  const valid=replacement.length===token[0].length&&Array.from(replacement).every((c,k)=>c===token[0][k]||(/[QO]/u.test(c)&&/[QO]/u.test(token[0][k])));
+  const before=Array.from(token[0]),after=Array.from(replacement);
+  const valid=before.length===after.length&&after.every((c,k)=>allowedTitleCorrection(before[k],c));
   const result=valid?replacement:token[0];
   if(result!==token[0])changes++;
   uncertain+=word.uncertain||0;
   push(text.slice(cursor,token.index),false);
   const useItalic=italic&&word.italic===true;if(useItalic)italicWords++;
-  push(result,useItalic);cursor=token.index+token[0].length;
+  if(italic&&Array.isArray(word.italicMask)&&word.italicMask.length===Array.from(result).length){Array.from(result).forEach((ch,k)=>push(ch,word.italicMask[k]===true));}else push(result,useItalic);cursor=token.index+token[0].length;
  }
  push(text.slice(cursor),false);
  return {text:segments.map(s=>s.text).join(''),segments,changes,italicWords,uncertain};
 }
-export async function inspectOCRTypography(ocr){
+export async function inspectOCRTypography(ocr,signal){
+ abortIfNeeded(signal);
  const words=ocrWords(ocr?.data);if(!words.length||!ocr.preparedImage)return [];
  let bitmap,canvas,matcher;
  try{
@@ -106,44 +109,75 @@ export async function inspectOCRTypography(ocr){
   ctx.drawImage(bitmap,0,0);
   const image=ctx.getImageData(0,0,canvas.width,canvas.height);
   matcher=createMatcher();
-  return words.slice(0,180).map(word=>{
+  const results=[];
+  for(const [wi,word] of words.slice(0,500).entries()){
+   abortIfNeeded(signal);if(wi%12===0)await new Promise(resolve=>setTimeout(resolve,0));
    const original=clean(word.text),chars=Array.from(original);
    const symbols=Array.isArray(word.symbols)?word.symbols:[];
    // Never align mismatched symbol indices or guess where the character lies.
    const aligned=symbols.length===chars.length&&symbols.every((s,i)=>clean(s.text)===chars[i]);
-   let uncertain=0;const votes=[];
+   let uncertain=0;const votes=[],italicMask=[],suggestions=[];
    const corrected=chars.map((ch,i)=>{
-    if(!/[QO]/u.test(ch)&&!STEM.test(ch))return ch;
-    const mask=aligned&&symbols[i]?.bbox?glyphMask(image,symbols[i].bbox):null;
-    if(!mask){if(/[QO]/u.test(ch))uncertain++;return ch;}
-    if(/[QO]/u.test(ch)){
-     const q=Math.min(matcher.score(mask,'Q',false),matcher.score(mask,'Q',true));
-     const o=Math.min(matcher.score(mask,'O',false),matcher.score(mask,'O',true));
-     if(Math.min(q,o)>.19||Math.abs(q-o)<.055)uncertain++;
-     return decideQO(ch,q,o);
+    const variants=translitVariants(ch);
+    const ambiguity=AMBIGUOUS_GROUPS.filter(g=>g.includes(ch)).flatMap(g=>Array.from(g));
+    if(!variants.length&&!ambiguity.length&&!STEM.test(ch))return ch;
+    const box=aligned&&symbols[i]?.bbox;
+    const mask=box?glyphMask(image,box):null;
+    if(!mask){if(ambiguity.length||variants.length)uncertain++;return ch;}
+    const normal=matcher.score(mask,ch,false),italic=matcher.score(mask,ch,true);
+    if(STEM.test(ch)){votes.push({normal,italic});if(Math.min(normal,italic)<=.17&&normal-italic>=.065)italicMask[i]=true;else if(Math.min(normal,italic)<=.17&&italic-normal>=.065)italicMask[i]=false;}
+    let selected=ch;
+    if(/[QOqo]/u.test(ch)){
+      const q=ch===ch.toLowerCase()?'q':'Q',o=q==='q'?'o':'O';
+      // Include a small bottom margin for descenders, not neighboring letters.
+      const below=word.bbox?.y1??box.y1;
+      const expanded=glyphMask(image,{...box,y1:Math.min(below,box.y1+Math.max(1,Math.round((box.y1-box.y0)*.14)))})||mask;
+      const qs=Math.min(matcher.score(expanded,q,false),matcher.score(expanded,q,true));
+      const os=Math.min(matcher.score(expanded,o,false),matcher.score(expanded,o,true));
+      selected=decideQO(ch,qs,os);if(Math.min(qs,os)>.19||Math.abs(qs-os)<.055)uncertain++;
     }
-    votes.push({normal:matcher.score(mask,ch,false),italic:matcher.score(mask,ch,true)});
-    return ch;
+    if(variants.length>1&&box&&box.y1-box.y0>=16){
+      // Compare diacritic candidates at the original glyph AND an expanded crop.
+      // Only add a mark when both views agree; never strip an existing mark.
+      const height=box.y1-box.y0;
+      const expanded=glyphMask(image,{...box,y0:box.y0-Math.round(height*.18),y1:box.y1+Math.round(height*.18)})||mask;
+      const scores=m=>Object.fromEntries(variants.map(v=>[v,Math.min(matcher.score(m,v,false),matcher.score(m,v,true))]));
+      const first=chooseVisualVariant(ch,scores(mask)),second=chooseVisualVariant(ch,scores(expanded));
+      if(first===second&&first!==ch&&allowedTitleCorrection(ch,first))selected=first;
+      else if(first!==ch||second!==ch)suggestions.push(ch+' → '+(first!==ch?first:second));
+    }
+    const others=[...new Set(ambiguity)];
+    if(others.length>1&&/\d/u.test(others.join(''))){
+      const scores=Object.fromEntries(others.map(v=>[v,Math.min(matcher.score(mask,v,false),matcher.score(mask,v,true))]));
+      const guess=chooseVisualVariant(ch,scores);
+      if(guess!==ch&&guess!==selected)suggestions.push(ch+' ↔ '+guess);
+    }
+    return selected;
    }).join('');
    const font=String(word.font_name||word.fontName||'');
    const explicit=word.is_italic===true||/(?:italic|oblique|kursiv)/iu.test(font);
-   return {original,corrected,uncertain,italic:explicit||decideItalic(votes)};
-  });
+   const whole=explicit||decideItalic(votes);const mixed=italicMask.includes(true)&&italicMask.includes(false);
+   results.push({original,corrected,uncertain,suggestions,italic:whole||italicMask.includes(true),italicMask:mixed?chars.map((_,i)=>italicMask[i]===true):undefined});
+  }
+  return results;
  }finally{matcher?.close();if(canvas)canvas.width=canvas.height=0;bitmap?.close?.();}
 }
-export async function recoverLocalTypography(data,sources){
+export async function recoverLocalTypography(data,sources,signal){
  const warnings=data.warnings||(data.warnings=[]);
  let candidates=[];
  for(const source of sources.filter(Boolean)){
-  try{const words=await inspectOCRTypography(source);if(words.length)candidates.push(words);}catch(e){warnings.push('Pemeriksaan visual lokal belum tersedia: '+String(e.message||e));}
+  abortIfNeeded(signal);
+  try{const words=await inspectOCRTypography(source,signal);if(words.length)candidates.push(words);}catch(e){warnings.push('Pemeriksaan visual lokal belum tersedia: '+String(e.message||e));}
  }
- const select=(value,italic)=>{for(const words of candidates){const got=applyVisualWords(value,words,{italic});if(got)return got;}return null;};
+ const select=(value,italic)=>{const matches=candidates.map(words=>applyVisualWords(value,words,{italic})).filter(Boolean);if(!matches.length)return null;matches.sort((a,b)=>a.uncertain-b.uncertain||b.italicWords-a.italicWords);const best=matches[0];if(matches.some(m=>m.text!==best.text)){warnings.push('Pembacaan karakter antar zona berbeda; teks OCR utama dipertahankan untuk pemeriksaan.');return null;}return best;};
  const title=select(data.judul,true),name=select(data.nama,false);
  if(title){data.judul=title.text;data.title_segments=title.segments;if(title.italicWords)warnings.push('OCR lokal: '+title.italicWords+' kata judul terindikasi italic berdasarkan bentuk huruf/metadata OCR. Periksa hasil miring.');}
  if(name)data.nama=name.text;
  const changes=(title?.changes||0)+(name?.changes||0),uncertain=(title?.uncertain||0)+(name?.uncertain||0);
- if(changes)warnings.push('OCR lokal: '+changes+' kata diperbaiki Q/O berdasarkan perbandingan bentuk karakter. Cocokkan dengan foto asli.');
+ if(changes)warnings.push('OCR lokal: '+changes+' kata dikoreksi Q/O atau transliterasi berdasarkan bukti visual. Cocokkan dengan foto asli.');
+ const suggestions=[...new Set(candidates.flatMap(words=>words.flatMap(w=>w.suggestions||[])))].slice(0,12);if(suggestions.length)warnings.push('Karakter yang perlu diperiksa (tidak diganti otomatis): '+suggestions.join(', '));
  if(uncertain||!title||(!name&&/[QO]/u.test(data.nama||'')))warnings.push('Sebagian Q/O atau posisi kata belum dapat dipastikan secara visual. Periksa judul dan nama; karakter yang meragukan tidak diganti.');
  if(!title?.italicWords)warnings.push('Italic belum dapat dikonfirmasi otomatis; periksa kata miring secara manual.');
+ abortIfNeeded(signal);
  return data;
 }

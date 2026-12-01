@@ -1,5 +1,5 @@
-import {readPDF,readWord,readPhoto,withTimeout,setOCRProgress} from './document-reader.js?v=4.60';
-import {resetOCR} from './ocr-fast.js?v=4.55';
+import {readPDF,readWord,readPhoto,withTimeout,setOCRProgress} from './document-reader.js?v=4.61';
+import {resetOCR} from './ocr-fast.js?v=4.61';
 import {generatePDF,checkAssets,setUserFonts,setArabicCoverFont} from './pdf-engine.js?v=4.60';
 import {canonicalUniversity} from './classifier.js?v=4.60';
 import {recommendUinMaduraCoverStyle} from './cover-auto-style.js?v=4.55';

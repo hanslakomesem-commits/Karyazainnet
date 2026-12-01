@@ -1,11 +1,12 @@
+import {recoverLocalTypography} from './ocr-typography.js?v=4.61';
 /* ZAIN.NET • pembaca PDF & DOCX di perangkat pengguna. Tidak ada layanan OCR berbayar. */
 import {categorize,institutionLooksIncomplete} from './classifier.js?v=4.60';
-import {recognizeLocalResult, prepareOCRZones, setOCRProgress} from './ocr-fast.js?v=4.55';
+import {recognizeLocalResult, prepareOCRZones, setOCRProgress} from './ocr-fast.js?v=4.61';
 import {normalizedLines, mergeZones} from './ocr-zones.js?v=4.60';
 import {scanNameUnderline,underlineScore,pdfNameBox} from './name-underline.js?v=4.55';
 import {alignTitleFormatting,pdfFontLooksItalic,titleHasTransliteration} from './title-format.js?v=4.55';
 import {readCoverWithGemini} from './gemini-cover-ocr.js?v=4.55';
-export {setOCRProgress} from './ocr-fast.js?v=4.55';
+export {setOCRProgress} from './ocr-fast.js?v=4.61';
 
 export function withTimeout(promise,ms,label){
  let t;return Promise.race([Promise.resolve(promise),new Promise((_,reject)=>{t=setTimeout(()=>reject(new Error(`${label}: waktu proses melewati ${Math.round(ms/1000)} detik. Coba file lebih kecil atau ulangi.`)),ms);})]).finally(()=>clearTimeout(t));
@@ -67,7 +68,7 @@ async function localOCR(blob, tag='Foto', options={}) {
   stage('OCR penuh: menyiapkan teks seluruh halaman');
  const full=await recognizeLocalResult(blob,{lang:'ind+eng',psm:'3',maxSide:detail?2400:2100});
  const lines=normalizedLines(full.text);
- const base=normalizedResult(lines,[`OCR ${tag} diproses lokal tanpa token. Selalu cocokkan setiap karakter dengan sumber.`, 'Foto/scan: OCR tidak membuktikan kata yang dicetak miring. Periksa Italic pada judul di editor sebelum ekspor.']);
+ const base=normalizedResult(lines,[`OCR ${tag} diproses lokal tanpa token. Selalu cocokkan setiap karakter dengan sumber.`, 'Foto/scan: Q/O dan italic akan diperiksa dari bentuk karakter, hasil tetap perlu diverifikasi.']);
  const mark=await scanNameUnderline(full.data,full.preparedImage,base.nama);
  if(mark.detected===true){base.nama_garis_bawah=true;base.warnings.push('Garis bawah nama terdeteksi dari garis visual foto; pastikan sesuai sumber.');}
  else base.warnings.push('Garis bawah nama dari foto belum dipastikan. Jika nama pada foto bergaris bawah, aktifkan kotak Garis bawah nama.');
@@ -79,17 +80,18 @@ async function localOCR(blob, tag='Foto', options={}) {
  // Mode Teliti: judul, identitas, bagian bawah, dan teks logo sebagai pembanding.
  const needsCampus=(!base.universitas||institutionLooksIncomplete(base.universitas)||!base.kota);
  const zonesNeeded=detail||!lines.length?['judul','identitas','kampus','logo']:[...new Set([... (essentialMissing?['judul','identitas','kampus'].filter(k=>k==='judul'?!base.judul:k==='identitas'?!base.nama||!base.nim:false):[]),...(needsCampus?['kampus','logo']:[])])];
- if(!zonesNeeded.length)return base;
+ if(!zonesNeeded.length){stage('Memeriksa bentuk Q/O dan italic secara lokal');return recoverLocalTypography(base,[full]);}
  stage(detail?'Mode Teliti: membaca ulang tiga zona':'Memulihkan kolom yang belum terbaca');
  let blobs={};
  try {blobs=await prepareOCRZones(blob,{threshold:detail && confidence!==null && confidence<72});}
- catch(error){base.warnings.push(`Gagal memproses zona: ${error.message}. Hasil utama tetap dapat dikoreksi.`);return base;}
- const zoneText={};let zoneNameUnderline=null;
+ catch(error){base.warnings.push(`Gagal memproses zona: ${error.message}. Hasil utama tetap dapat dikoreksi.`);return recoverLocalTypography(base,[full]);}
+ const zoneText={},zoneResults={};let zoneNameUnderline=null;
  for(const key of zonesNeeded){
    stage(`OCR zona ${key} (${zonesNeeded.indexOf(key)+1}/${zonesNeeded.length})`);
    try{
      const result=await recognizeLocalResult(blobs[key],{lang:'ind+eng',isPrepared:true,psm:'6'});
      zoneText[key]=result.text;
+     if(key==='judul'||key==='identitas')zoneResults[key]=result;
      if(key==='identitas' && !base.nama_garis_bawah){
       const parsed=normalizedResult(normalizedLines(result.text));
       const name=parsed.nama||base.nama;
@@ -107,7 +109,8 @@ async function localOCR(blob, tag='Foto', options={}) {
  if(remaining.length)merged.warnings.push(`Kolom yang masih perlu diisi: ${remaining.join(', ')}.`);
  if(detail)merged.warnings.push('Hasil zona harus diverifikasi. Deteksi italic dan ejaan/transliterasi dari foto belum dijamin oleh OCR lokal.');
  stage('Selesai menggabungkan hasil OCR dan pemeriksaan zona');
- return merged;
+ stage('Memeriksa bentuk Q/O dan italic secara lokal');
+ return recoverLocalTypography(merged,[zoneResults.judul,zoneResults.identitas,full]);
 }
 export async function readPhoto(file,options={}){return localOCR(file,'foto',options);}
 export async function readPDF(file,options={}){

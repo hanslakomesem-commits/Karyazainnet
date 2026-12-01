@@ -1,14 +1,14 @@
-import {hasArabic,normalizeArabicSource,extractArabicCover,compareArabicReads,orderPdfRow} from './arabic-ocr.js?v=5.1';
+import {hasArabic,normalizeArabicSource,extractArabicCover,compareArabicReads,orderPdfRow} from './arabic-ocr.js?v=5.1.1';
 import {abortIfNeeded} from './ocr-quality.js?v=5.0';
-import {recoverLocalTypography} from './ocr-typography.js?v=5.0';
+import {recoverLocalTypography} from './ocr-typography.js?v=5.1.1';
 /* ZAIN.NET • pembaca PDF & DOCX di perangkat pengguna. Tidak ada layanan OCR berbayar. */
-import {categorize,institutionLooksIncomplete} from './classifier.js?v=5.0';
-import {recognizeLocalResult, prepareOCRZones, setOCRProgress} from './ocr-fast.js?v=5.1';
-import {normalizedLines, mergeZones} from './ocr-zones.js?v=5.0';
+import {categorize,institutionLooksIncomplete} from './classifier.js?v=5.1.1';
+import {recognizeLocalResult, prepareOCRZones, setOCRProgress} from './ocr-fast.js?v=5.1.1';
+import {normalizedLines, mergeZones} from './ocr-zones.js?v=5.1.1';
 import {scanNameUnderline,underlineScore,pdfNameBox} from './name-underline.js?v=4.55';
 import {alignTitleFormatting,pdfFontLooksItalic,titleHasTransliteration} from './title-format.js?v=4.55';
 import {readCoverWithGemini} from './gemini-cover-ocr.js?v=4.55';
-export {setOCRProgress} from './ocr-fast.js?v=5.1';
+export {setOCRProgress} from './ocr-fast.js?v=5.1.1';
 
 export function withTimeout(promise,ms,label){
  let t;return Promise.race([Promise.resolve(promise),new Promise((_,reject)=>{t=setTimeout(()=>reject(new Error(`${label}: waktu proses melewati ${Math.round(ms/1000)} detik. Coba file lebih kecil atau ulangi.`)),ms);})]).finally(()=>clearTimeout(t));

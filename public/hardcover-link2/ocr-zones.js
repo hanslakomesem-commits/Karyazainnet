@@ -52,7 +52,7 @@ export function nameFromZone(text){
 export function typeFromZone(text){
   return normalizedLines(text).find(line=>TYPE.test(line.toLocaleUpperCase('id-ID')))||'';
 }
-import {campusIdentity,institutionLooksIncomplete,coverLanguage} from './classifier.js?v=5.0';
+import {campusIdentity,institutionLooksIncomplete,coverLanguage} from './classifier.js?v=5.1.1';
 export function footerFromZone(text){
   const lines=normalizedLines(text);const result={};
   const identified=campusIdentity(lines);if(identified.universitas)result.universitas=identified.universitas;if(identified.kota)result.kota=identified.kota;

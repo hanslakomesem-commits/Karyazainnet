@@ -113,7 +113,7 @@ export function categorize(lines, hints=[]){
  // Prefer complete institution text in the bottom block, including continued lines.
  const campus=campusIdentity(kindIndex>=0?txt.slice(kindIndex+1):olehIndex>=0?txt.slice(olehIndex+1):txt),universitas=campus.universitas,kota=campus.kota;
  if(institutionLooksIncomplete(universitas))warnings.push('Nama kampus mungkin terpotong. Bandingkan baris kampus dengan tulisan pada logo.');
- let date='';for(let i=upper.length-1;i>=0;i--){if(new RegExp(`^(?:${MONTHS})\\s+\\d{4}$|^\\d{4}$`,'iu').test(upper[i])){date=txt[i];if(/^\d{4}$/u.test(date)&&new RegExp('^(?:'+MONTHS+')}}
+ let date='';for(let i=upper.length-1;i>=0;i--){if(new RegExp('^(?:'+MONTHS+')\\s+\\d{4}$|^\\d{4}$','iu').test(upper[i])){date=txt[i];if(/^\d{4}$/u.test(date)&&new RegExp('^(?:'+MONTHS+')$','iu').test(txt[i-1]||''))date=txt[i-1]+' '+date;break;}}
  const boundary=kindIndex>=0?kindIndex:olehIndex>=0?olehIndex:txt.findIndex(x=>/^(?:N\s*\.?\s*[IP1]\s*\.?\s*M|PROGRAM\s+STUDI|FAKULTAS)\b/iu.test(x));
  if(boundary<0)warnings.push('Batas judul tidak terdeteksi; periksa jumlah baris asli.');
  let titleCandidates=txt.slice(0,boundary>=0?boundary:Math.min(8,txt.length));

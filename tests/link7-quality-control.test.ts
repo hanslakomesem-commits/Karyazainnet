@@ -68,7 +68,7 @@ const cases=[
     2
   ]
 ];
-for(const [name,input,n] of cases as [string,string,number][])test(name,()=>{const got=extractStage3Sources(input).references;assert.equal(got.length,n);assert.ok(!got.some(s=>/Pamekasan|Keaslian Tulisan|Data fiktif|Bukan rujukan|FOTO KEGIATAN/.test(s)));});
+for(const [name,input,n] of cases as [string,string,number][])test(name,()=>{const got=extractStage3Sources(input).references;assert.equal(got.length,n);if(name.startsWith('Arabic and corporate'))assert.ok(got.some(s=>s.includes('Badan Pusat Statistik Kabupaten Pamekasan')));assert.ok(!got.some(s=>/^Pamekasan,\s*\d|Keaslian Tulisan|Data fiktif|Bukan rujukan|FOTO KEGIATAN/.test(s)));});
 test('ambiguous author year does not create note',()=>{const notes=matchStage3Footnotes(['Ahmad, A. (2020). Buku A.','Sari, B. (2021). Buku B.','Sari, C. (2021). Buku C.'],{pendahuluan:'Ahmad (2020) dan Sari (2021).'},'chicago');assert.equal(notes.length,1);assert.equal(notes[0].anchorWord,'Ahmad (2020)');});
 test('APA does not create automatic footnotes',()=>assert.equal(matchStage3Footnotes(['Ahmad, A. (2020). Buku A.'],{pendahuluan:'Ahmad (2020).'},'apa').length,0));
 

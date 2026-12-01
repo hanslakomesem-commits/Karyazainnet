@@ -1,3 +1,4 @@
+import {isProviderFailure,localTidyResult} from '../lib/hybridArticle';
 import React, { useState, useRef, useMemo } from 'react';
 import { JOURNAL_MASTER_CATALOG } from '../journalConverter/data/journalTemplatesCatalog';
 import { JournalFacultyPicker } from '../journalConverter/JournalFacultyPicker';
@@ -82,7 +83,8 @@ export function ArtikelGeminiView({ onBackToHome, onExportComplete, isStandalone
   const [requestedDownload,setRequestedDownload]=useState('');
   const [confirmingDownload,setConfirmingDownload]=useState(false);
   const [pageReport,setPageReport]=useState('');
-  const tidyWithDeadline=async (...args: [string,string,string[],string]) => { const controller=new AbortController(); const timer=setTimeout(()=>controller.abort(),90000); try { return await tidySectionWithGemini(...args,controller.signal); } finally { clearTimeout(timer); } };
+  const localOnlyRef=useRef(false);
+  const tidyWithDeadline=async (...args: [string,string,string[],string]) => {if(localOnlyRef.current)return localTidyResult(args[0],args[2],'Gemini tidak tersedia dalam sesi ini.');const controller=new AbortController(); const timer=setTimeout(()=>controller.abort(),90000); try { const result=await tidySectionWithGemini(...args,controller.signal);try{validateTidyResponse(args[2],result.paragraphs);}catch{localOnlyRef.current=true;return localTidyResult(args[0],args[2],'Hasil Gemini tidak lolos validasi.');}return result; } catch(err){if(!isProviderFailure(err))throw err;localOnlyRef.current=true;return localTidyResult(args[0],args[2],'Batas penggunaan atau gangguan layanan Gemini.');}finally { clearTimeout(timer); } };
   const [journalId, setJournalId] = useState('');
   const [journalTitleEn,setJournalTitleEn]=useState('');
   const needsEnglishTitle=!!JOURNAL_MASTER_CATALOG.find(t=>t.id===journalId)?.requiresEnglishTitle;
@@ -203,7 +205,7 @@ export function ArtikelGeminiView({ onBackToHome, onExportComplete, isStandalone
       setMsg({ text: 'Mohon pilih file Word berekstensi .DOCX.', type: 'warn' });
       return;
     }
-    setRequestedDownload('');confirmedDownload.current=false;
+    setRequestedDownload('');confirmedDownload.current=false;localOnlyRef.current=false;
     setFile(f);
     setAuthor('');setProdi('');setUniv('');setJournalTitleEn('');setMapping({intro:'auto',method:'auto',discussion:'auto',conclusion:'auto'});
     setDoc(null);
@@ -353,6 +355,7 @@ export function ArtikelGeminiView({ onBackToHome, onExportComplete, isStandalone
       const res = await tidyWithDeadline(secId, secTitle, rawParagraphs, analysis.meta?.title || 'Artikel Ilmiah');
 
       // Update section items with customText, while strictly PRESERVING all footnoteIds!
+      if(res.localFallback){setMsg({text:res.note+' Word hasil mesin lokal tetap tersedia untuk diunduh.',type:'info'});return;}
       const polished=validateTidyResponse(rawParagraphs,res.paragraphs);
       const newPlan = {
         ...plan,
@@ -397,7 +400,7 @@ export function ArtikelGeminiView({ onBackToHome, onExportComplete, isStandalone
     try {
       let currentWorkingPlan = { ...plan };
       const articleTitle = analysis.meta?.title || 'Artikel Ilmiah';
-      const newlyTidied: Record<string, boolean> = { ...tidiedSections };
+      const newlyTidied: Record<string, boolean> = { ...tidiedSections };let usedLocal=false;
 
       for (let i = 0; i < eligibleSections.length; i++) {
         const sec = eligibleSections[i];
@@ -414,6 +417,7 @@ export function ArtikelGeminiView({ onBackToHome, onExportComplete, isStandalone
         if (rawParagraphs.length > 0) {
           const res = await tidyWithDeadline(sec.id, sec.title, rawParagraphs, articleTitle);
 
+          if(res.localFallback){usedLocal=true;continue;}
           const polishedParagraphs=validateTidyResponse(rawParagraphs,res.paragraphs);
           let pIdx = 0;
           currentWorkingPlan = {
@@ -444,7 +448,7 @@ export function ArtikelGeminiView({ onBackToHome, onExportComplete, isStandalone
       setTidiedSections(newlyTidied);
 
       setMsg({
-        text: `Perapian paragraf yang memenuhi pemeriksaan selesai. Paragraf dengan catatan kaki, teks Arab, atau italic eksplisit dipertahankan.`,
+        text: usedLocal?'Gemini mencapai batas atau gagal validasi. Bagian yang sudah dirapikan dipertahankan, sisanya memakai draf lokal asli; tidak ada parafrase tambahan. Word siap diunduh.':'Perapian paragraf yang memenuhi pemeriksaan selesai. Paragraf dengan catatan kaki, teks Arab, atau italic eksplisit dipertahankan.',
         type: 'ok',
       });
     } catch (err: any) {

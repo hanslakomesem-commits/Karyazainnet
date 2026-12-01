@@ -1,3 +1,4 @@
+import {markedParagraphParts} from '../../lib/hybridArticle';
 import React, { useState } from 'react';
 import { Download, Edit3, Sparkles, Copy, Check, FileText, HelpCircle, Layers, BookOpen, Quote, AlertCircle, RefreshCw } from 'lucide-react';
 import { JournalArticle, FootnoteItem } from '../types/journal';
@@ -110,8 +111,8 @@ export const JournalPreview: React.FC<JournalPreviewProps> = ({
 
       return (
         <p key={idx} className="mb-4 text-justify leading-[1.8] indent-8 text-[15px] font-tnr text-slate-900">
-          {para}
-          {paraFootnotes.map((fn) => (
+          {article.extractive?markedParagraphParts(para).map((part,i)=>'text' in part?<React.Fragment key={i}>{part.text}</React.Fragment>:<sup key={i} title={footnotes?.find(f=>f.number===part.note)?.text}>[{part.note}]</sup>):para}
+          {!article.extractive&&paraFootnotes.map((fn) => (
             <sup
               key={fn.id}
               className="ml-0.5 font-bold text-blue-700 bg-blue-100 px-1 py-0.2 rounded text-[11px] cursor-pointer hover:bg-blue-200 transition-all border border-blue-300"

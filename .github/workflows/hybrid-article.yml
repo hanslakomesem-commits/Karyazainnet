@@ -1,0 +1,23 @@
+name: Hybrid article fallback
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'src/lib/**'
+      - 'src/components/ArtikelGeminiView.tsx'
+      - 'src/journalConverter/**'
+      - 'tests/hybrid-article.test.ts'
+      - '.github/workflows/hybrid-article.yml'
+permissions:
+  contents: read
+jobs:
+  regression:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: npm ci --no-audit --no-fund
+      - run: node --import tsx --test tests/hybrid-article.test.ts
+      - run: npm run build

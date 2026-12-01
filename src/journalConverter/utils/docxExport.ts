@@ -1,3 +1,4 @@
+import {markedParagraphParts,validateLocalMarkers} from '../../lib/hybridArticle';
 import {
   Document,
   Packer,
@@ -43,6 +44,7 @@ export async function buildJournalDocx(article: JournalArticle): Promise<Blob> {
     daftarPustaka,
     footnotes,
   } = article;
+  if(article.extractive){if(!abstract?.abstrakEnglish?.trim())throw Error('Abstract Inggris asli belum tersedia. Lengkapi secara manual sebelum ekspor.');validateLocalMarkers({pendahuluan,metode,hasil,pembahasan,kesimpulan},footnotes||[]);}
 
   // Helper to convert footnote text with *Judul Buku* into TextRun[] with proper italics
   const buildFootnoteTextRuns = (text: string): TextRun[] => {
@@ -87,7 +89,7 @@ export async function buildJournalDocx(article: JournalArticle): Promise<Blob> {
 
   if (Array.isArray(footnotes) && footnotes.length > 0) {
     footnotes.forEach((fn, idx) => {
-      const fnNum = idx + 1; // Strict 1-based sequential numbering
+      const fnNum = article.extractive?fn.number:idx+1; // Preserve native marker number for local source-only output
       const cleanText = sanitizeXmlText(fn.text);
       if (cleanText.trim().length > 0) {
         validFootnotes.push({
@@ -132,6 +134,16 @@ export async function buildJournalDocx(article: JournalArticle): Promise<Blob> {
         return !isMainSectionDuplicate;
       });
 
+    if(article.extractive){
+      return rawLines.map(line=>{
+        const children:(TextRun|FootnoteReferenceRun)[]=[];
+        for(const part of markedParagraphParts(line)){
+          if('text' in part){if(part.text)children.push(new TextRun({text:part.text,font:'Times New Roman',size:24}));}
+          else{const note=validFootnotes.find(n=>n.number===part.note&&n.sectionId===sectionKey);if(!note||attachedFootnoteNumbers.has(part.note))throw Error('Footnote lokal tidak cocok dengan posisi asli: '+part.note);children.push(new FootnoteReferenceRun(part.note));attachedFootnoteNumbers.add(part.note);}
+        }
+        return new Paragraph({children,alignment:AlignmentType.JUSTIFIED,spacing:{line:360,after:120,lineRule:LineRuleType.AUTO}});
+      });
+    }
     // Pre-calculate which paragraph index in this section should receive each footnote
     const sectionFootnotes = validFootnotes.filter(
       (fn) => !attachedFootnoteNumbers.has(fn.number) && fn.sectionId === sectionKey

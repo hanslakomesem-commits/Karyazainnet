@@ -13,6 +13,7 @@ export interface TidySectionResult {
   model: string;
   paragraphs: string[];
   note: string;
+  localFallback?: boolean;
 }
 
 export async function translateAbstractWithGemini(
@@ -51,9 +52,9 @@ export async function tidySectionWithGemini(
     }),
   });
 
-  const data = await res.json();
+  const data = await res.json().catch(()=>({error:'Layanan perapian tidak mengembalikan JSON (HTTP '+res.status+').'}));
   if (!res.ok) {
-    throw new Error(data.error || 'Perapian bagian naskah belum berhasil. Silakan coba kembali.');
+    throw Object.assign(new Error(data.error || 'Perapian bagian naskah belum berhasil. Silakan coba kembali.'),{status:res.status});
   }
   return data;
 }

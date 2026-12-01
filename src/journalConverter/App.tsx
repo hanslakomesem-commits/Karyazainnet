@@ -1,3 +1,5 @@
+import {isProviderFailure} from '../lib/hybridArticle';
+import {buildLink7LocalFallback} from './utils/link7LocalFallback';
 import React, { useState, useRef, useEffect } from 'react'; // ZAINNET_LINK7_GEMINI_FAST_FALLBACK_20261112
 import { Header } from './components/Header';
 import { SkripsiUploader } from './components/SkripsiUploader';
@@ -261,13 +263,13 @@ export default function App({ onGenerationStarted, onArticleComplete, onDownload
           const contentType = res.headers.get('content-type') || '';
           if (!contentType.includes('application/json')) {
             const error = new Error(`Respons server tidak berupa JSON pada ${stageName} (HTTP ${res.status}).`);
-            (error as any).retryable = res.status >= 502;
+            (error as any).status=res.status;(error as any).retryable = res.status >= 502;
             throw error;
           }
           const data = await res.json();
           if (!res.ok) {
             const message = String(data?.error || `Gagal pada ${stageName} (HTTP ${res.status}).`);
-            const error = new Error(message);
+            const error = Object.assign(new Error(message),{status:res.status});
             (error as any).retryable = [502, 503, 504].includes(res.status) ||
               (res.status === 500 && /\b503\b|high demand|UNAVAILABLE|timeout/i.test(message));
             throw error;
@@ -585,6 +587,19 @@ export default function App({ onGenerationStarted, onArticleComplete, onDownload
       if (zipRequested) stageCache.current = null; // New purchase => fresh content.
     } catch (err: any) {
       console.error('Generation Error:', err);
+      if(isProviderFailure(err,true)&&mountedRef.current){
+        try{
+          await verifyDownloadReservation();
+          setGenerationStatus({stage:3,percent:92,message:'Kuota atau layanan Gemini bermasalah — beralih ke mesin lokal Link 6 tanpa pembelian ulang...'});
+          const local=await buildLink7LocalFallback(input);
+          if(!mountedRef.current)return;
+          await verifyDownloadReservation();
+          setSourceNoteEvidence(local.sourceFootnotes);setReferenceWarnings(local.warnings);setArticle(local.article);setActiveTab('preview');
+          setReviewRequired(true);setReviewAccepted(false);setWordPairPhase('error');
+          setWordPairMessage('Artikel cadangan lokal siap diperiksa. Selesaikan pemeriksaan sumber, lalu unduh paket Link 7 dengan transaksi yang sama.');
+          setZipMessage('Fallback lokal aktif. Tidak perlu unggah ulang atau membeli Link 6.');setErrorMsg(null);return;
+        }catch(localError:any){setErrorMsg('Cadangan lokal belum dapat menyelesaikan artikel: '+String(localError?.message||localError)+'. Jangan membeli ulang; periksa sumber atau coba kembali.');return;}
+      }
       const canResume=!!(cached.stage1&&cached.stage2&&!cached.stage3);
       setCanResumeStage3(canResume);
       setErrorMsg((err.message || 'Terjadi kesalahan saat memproses skripsi.')+(canResume?' Tahap 1 dan 2 tersimpan dalam sesi ini. Klik Ulangi Tahap 3; tidak perlu unggah ulang.':''));

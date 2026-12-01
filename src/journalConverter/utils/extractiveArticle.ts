@@ -1,3 +1,4 @@
+import {resolveLink6Notes} from '../../lib/link6Quality';
 import type { FootnoteItem, JournalArticle, JournalMetadata, SkripsiInput } from '../types/journal';
 
 /**
@@ -63,13 +64,13 @@ function score(block: Block, section: Section): number {
   if (/^\s*(?:gambar|tabel|foto)\s+\d+|\.{3,}\s*\d+\s*$/.test(t)) score -= 8;
   return score;
 }
-function selectOriginalBlocks(pool: Block[], budget: number, section: Section): Block[] {
+function selectOriginalBlocks(pool: Block[], budget: number, section: Section, preferred?:Set<string>): Block[] {
   if (budget <= 0 || !pool.length) return [];
   const candidates = pool.filter(b => words(b.text) >= 6 && !/\.{3,}\s*\d+\s*$/.test(b.text));
   if (!candidates.length) return [];
   // Preserve the beginning and ending of each source section whenever they fit;
   // fill the remaining space from most informative original paragraphs.
-  const ranked = candidates.map((b, i) => ({ b, i, rank: score(b, section) + (i === 0 ? 5 : 0) + (i === candidates.length - 1 ? 2 : 0) }));
+  const ranked = candidates.map((b, i) => ({ b, i, rank: score(b, section) + (preferred?.has(norm(b.text.replace(/\[\^\d+\]/g,'')))?12:0) + (i === 0 ? 5 : 0) + (i === candidates.length - 1 ? 2 : 0) }));
   ranked.sort((a, b) => b.rank - a.rank || a.i - b.i);
   const kept = new Set<number>();
   let count = 0;
@@ -85,36 +86,11 @@ function selectOriginalBlocks(pool: Block[], budget: number, section: Section): 
 
 /** Resolve shortened notes using original anchor order, never article selection order. */
 export function resolveOriginalNotes(raw: string, notes: Record<string, string>): Record<string, string> {
-  const result: Record<string, string> = {};
-  const ids = [...new Set([...raw.replace(/^\[\^\d+\]:.*$/gm, '').matchAll(/\[\^(\d+)\]/g)].map(m => m[1]))];
-  let previous = '';
-  for (const id of ids) {
-    const original = (notes[id] || '').trim();
-    if (!original) { previous = ''; continue; }
-    const ibid = original.match(/^ibid\.?\s*(?:,\s*(?:hlm\.?\s*|hal\.?\s*)?(\d+(?:\s*[-–]\s*\d+)?))?\s*\.?$/i);
-    let resolved = original;
-    if (ibid) {
-      if (!previous) { previous = ''; continue; }
-      if (!ibid[1]) resolved = previous;
-      else {
-        // A terminal locator is changed only when distinguishable from a publication year.
-        const locator = /,\s*(?:(?:hlm|hal)\.?\s*)?(\d+(?:\s*[-–]\s*\d+)?)\s*\.?$/i;
-        const old = previous.match(locator);
-        if (old && !/^(?:18|19|20)\d{2}$/.test(old[1])) resolved = previous.replace(locator, ', ' + ibid[1] + '.');
-        else if (/\(\s*[^()]*\b(?:18|19|20)\d{2}\s*\)\s*\.?$/.test(previous)) resolved = previous.replace(/\s*\.?$/, '') + ', ' + ibid[1] + '.';
-        else { previous = ''; continue; }
-      }
-    } else if (/\b(?:ibid|op\.?\s*cit|loc\.?\s*cit)\b/i.test(original)) {
-      // Ambiguous abbreviated citations must be reviewed, not guessed.
-      previous = ''; continue;
-    }
-    result[id] = resolved;
-    previous = resolved;
-  }
-  return result;
+  const ids=[...new Set([...raw.replace(/^\[\^\d+\]:.*$/gm,'').matchAll(/\[\^(\d+)\]/g)].map(m=>m[1]))];
+  return Object.fromEntries([...resolveLink6Notes(ids.map(id=>({footnoteIds:[id]})),new Map(Object.entries(notes)))].map(([id,n])=>[id,n.text]));
 }
 
-export interface ExtractiveOptions { selectionScale?: number; }
+export interface ExtractiveOptions { selectionScale?: number; preferredParagraphs?: Partial<Record<Section,Set<string>>>; }
 export function buildExtractiveArticle(input: SkripsiInput, options: ExtractiveOptions = {}): { article: JournalArticle; warnings: string[] } {
   const raw = input.rawText || '';
   if (raw.trim().length < 150) throw new Error('Naskah terlalu pendek atau gagal dibaca.');
@@ -184,7 +160,7 @@ export function buildExtractiveArticle(input: SkripsiInput, options: ExtractiveO
     const factor = scale > 1
       ? 1 + (scale - 1) * ((key === 'hasil' || key === 'pembahasan') ? 1.55 : 0.55)
       : 1 + (scale - 1) * ((key === 'hasil' || key === 'pembahasan') ? 0.8 : (key === 'kesimpulan' ? 0.75 : 1.25));
-    const selected = selectOriginalBlocks(pool, Math.round(budget[key] * Math.max(0.12, factor)), key);
+    const selected = selectOriginalBlocks(pool, Math.round(budget[key] * Math.max(0.12, factor)), key,options.preferredParagraphs?.[key]);
     sections[key] = selected.map(b => b.text).join('\n\n');
     if (!pool.length) warnings.push(`Bagian ${key.toUpperCase()} tidak tersedia; tidak membuat teks pengganti.`);
   }

@@ -36,9 +36,11 @@ export async function tidySectionWithGemini(
   sectionId: string,
   sectionTitle: string,
   paragraphs: string[],
-  articleTitle: string
+  articleTitle: string,
+  signal?: AbortSignal
 ): Promise<TidySectionResult> {
   const res = await fetch('/api/gemini/tidy-section', {
+    signal,
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({

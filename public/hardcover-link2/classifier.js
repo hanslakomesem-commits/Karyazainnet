@@ -128,18 +128,3 @@ export function categorize(lines, hints=[]){
  warnings.push('Teks PDF/Word dibaca tanpa Gemini. Periksa italic dan ejaan pada editor sebelum ekspor.');
  return {judul,nama,nim,prodi,fakultas,universitas,kota,bahasa:detectCoverLanguage(txt),jenis_dokumen:kind,bulan_tahun:date,bulan:(date.match(new RegExp(MONTHS,'iu'))||[])[0]||'',tahun:(date.match(/\d{4}/u)||[])[0]||'',title_segments:judul?[{text:judul,italic:false}]:[],warnings};
 }
-,'iu').test(txt[i-1]||''))date=txt[i-1]+' '+date;break;}}
- const boundary=kindIndex>=0?kindIndex:olehIndex>=0?olehIndex:txt.findIndex(x=>/^(?:N\s*\.?\s*[IP1]\s*\.?\s*M|PROGRAM\s+STUDI|FAKULTAS)\b/iu.test(x));
- if(boundary<0)warnings.push('Batas judul tidak terdeteksi; periksa jumlah baris asli.');
- let titleCandidates=txt.slice(0,boundary>=0?boundary:Math.min(8,txt.length));
- if(!titleCandidates.length && kindIndex===0){
-  const nextKind=upper.findIndex((t,i)=>i>0&&TYPES.test(t));
-  if(nextKind>1)titleCandidates=txt.slice(1,nextKind);
- }
- titleCandidates=titleCandidates.filter(s=> !/^KEMENTERIAN\b/iu.test(s));
- const judul=titleCandidates.join('\n');
- const missing=[['judul',judul],['nama',nama],['nim',nim],['prodi',prodi],['universitas',universitas],['jenis_dokumen',kind],['bulan_tahun',date]].filter(([,v])=>!v).map(([k])=>k);
- if(missing.length)warnings.push('Periksa kolom belum terdeteksi: '+missing.join(', ')+'. Ekstraksi lokal tidak menebak isinya.');
- warnings.push('Teks PDF/Word dibaca tanpa Gemini. Periksa italic dan ejaan pada editor sebelum ekspor.');
- return {judul,nama,nim,prodi,fakultas,universitas,kota,bahasa:detectCoverLanguage(txt),jenis_dokumen:kind,bulan_tahun:date,bulan:(date.match(new RegExp(MONTHS,'iu'))||[])[0]||'',tahun:(date.match(/\d{4}/u)||[])[0]||'',title_segments:judul?[{text:judul,italic:false}]:[],warnings};
-}

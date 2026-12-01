@@ -123,7 +123,7 @@ export function categorize(lines, hints=[]){
   if(nextKind>1)titleCandidates=txt.slice(1,nextKind);
  }
  titleCandidates=titleCandidates.filter(s=> !/^(?:UNIVERSITAS|UIN\b|KEMENTERIAN|OLEH\b|WRITTEN\s+BY\b)/iu.test(s));
- const judul=compact(titleCandidates.join(' '));
+ const judul=titleCandidates.join('\n');
  const missing=[['judul',judul],['nama',nama],['nim',nim],['prodi',prodi],['universitas',universitas],['jenis_dokumen',kind],['bulan_tahun',date]].filter(([,v])=>!v).map(([k])=>k);
  if(missing.length)warnings.push('Periksa kolom belum terdeteksi: '+missing.join(', ')+'. Ekstraksi lokal tidak menebak isinya.');
  warnings.push('Teks PDF/Word dibaca tanpa Gemini. Periksa italic dan ejaan pada editor sebelum ekspor.');

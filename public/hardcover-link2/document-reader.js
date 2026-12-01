@@ -1,7 +1,7 @@
 /* ZAIN.NET • pembaca PDF & DOCX di perangkat pengguna. Tidak ada layanan OCR berbayar. */
-import {categorize,institutionLooksIncomplete} from './classifier.js?v=4.55';
+import {categorize,institutionLooksIncomplete} from './classifier.js?v=4.60';
 import {recognizeLocalResult, prepareOCRZones, setOCRProgress} from './ocr-fast.js?v=4.55';
-import {normalizedLines, mergeZones} from './ocr-zones.js?v=4.55';
+import {normalizedLines, mergeZones} from './ocr-zones.js?v=4.60';
 import {scanNameUnderline,underlineScore,pdfNameBox} from './name-underline.js?v=4.55';
 import {alignTitleFormatting,pdfFontLooksItalic,titleHasTransliteration} from './title-format.js?v=4.55';
 import {readCoverWithGemini} from './gemini-cover-ocr.js?v=4.55';
@@ -229,12 +229,12 @@ function parseEarlyParagraph(xml,styles=new Map()) {
   const rStyle=rPr.match(/<w:rStyle\b[^>]*w:val=["']([^"']+)/u)?.[1]||'';
   const italic=hasItalic(rPr) ?? (rStyle?styleItalic(rStyle,styles):paraItalic);
   const underline=hasUnderline(rPr) ?? (rStyle?styleUnderline(rStyle,styles):paraUnderline);
-  const text = [...body.matchAll(/<w:t(?:\s[^>]*)?>([\s\S]*?)<\/w:t>/gu)].map(m=>xmlDecode(m[1])).join('');
+  const text = [...body.matchAll(/<w:t(?:\s[^>]*)?>([\s\S]*?)<\/w:t>|<w:(?:br|cr)\b[^>]*\/?>/gu)].map(m=>m[1]!==undefined?xmlDecode(m[1]):'\n').join('');
   push(text, italic, underline);
  }
  // Support DOCX text-box text if not represented by outer w:r.
  if (!found) for (const match of limited.matchAll(/<(?:w|a):t(?:\s[^>]*)?>([\s\S]*?)<\/(?:w|a):t>/gu)) push(xmlDecode(match[1]), false);
- return {content:segments.map(s=>s.text).join('').replace(/\s+/gu,' ').trim(), segments, pageBreak:breakAt>=0,
+ return {content:segments.map(s=>s.text).join('').split('\n').map(clean).filter(Boolean).join('\n'), segments, pageBreak:breakAt>=0,
   before:/<w:pageBreakBefore\b/u.test(xml)};
 }
 export async function readWord(file,options={}) {
@@ -262,7 +262,7 @@ export async function readWord(file,options={}) {
   const value=p.content;
   if (value) {
    if (lines.length>=2 && stopTitle.test(value)) {approx=true;break;}
-   lines.push(value);pars.push(p);
+   lines.push(...value.split('\n'));pars.push(p);
    if (/\b(?:UNIVERSITAS|INSTITUT|UIN|IAIN|STAIN|UNIVERSITY|COLLEGE|INSTITUTE)\b/iu.test(value)) seenUniversity=true;
    if (seenUniversity && lines.length>=5 && /^(?:(?:JANUARI|FEBRUARI|MARET|APRIL|MEI|JUNI|JULI|AGUSTUS|SEPTEMBER|OKTOBER|NOVEMBER|DESEMBER|JANUARY|FEBRUARY|MARCH|MAY|JUNE|JULY|AUGUST|SEPTEMBER|OCTOBER|NOVEMBER|DECEMBER)\s+)?\d{4}$/iu.test(value)) {approx=true;break;}
   }
@@ -270,7 +270,7 @@ export async function readWord(file,options={}) {
   if (lines.length>=48) {approx=true;break;}
  }
  if (!lines.length) throw Error('Halaman awal DOCX tidak mengandung teks. Jika cover dibuat sebagai gambar, gunakan foto/OCR lokal.');
- const warnings=[explicit?'DOCX dibatasi pada penanda halaman yang ada.':'DOCX tidak selalu menyimpan batas halaman fisik. Hanya paragraf awal/cover yang diperkirakan; periksa data sebelum cetak.'];
+ const warnings=['DOCX: hanya enter dan pemisah baris eksplisit dapat dibaca; untuk jumlah baris visual hasil auto-wrap Word, gunakan PDF atau foto cover.',explicit?'DOCX dibatasi pada penanda halaman yang ada.':'DOCX tidak selalu menyimpan batas halaman fisik. Hanya paragraf awal/cover yang diperkirakan; periksa data sebelum cetak.'];
  const result=normalizedResult(lines,warnings);
  const canonical=s=>String(s||'').toUpperCase().replace(/[^A-Z0-9]/gu,'');
  const nameParagraph=pars.find(p=>canonical(p.content)===canonical(result.nama));
@@ -283,7 +283,7 @@ export async function readWord(file,options={}) {
 
  const typeIndex=lines.findIndex(t=>/^(SKRIPSI|TESIS|THESIS|DISERTASI|MAKALAH|LAPORAN(?:\s+AKHIR)?|TUGAS AKHIR)$/iu.test(t));
  if (typeIndex>0) {
-  const rich=pars.slice(0,typeIndex).flatMap((p,i)=>i?[{text:' ',italic:false},...p.segments]:p.segments);
+  const rich=pars.flatMap((p,i)=>i?[{text:'\n',italic:false},...p.segments]:p.segments);
   const aligned=alignTitleFormatting(result.judul,rich);
   if(aligned.length&&aligned.map(x=>x.text).join('')===result.judul){
    result.title_segments=aligned;

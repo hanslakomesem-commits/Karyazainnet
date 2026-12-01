@@ -31,7 +31,7 @@ export function titleFromZone(text){
     if (/^(UNIVERSITAS|FAKULTAS|PROGRAM STUDI|PRODI|UIN\b)/iu.test(upper)) break;
     if (line.length>4 && !/^\d{4}$/u.test(line) && !/^\W+$/u.test(line))candidate.push(line);
   }
-  const title=normalize(candidate.join(' '));
+  const title=candidate.join('\n');
   return goodTitle(title)?title:'';
 }
 export function nimFromZone(text){
@@ -127,7 +127,7 @@ export function mergeZones(base,zoneText={},confidences={}){
   const confidence=Number(confidences.full);
   if(Number.isFinite(confidence) && confidence>=0 && confidence<60)result.warnings.push(`OCR halaman memiliki tingkat keyakinan rendah (${Math.round(confidence)}%). Periksa setiap huruf.`);
   result.bahasa=coverLanguage({...result,bahasa:'auto'});
-  result.title_segments=result.judul?[{text:result.judul,italic:false}]:[];
+  if(!Array.isArray(result.title_segments)||result.title_segments.map(s=>s.text).join('')!==result.judul)result.title_segments=result.judul?[{text:result.judul,italic:false}]:[];
   // Jangan melakukan normalisasi NIM berdasar jumlah digit kampus karena bisa mengubah data.
   return result;
 }

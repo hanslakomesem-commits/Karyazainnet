@@ -83,12 +83,23 @@ function decodeResult(text: string) {
   const parts = Array.isArray(raw.title_segments) ? raw.title_segments.slice(0, 60).filter((p: any) => p && typeof p.text === 'string') : [];
   // Normalisasi kanonik Unicode menggabungkan huruf + tanda baca diakritik tanpa menghapusnya.
   const normalizedParts = parts.map((p: any) => ({ text: String(p.text).replace(/\u0000/g, '').slice(0, 1200).normalize('NFC'), italic: p.italic === true }));
+  const rawLines=Array.isArray(raw.title_lines)?raw.title_lines.filter((v:unknown)=>typeof v==='string').map((v:string)=>tidy(v,1800).normalize('NFC')).filter(Boolean):[];
+  const flat=(v:string)=>v.replace(/\s+/gu,' ').trim();
+  const linesMatch=rawLines.length>0&&rawLines.every((v:string)=>!/[\r\n]/u.test(v))&&flat(rawLines.join(' '))===flat(result.judul);
+  if(linesMatch)result.judul=rawLines.join('\n');
+  else result.judul=result.judul.replace(/\r\n?/gu,'\n');
   const joined = normalizedParts.map((p: any) => p.text).join('');
-  if (joined.trim() && joined.trim().replace(/\s+/g, ' ').toLocaleUpperCase('id-ID') === result.judul.replace(/\s+/g, ' ').toLocaleUpperCase('id-ID')) {
-    normalizedParts[0].text = normalizedParts[0].text.replace(/^\s+/u, '');
-    normalizedParts[normalizedParts.length - 1].text = normalizedParts[normalizedParts.length - 1].text.replace(/\s+$/u, '');
-    result.title_segments = normalizedParts;
-    result.judul = normalizedParts.map((p: any) => p.text).join('');
+  if (joined.trim() && flat(joined)===flat(result.judul)) {
+    // Project explicit style onto canonical OCR lines, without overwriting line breaks.
+    const sourceChars=normalizedParts.flatMap((p:any)=>Array.from(String(p.text)).filter(ch=>!/\s/u.test(ch)).map(ch=>({ch,italic:p.italic})));
+    const projected:Array<{text:string,italic:boolean}>=[];
+    let i=0;
+    for(const ch of Array.from(String(result.judul))){
+      const italic=!/\s/u.test(ch)&&sourceChars[i]?.italic===true;
+      appendTitleSegment(projected,ch,italic);
+      if(!/\s/u.test(ch))i++;
+    }
+    result.title_segments=projected;
   } else {
     // Jangan menebak italic apabila pemetaan tidak sinkron dengan judul.
     result.title_segments = result.judul ? [{ text: result.judul, italic: false }] : [];
@@ -98,6 +109,7 @@ function decodeResult(text: string) {
     'Hasil Gemini harus dibandingkan dengan foto asli sebelum dicetak; periksa Q/O dan huruf miring.',
     ...notes.map((x: string) => `Karakter perlu diperiksa: ${x}`),
   ];
+  if(!linesMatch)warnings.push('Jumlah dan pemenggalan baris judul OCR belum terkonfirmasi oleh daftar baris; cocokkan dengan gambar asli.');
   const fieldsWithMarks = ['judul','nama','prodi','fakultas','universitas','kota','program_jenjang'].filter((key) => transliterationMarks.test(result[key] || ''));
   result.transliteration_detected = fieldsWithMarks.length > 0;
   if (fieldsWithMarks.length) warnings.push('Transliterasi Arab–Latin terdeteksi (' + fieldsWithMarks.join(', ') + '): verifikasi titik, garis panjang, hamzah/ain, dan kapitalisasi sesuai foto sebelum cetak.');
@@ -221,13 +233,14 @@ PRIORITAS TINGGI:
 - Jangan menghapus diakritik atau mengubah ḥ menjadi h, ṣ menjadi s, ṭ menjadi t, ḍ menjadi d, ā menjadi a, dan jangan menciptakan diakritik baru jika tidak tampak pada gambar. Huruf bertitik dan bergaris dapat sangat kecil; gunakan perbesaran judul sebagai pembanding.
 - Jangan menormalkan gaya transliterasi menurut satu pedoman tertentu: ikuti tulisan pada foto, termasuk variasi apostrof, hamzah, ain, dan ejaan. Jika satu karakter samar atau tidak terbukti, cantumkan posisi/kata dan kandidatnya pada uncertain_characters untuk diperiksa pengguna; jangan memastikan tanpa bukti visual.
 - Pertahankan secara akurat huruf miring (italic): hasilkan "title_segments" sebagai urutan potongan teks judul, masing-masing {"text":"...","italic":true/false}. Hanya true jika terlihat benar-benar miring secara visual. Bila bagian judul campur miring dan tegak, pisahkan tepat di batas tipografinya. JANGAN menandai miring hanya karena istilah asing.
+- WAJIB salin setiap baris visual judul persis sesuai foto, termasuk baris pendek terakhir dan kapitalisasi. Isi "title_lines" sebagai array satu string per baris tercetak; isi "judul" dengan gabungan baris memakai karakter newline (JSON escape \\n), bukan spasi. Jangan mengatur ulang pemenggalan. Pertahankan newline yang sama di title_segments.
 - Isi "judul" HARUS sama dengan gabungan tepat dari setiap "text" di title_segments (spasi dan tanda baca sama). Pertahankan urutan kata, ejaan, angka, apostrof, nama Latin, gelar, kapitalisasi, dan diakritik. Jangan parafrase, melengkapi, atau mengoreksi berdasarkan dugaan.
 - Data nama mahasiswa, NIM, program studi, fakultas, universitas, kota, jenis_dokumen, bulan_tahun, dan program_jenjang hanya bila terlihat. Jika tidak terlihat isi string kosong. nama_garis_bawah boolean true hanya jika nama benar-benar bergaris bawah.
 - KHUSUS kota: isi hanya bila ada baris lokasi kampus tersendiri yang benar-benar tercetak di BLOK AKADEMIK PALING BAWAH cover, setelah nama universitas (biasanya sebelum bulan/tahun). Salin baris tersebut persis ke kota dan kota_baris_bawah serta set kota_tercetak_di_bawah=true. Jika tidak ada baris tersebut, isi kota="", kota_baris_bawah="", kota_tercetak_di_bawah=false. Jangan mengambil nama kota/kabupaten/desa/kecamatan dari judul atau lokasi penelitian, alamat penulis, logo, atau bagian nama universitas. Jangan menyimpulkan kota dari pengetahuan umum. Bila kota juga muncul dalam judul tetapi benar-benar tercetak tersendiri di footer, tetap salin dari footer. Periksa gambar cover lengkap.
 - Jika Q/O, tanda diakritik transliterasi, apostrof, atau italic masih samar, tulis alasan singkat pada uncertain_characters, bukan memastikan secara palsu.
 - Gambar kedua adalah perbesaran wilayah judul; gambar ketiga adalah perbesaran area nama/identitas. Gunakan hanya untuk memeriksa format visual sesuai posisinya pada cover lengkap.
 
-Kembalikan HANYA JSON, tanpa markdown, dengan struktur {"judul":"...","title_segments":[{"text":"...","italic":false}],"nama":"...","nim":"...","prodi":"...","fakultas":"...","universitas":"...","kota":"...","kota_baris_bawah":"","kota_tercetak_di_bawah":false,"jenis_dokumen":"...","bulan_tahun":"...","program_jenjang":"...","nama_garis_bawah":false,"uncertain_characters":[]}.`;
+Kembalikan HANYA JSON, tanpa markdown, dengan struktur {"judul":"...","title_lines":["baris 1","baris 2"],"title_segments":[{"text":"...","italic":false}],"nama":"...","nim":"...","prodi":"...","fakultas":"...","universitas":"...","kota":"...","kota_baris_bawah":"","kota_tercetak_di_bawah":false,"jenis_dokumen":"...","bulan_tahun":"...","program_jenjang":"...","nama_garis_bawah":false,"uncertain_characters":[]}.`;
   try {
     const client = new GoogleGenAI({ apiKey, httpOptions: { timeout: 58_000 } });
   const prepared = await prepareGeminiImages(full);

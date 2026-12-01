@@ -1,3 +1,4 @@
+import {sourceTitleRows,fitSourceTitleRows} from './title-lines.js?v=4.60';
 /**
  * ZAIN.NET PDF engine, static-browser GitHub Pages edition V4.44.
  * For colored covers, generate a NEW uniform DeviceRGB background and vector trim lines; never overlay the old marked PDF.
@@ -11,8 +12,8 @@ import {getAutomaticUnicodeFonts,getAutomaticUnicodeRegular} from './font-unicod
 import {getDummyArialFontBytes} from './font-arial-compatible.js?v=4.55';
 import {DUMMY_SIZES,DUMMY_PAGE,dummySpineGeometry,chooseDummyBackText} from './dummybook-layout.js?v=4.58';
 import {IPS_SIZES,IPS_REFERENCE,ipsSpineGeometry} from './soft-ips-layout.js?v=4.58';
-import {CD_PAGE_MM,CD_PAGE_PT,CD_LAYOUT,assertCDData,computeCDTitle} from './cover-cd-layout.js?v=4.55';
-import {canonicalUniversity,plainCoverIdentity,normalizeCoverAcademicIdentity} from './classifier.js?v=4.55';
+import {CD_PAGE_MM,CD_PAGE_PT,CD_LAYOUT,assertCDData,computeCDTitle} from './cover-cd-layout.js?v=4.60';
+import {canonicalUniversity,plainCoverIdentity,normalizeCoverAcademicIdentity} from './classifier.js?v=4.60';
 import {PLAIN_V1,PLAIN_V2,PLAIN_V11,PLAIN_V22,PLAIN_VARIANTS,PLAIN_215_VARIANTS,plainFrontLayout,plainFrontFits} from './plain-variant-layout.js?v=4.55';
 const {PDFDocument, StandardFonts, degrees, rgb}=globalThis.PDFLib||{};
 const ALL=Array.from({length:23},(_,i)=>i+6);
@@ -254,14 +255,15 @@ function greedyLines(fonts,segs,size,maxWidth){
  }
  save();return lines;
 }
+function frontRows(fonts,segs,size,width){const fixed=fitSourceTitleRows(segs,size,width,(row,pt)=>measure(fonts,row,pt));return fixed===null?greedyLines(fonts,segs,size,width):fixed;}
 function frontTitle(fonts,segs,config,data,warnings){
  const sample=norm(config.sample_title);
- if(norm(data.judul).toLowerCase()===sample.toLowerCase() && !segs.some(s=>s.italic) && Array.isArray(config.sample_title_lines)){
+ if(sourceTitleRows(segs)===null && norm(data.judul).toLowerCase()===sample.toLowerCase() && !segs.some(s=>s.italic) && Array.isArray(config.sample_title_lines)){
   return {lines:config.sample_title_lines.map(text=>[{text,italic:false}]),size:12};
  }
  for(let sz=12;sz>=9.2-1e-5;sz=Math.round((sz-.2)*10)/10){
-  const rows=greedyLines(fonts,segs,sz,375);
-  if(rows.length<=7){if(sz<12)warnings.push(`Ukuran font judul depan turun ke ${sz.toFixed(1)} pt.`);return {lines:rows,size:sz};}
+  const rows=frontRows(fonts,segs,sz,375);
+  if(rows.length&&rows.length<=7&&rows.every(row=>measure(fonts,row,sz)<=375+NEAR)){if(sz<12)warnings.push(`Ukuran font judul depan turun ke ${sz.toFixed(1)} pt.`);return {lines:rows,size:sz};}
  }
  fail('Judul cover depan melebihi area yang tersedia pada template Serli; PDF tidak dibuat.');
 }
@@ -718,8 +720,9 @@ async function generateArabicCover(data,mm,mode='coverbarabv1'){
   page.drawLine({start:{x,y},end:{x:x+(x<w/2?-7:7),y},color:BLACK,thickness:1});
   page.drawLine({start:{x,y},end:{x,y:y+(y<h/2?5:-5)},color:BLACK,thickness:1});
  }
- const rows=wrap(data.judul,18,530);if(rows.length>4)fail('Judul Arab melebihi empat baris master.');
- for(let i=0;i<rows.length;i++)await line(rows[i],18,cx,117+i*24,530,false,14);
+ const sourceRows=sourceTitleRows([{text:data.judul,italic:false}]);const rows=sourceRows?sourceRows.map(row=>row.map(s=>s.text).join('')):wrap(data.judul,18,530);if(rows.length>4)fail('Judul Arab melebihi empat baris master.');
+ let frontPt=18;while(frontPt>=14&&rows.some(row=>measure(row,frontPt)>530))frontPt-=.25;if(frontPt<14)fail('Baris judul Arab asli tidak muat; koreksi manual tanpa pemotongan otomatis.');
+ for(let i=0;i<rows.length;i++)await line(rows[i],frontPt,cx,117+i*24,530,false,frontPt);
  await line(data.jenis_dokumen,24,cx,232,440,false,18);
  await line('إعداد الطالب:',18,cx,322+identityOffset,450);
  await line(data.nama,18,cx,352+identityOffset,500);
@@ -834,8 +837,8 @@ async function embedCustomCoverLogo(doc,page,mode,uploaded){
 }
 function splitFrontTitle(fonts,segs,maxWidth=405,maxRows=5){
  for(let pt=12;pt>=9.8-1e-6;pt=Math.round((pt-.2)*10)/10){
-  const lines=greedyLines(fonts,segs,pt,maxWidth);
-  if(lines.length<=maxRows)return {lines,size:pt};
+  const lines=frontRows(fonts,segs,pt,maxWidth);
+  if(lines.length&&lines.length<=maxRows&&lines.every(row=>measure(fonts,row,pt)<=maxWidth+NEAR))return {lines,size:pt};
  }
  fail('Judul cover depan warna terlalu panjang untuk maksimal lima baris di posisi asli. Periksa dan ringkas hanya bila sesuai naskah.');
 }
@@ -1130,8 +1133,8 @@ async function generateUniraPDF(data,mm){
  const cx=u.frontCenterX;
  let front=null;
  for(let sz=12;sz>=9.8-1e-6;sz=Math.round((sz-.2)*10)/10){
-  const lines=greedyLines(fonts,segs,sz,375);
-  if(lines.length<=5){front={lines,size:sz};break;}
+  const lines=frontRows(fonts,segs,sz,375);
+  if(lines.length&&lines.length<=5&&lines.every(row=>measure(fonts,row,sz)<=375+NEAR)){front={lines,size:sz};break;}
  }
  if(!front)fail('Judul depan UNIRA terlalu panjang untuk zona judul. Periksa judul.');
  for(let i=0;i<front.lines.length;i++)renderLine(page,fonts,front.lines[i],front.size,cx,134.4+13.29*i,false,BLACK);
@@ -1266,8 +1269,8 @@ async function generateUimPDF(data,mm,custom=null){
  // Four lines in source; allow adaptive font down to 9.8pt if more text.
  let title;
  for(let size=12;size>=9.8-1e-6;size=Math.round((size-.2)*10)/10){
-  const lines=greedyLines(fonts,segs,size,410);
-  if(lines.length<=5){title={lines,size};break;}
+  const lines=frontRows(fonts,segs,size,410);
+  if(lines.length&&lines.length<=5&&lines.every(row=>measure(fonts,row,size)<=410+NEAR)){title={lines,size};break;}
  }
  if(!title)fail('Judul depan UIM terlalu panjang (lebih dari 5 baris).');
  title.lines.forEach((line,i)=>renderLine(page,fonts,line,title.size,cx,121.5+i*13.29,false,textInk));
@@ -1381,8 +1384,8 @@ async function generateDummyPDF(data,mm){
  // Front cover: measured from the right half of the new reference.
  let front=null;
  for(let sz=14;sz>=10;sz-=.5){
-  const lines=greedyLines(fonts,segs,sz,460);
-  if(lines.length<=4){front={lines,size:sz};break;}
+  const lines=frontRows(fonts,segs,sz,460);
+  if(lines.length&&lines.length<=4&&lines.every(row=>measure(fonts,row,sz)<=460+NEAR)){front={lines,size:sz};break;}
  }
  if(!front)fail('Judul depan Dummybook terlalu panjang untuk zona atas. Periksa judul asli.');
  const cx=DUMMY_PAGE.frontCenterPt;
@@ -1509,8 +1512,8 @@ async function generateSoftIPSPDF(data,mm){
  // Keep all front fields in place even when spine changes.
  let front=null;
  for(let size=8.5;size>=6.5;size-=.25){
-  const lines=greedyLines(fonts,segs,size,305);
-  if(lines.length<=5){front={lines,size};break;}
+  const lines=frontRows(fonts,segs,size,305);
+  if(lines.length&&lines.length<=5&&lines.every(row=>measure(fonts,row,size)<=305+NEAR)){front={lines,size};break;}
  }
  if(!front)fail('Judul cover depan IPS terlalu panjang untuk kotak judul. Periksa judul asli.');
  const titlePitch=front.size*1.12;
@@ -1579,9 +1582,10 @@ async function generateCoverCDPDF(data){
  for(const box of [l.leftLogo,l.rightLogo]){
   page.drawImage(logo,{x:box.left,y:page.getHeight()-box.top-box.height,width:box.width,height:box.height});
  }
- const title=computeCDTitle(data.judul,(str,size)=>bold.widthOfTextAtSize(str,size));
+ const cdSegments=normalizeTitleSegments(data);const fixed=sourceTitleRows(cdSegments);
+ const title=computeCDTitle(data.judul,(str,size)=>{const row=fixed?.find(r=>r.map(s=>s.text).join('')===str);return measure(fonts,row||[{text:str,italic:false}],size);});
  if(title.size<l.titleSize)warnings.push('Cover CD: font judul disesuaikan menjadi '+title.size+' pt agar tetap di bawah kedua logo.');
- title.lines.forEach((txt,i)=>line(txt,title.size,title.top+i*title.pitch,l.titleMaxWidth,title.size));
+ title.lines.forEach((txt,i)=>renderLine(page,fonts,fixed?.[i]||[{text:txt,italic:false}],title.size,l.centerX,title.top+i*title.pitch+title.size*.84,false,BLACK));
  const bytes=new Uint8Array(await doc.save({useObjectStreams:true}));
  const verify=await PDFDocument.load(bytes);
  if(verify.getPageCount()!==1||Math.abs(verify.getPage(0).getWidth()-CD_PAGE_PT)>.25||Math.abs(verify.getPage(0).getHeight()-CD_PAGE_PT)>.25)fail('Hasil Cover CD gagal pemeriksaan 137 × 137 mm.');
@@ -1601,22 +1605,13 @@ async function generateArticleCoverPDF(data){
    fail('Cover Artikel: koreksi kolom '+field+' (teks terlalu panjang atau karakter belum didukung).');
  }
  if(String(data.fakultas??'').length>2000)fail('Cover Artikel: kolom fakultas terlalu panjang.');
- const segments=normalizeTitleSegments(data).map(s=>({text:s.text.toLocaleUpperCase('id-ID'),italic:s.italic}));
+ const segments=normalizeTitleSegments(data);
  const warnings=[];
  // Keep manually entered line breaks when present. Match the supplied sample's
  // original three lines even when the extracted PDF title arrived as one string.
  function articleTitleLines(fonts,pt){
   const entered=segments.map(s=>s.text).join('');
-  if(/[\r\n]/u.test(entered)){
-   const blocks=[[]];
-   for(const seg of segments){
-    seg.text.split(/\r?\n/u).forEach((part,i)=>{
-     if(i)blocks.push([]);
-     if(part)blocks.at(-1).push({text:part,italic:seg.italic});
-    });
-   }
-   return blocks.filter(block=>block.some(s=>s.text.trim())).flatMap(block=>greedyLines(fonts,block,pt,412));
-  }
+  if(sourceTitleRows(segments)!==null)return frontRows(fonts,segments,pt,412);
   const reference='EKSPLORASI PERTEMANAN (CIRCLE) TERHADAP PERKEMBANGAN EMPATI DAN KETERAMPILAN SOSIAL REMAJA DI MTSN 1 PAMEKASAN';
   if(norm(entered)===reference){
    const tokens=tokensFromSegments(segments);
@@ -1642,7 +1637,7 @@ async function generateArticleCoverPDF(data){
  let title=null;
  for(let pt=12;pt>=9.5;pt-=.25){
   const rows=articleTitleLines(fonts,pt);
-  if(rows.length<=4&&rows.every(row=>measure(fonts,row,pt)<=412+NEAR)){title={rows,pt};break;}
+  if(rows.length&&rows.length<=4&&rows.every(row=>measure(fonts,row,pt)<=412+NEAR)){title={rows,pt};break;}
  }
  if(!title)fail('Judul Cover Artikel terlalu panjang untuk empat baris; periksa teks judul.');
  title.rows.forEach((line,i)=>renderLine(page,fonts,line,title.pt,cx,117.31+i*13.29,false,BLACK));

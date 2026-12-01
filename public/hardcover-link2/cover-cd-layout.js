@@ -37,11 +37,12 @@ function wrapAtWidth(text,size,widthOf,maxWidth){
  return rows;
 }
 export function computeCDTitle(text,widthOf,layout=CD_LAYOUT){
- const cleaned=String(text??'').replace(/\s+/gu,' ').trim();
+ const raw=String(text??'');const fixed=/[\r\n]/u.test(raw)?raw.replace(/\r\n?/gu,'\n').split('\n').filter(s=>s.trim()):null;
+ const cleaned=raw.replace(/\s+/gu,' ').trim();
  if(!cleaned)throw new Error('Judul cover CD kosong.');
  if(typeof widthOf!=='function')throw new Error('Pengukur font PDF belum tersedia.');
  for(let size=layout.titleSize;size>=layout.titleMinSize-.001;size=Math.round((size-.25)*100)/100){
-  const lines=wrapAtWidth(cleaned,size,widthOf,layout.titleMaxWidth);
+  const lines=fixed?(fixed.every(row=>widthOf(row,size)<=layout.titleMaxWidth)?fixed:null):wrapAtWidth(cleaned,size,widthOf,layout.titleMaxWidth);
   if(!lines)continue;
   const pitch=size*layout.titlePitchRatio;
   if(layout.titleTop+(lines.length-1)*pitch+size<=layout.titleMaxBottom+.01)

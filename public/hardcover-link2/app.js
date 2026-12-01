@@ -1,7 +1,7 @@
-import {readPDF,readWord,readPhoto,withTimeout,setOCRProgress} from './document-reader.js?v=4.55';
+import {readPDF,readWord,readPhoto,withTimeout,setOCRProgress} from './document-reader.js?v=4.60';
 import {resetOCR} from './ocr-fast.js?v=4.55';
-import {generatePDF,checkAssets,setUserFonts,setArabicCoverFont} from './pdf-engine.js?v=4.59';
-import {canonicalUniversity} from './classifier.js?v=4.55';
+import {generatePDF,checkAssets,setUserFonts,setArabicCoverFont} from './pdf-engine.js?v=4.60';
+import {canonicalUniversity} from './classifier.js?v=4.60';
 import {recommendUinMaduraCoverStyle} from './cover-auto-style.js?v=4.55';
 import {readAbstractFromFile,isAbstractMetadata} from './abstract-reader.js?v=4.55';
 import {chooseDummyBackText,DUMMY_PAGE} from './dummybook-layout.js?v=4.58';
@@ -228,7 +228,7 @@ function paintData(obj){
   $('nameUnderline').checked=obj?.nama_garis_bawah===true||obj?.nama_garis_bawah==='true';
   const editor=$('titleEditor');const segments=obj?.title_segments||obj?.titleSegments;
   if(Array.isArray(segments)&&segments.length&&segments.map(s=>s.text||'').join('')===(obj?.judul||'')){
-    editor.innerHTML=segments.map(s=>`${s.italic?'<em>':''}${escapeHTML(s.text||'')}${s.italic?'</em>':''}`).join('');
+    editor.innerHTML=segments.map(s=>`${s.italic?'<em>':''}${escapeHTML(s.text||'').replace(/\r\n?|\n/g,'<br>')}${s.italic?'</em>':''}`).join('');
   } else editor.textContent=obj?.judul||'';
   $('abstractText').value=String(obj?.abstract_text||'');
   painting=false;
@@ -634,7 +634,7 @@ $('italicButton').addEventListener('click',()=>{
   if(!sel||!sel.rangeCount||sel.isCollapsed||!editor.contains(sel.anchorNode))return notice('Blok kata di dalam judul terlebih dahulu.','error');
   document.execCommand('italic',false,null);markDirty();
 });
-$('clearFormatting').addEventListener('click',()=>{$('titleEditor').textContent=$('titleEditor').innerText;markDirty();});
+$('clearFormatting').addEventListener('click',()=>{const text=extractSegments().map(s=>s.text).join('');$('titleEditor').textContent=text;markDirty();});
 $('fillExample').addEventListener('click',()=>{
   if(!active())addManual();const a=active();a.data=JSON.parse(JSON.stringify(SAMPLE));a.verified=false;a.status='periksa';a.revision++;
   selectOrder(a.id);step(2);notice('Data Serli dimasukkan hanya untuk uji coba, bukan hasil OCR. Pilih ketebalan terlebih dahulu.');

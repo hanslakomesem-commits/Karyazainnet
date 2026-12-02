@@ -7,6 +7,7 @@ import { cleanSectionContent } from '../utils/textCleaner';
 
 interface JournalPreviewProps {
   article: JournalArticle;
+  showWordDownload?:boolean;
   onUpdateArticle: (updatedArticle: JournalArticle) => void;
   onDownloadDocx: () => void;
   onDownloadCoverCd?: () => void;
@@ -19,7 +20,7 @@ interface JournalPreviewProps {
 }
 
 export const JournalPreview: React.FC<JournalPreviewProps> = ({
-  article,actualPages,
+  article,actualPages,showWordDownload=true,
   onUpdateArticle,
   onDownloadDocx,
   onDownloadCoverCd,
@@ -160,7 +161,7 @@ export const JournalPreview: React.FC<JournalPreviewProps> = ({
         </div>
 
         <div className="flex flex-wrap items-center gap-2 w-full sm:w-auto justify-end">
-          <button
+          {showWordDownload&&<button
             onClick={onDownloadDocx}
             disabled={isDownloading}
             className="bg-blue-600 hover:bg-blue-500 text-white font-bold px-4 py-2 rounded-xl shadow-xs transition-all flex items-center justify-center space-x-1.5 text-xs transform hover:-translate-y-0.5"
@@ -168,7 +169,7 @@ export const JournalPreview: React.FC<JournalPreviewProps> = ({
           >
             <Download className="w-4 h-4" />
             <span>{isDownloading ? 'Membuat Word...' : 'Download (.docx)'}</span>
-          </button>
+          </button>}
 
           {onDownloadCoverCd && (
             <button
@@ -197,7 +198,7 @@ export const JournalPreview: React.FC<JournalPreviewProps> = ({
       </div>
 
       {/* Cover CD Synchronization Banner */}
-      <div className="bg-emerald-50 border border-emerald-200 rounded-2xl p-4 sm:p-5 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 shadow-xs">
+      {onDownloadCoverCd&&<div className="bg-emerald-50 border border-emerald-200 rounded-2xl p-4 sm:p-5 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 shadow-xs">
         <div className="flex items-center space-x-3.5">
           <div className="w-10 h-10 rounded-xl bg-emerald-600 text-white flex items-center justify-center font-bold text-xs flex-shrink-0 shadow-sm shadow-emerald-500/20">
             CD
@@ -226,6 +227,7 @@ export const JournalPreview: React.FC<JournalPreviewProps> = ({
         )}
       </div>
 
+      }
       {/* ACADEMIC JOURNAL PAPER SIMULATOR CONTAINER */}
       <div className="bg-slate-200/50 p-4 sm:p-8 rounded-2xl border border-slate-200/60 shadow-inner">
         <div className="bg-white max-w-[850px] mx-auto shadow-md rounded-xl p-8 sm:p-14 border border-slate-200/80 font-tnr text-slate-900 min-h-[1100px] relative">

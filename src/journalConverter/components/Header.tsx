@@ -6,6 +6,8 @@ interface HeaderProps {
   activeTab: 'upload' | 'preview' | 'footnotes';
   setActiveTab: (tab: 'upload' | 'preview' | 'footnotes') => void;
   hasArticle: boolean;
+  showWordDownload?:boolean;
+  wordOnly?:boolean;
   onDownloadDocx: () => void;
   onDownloadBundle?: () => void;
   onDownloadCoverCd?: () => void;
@@ -18,6 +20,7 @@ export const Header: React.FC<HeaderProps> = ({
   activeTab,
   setActiveTab,
   hasArticle,
+  showWordDownload=true,wordOnly=false,
   onDownloadDocx,
   onDownloadBundle,
   onDownloadCoverCd,
@@ -39,11 +42,11 @@ export const Header: React.FC<HeaderProps> = ({
                   ZAIN.NET <span className="text-blue-400">BUAT ARTIKEL</span>
                 </h1>
                 <span className="inline-flex items-center text-[11px] bg-blue-500/15 text-blue-300 border border-blue-500/20 px-2.5 py-0.5 rounded-full font-medium">
-                  Standar Tepat 18 Halaman + Cover CD
+                  {wordOnly?'Artikel Word (.docx)':'Artikel + Cover CD'}
                 </span>
               </div>
               <p className="text-xs text-slate-400 hidden sm:block mt-0.5">
-                Konversi otomatis skripsi ke artikel ilmiah (.docx Word) & Cover CD Word siap cetak
+                {wordOnly?'Konversi skripsi menjadi artikel ilmiah Word':'Konversi skripsi menjadi artikel ilmiah dan paket lengkap'}
               </p>
             </div>
           </div>
@@ -118,9 +121,9 @@ export const Header: React.FC<HeaderProps> = ({
           </a>
 
           {/* Download DOCX Button */}
-          {hasArticle && (
+          {hasArticle && (showWordDownload||onDownloadBundle) && (
             <div className="flex items-center space-x-1.5 ml-1 sm:ml-2">
-              <button
+              {showWordDownload&&<button
                 type="button"
                 onClick={onDownloadDocx}
                 disabled={isDownloading}
@@ -129,7 +132,7 @@ export const Header: React.FC<HeaderProps> = ({
               >
                 <Download className="w-3.5 h-3.5" />
                 <span>{isDownloading ? 'Memproses...' : 'Artikel (.docx)'}</span>
-              </button>
+              </button>}
 
               {onDownloadBundle && (
                 <button

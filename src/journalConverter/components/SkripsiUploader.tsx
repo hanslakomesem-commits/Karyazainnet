@@ -1,3 +1,4 @@
+import type {ArticleOutputMode} from '../utils/outputMode';
 import { detectStudentNim } from '../../lib/studentNim';
 import React, { useState } from 'react';
 import { Upload, FileText, CheckCircle2, Sparkles, User, Mail, GraduationCap, Building2, AlertCircle, ArrowRight, BookCheck, HelpCircle, Compass, Microscope, Hash, Calendar } from 'lucide-react';
@@ -9,6 +10,7 @@ import { extractTextFromPdfArrayBuffer, PdfExtractionProgress } from '../utils/p
 import { detectResearchMethodology, MethodologyDetectionResult } from '../utils/textCleaner';
 
 interface SkripsiUploaderProps {
+  outputMode:ArticleOutputMode;
   onSubmit: (input: SkripsiInput) => void;
   isLoading: boolean;
   generationStatus?: {
@@ -318,6 +320,7 @@ function cleanAndFormatAuthorName(str: string): string {
 
 export const SkripsiUploader: React.FC<SkripsiUploaderProps> = ({
   onSubmit,
+  outputMode,
   isLoading,
   generationStatus,
   thesisPdfStatus,
@@ -547,7 +550,8 @@ export const SkripsiUploader: React.FC<SkripsiUploaderProps> = ({
     }
 
     const finalNama=metadata.nama?.trim()||'',finalNim=metadata.nim?.trim()||'',finalProdi=metadata.prodi?.trim()||'',finalInstansi=metadata.instansi?.trim()||'';
-    if(!finalNama||!/^\d{7,15}$/.test(finalNim)||!finalProdi||!finalInstansi){setUploadError('Periksa nama, NIM, prodi, dan universitas asli sebelum membuat artikel.');return;}
+    if(!finalNama||!finalProdi||!finalInstansi||(outputMode==='zip'&&!/^\d{7,15}$/.test(finalNim))){setUploadError('Periksa nama, prodi, universitas dan NIM (wajib untuk paket ZIP).');return;}
+    if(outputMode==='zip'&&!selectedFile?.name.toLowerCase().endsWith('.docx')){setUploadError('Paket lengkap memerlukan skripsi Word (.docx) asli.');return;}
     if(metadata.email.trim()&&!generateStudentEmail(undefined,metadata.email)){setUploadError('Email tidak valid. Isi email asli atau kosongkan.');return;}
     
     // Only pass finalJudul if it is a valid, real thesis title (NOT a filename or draft string)
@@ -558,7 +562,7 @@ export const SkripsiUploader: React.FC<SkripsiUploaderProps> = ({
     // Format email mahasiswa: nama + 4 digit acak + @gmail.com
     const formattedEmail = generateStudentEmail(finalNama, metadata.email);
     const finalBulanTahun = metadata.bulanTahun?.trim() || '';
-    if(!finalBulanTahun){setUploadError('Isi bulan dan tahun cover CD sesuai sumber.');return;}
+    if(outputMode==='zip'&&!finalBulanTahun){setUploadError('Isi bulan dan tahun cover CD sesuai sumber.');return;}
 
     onSubmit({
       rawText,
@@ -896,10 +900,10 @@ export const SkripsiUploader: React.FC<SkripsiUploaderProps> = ({
               <label className="block text-xs font-semibold text-slate-700 mb-1.5 flex items-center justify-between">
                 <div className="flex items-center space-x-1.5">
                   <Hash className="w-3.5 h-3.5 text-blue-600" />
-                  <span>NIM Mahasiswa (Sinkron Cover CD)</span>
+                  <span>NIM Mahasiswa{outputMode==='zip'?' (Sinkron Cover CD)':' (opsional)'}</span>
                 </div>
                 <span className="text-[10px] bg-amber-50 text-amber-800 font-semibold px-2 py-0.5 rounded-full border border-amber-200">
-                  Wajib Cover CD
+                  {outputMode==='zip'?'Wajib Cover CD':'Opsional'}
                 </span>
               </label>
               <input
@@ -909,7 +913,7 @@ export const SkripsiUploader: React.FC<SkripsiUploaderProps> = ({
                 placeholder="Contoh: 210810201045"
                 inputMode="numeric"
                 className="w-full text-sm px-4 py-2.5 border border-slate-200 rounded-xl focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500 text-slate-900 bg-white transition-all shadow-sm font-mono"
-                required
+                required={outputMode==='zip'}
               />
             </div>
 
@@ -936,7 +940,7 @@ export const SkripsiUploader: React.FC<SkripsiUploaderProps> = ({
               <label className="block text-xs font-semibold text-slate-700 mb-1.5 flex items-center justify-between">
                 <div className="flex items-center space-x-1.5">
                   <Calendar className="w-3.5 h-3.5 text-blue-600" />
-                  <span>Bulan & Tahun Cover CD</span>
+                  <span>Bulan & Tahun Cover CD{outputMode==='word'?' (opsional)':''}</span>
                 </div>
                 <span className="text-[10px] text-slate-500">Contoh: OKTOBER 2026</span>
               </label>
@@ -946,7 +950,7 @@ export const SkripsiUploader: React.FC<SkripsiUploaderProps> = ({
                 onChange={(e) => setMetadata({ ...metadata, bulanTahun: e.target.value.toLocaleUpperCase('id-ID') })}
                 placeholder="OKTOBER 2026"
                 className="w-full text-sm px-4 py-2.5 border border-slate-200 rounded-xl focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500 text-slate-900 bg-white transition-all shadow-sm font-mono uppercase"
-                required
+                required={outputMode==='zip'}
               />
             </div>
 
@@ -1143,7 +1147,7 @@ export const SkripsiUploader: React.FC<SkripsiUploaderProps> = ({
                 </>
               ) : (
                 <>
-                  <span>Sintesis Artikel Ilmiah</span>
+                  <span>{outputMode==='word'?'Buat & Unduh Artikel Word':'Buat & Unduh Paket ZIP 5 File'}</span>
                   <ArrowRight className="w-5 h-5" />
                 </>
               )}

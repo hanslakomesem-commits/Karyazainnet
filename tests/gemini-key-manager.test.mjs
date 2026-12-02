@@ -77,10 +77,10 @@ test('normal requests populate health and rejected slots are not probed again',a
 
 import {geminiConnectionMode,selectedGeminiKeys} from '../server/gemini/keyManager.mjs';
 test('legacy mode selects only explicit main key, never silently substitutes backups',()=>{
- const env={GEMINI_API_KEY:'one',GEMINI_API_KEY_BACKUP_1:'two'};
+ const env={GEMINI_API_KEY:'one',GEMINI_API_KEY_BACKUP_1:'two',GEMINI_CONNECTION_MODE:'legacy-dec01'};
  assert.equal(geminiConnectionMode(env),'legacy-dec01');
  assert.deepEqual(selectedGeminiKeys(env),['one']);
- assert.deepEqual(selectedGeminiKeys({GEMINI_API_KEY_BACKUP_1:'two'}),[]);
+ assert.deepEqual(selectedGeminiKeys({GEMINI_API_KEY_BACKUP_1:'two',GEMINI_CONNECTION_MODE:'legacy-dec01'}),[]);
  assert.deepEqual(selectedGeminiKeys({...env,GEMINI_CONNECTION_MODE:'managed'}),['one','two']);
 });
 test('legacy connection preserves caller prompt and request config and reuses SDK client',async()=>{
@@ -105,4 +105,10 @@ test('legacy connection respects location/quota blocks and never tries backup ev
   await assert.rejects(ai.models.generateContent({model:'gemini-3.1-flash-lite',contents:'test'}));
   assert.deepEqual(calls,['primary']);
  }
+});
+
+test('production defaults to managed mode with configured approved backups',()=>{
+ const env={GEMINI_API_KEY:'one',GEMINI_API_KEY_BACKUP_1:'two'};
+ assert.equal(geminiConnectionMode(env),'managed');
+ assert.deepEqual(selectedGeminiKeys(env),['one','two']);
 });

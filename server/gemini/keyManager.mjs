@@ -7,9 +7,9 @@ export function configuredGeminiKeys(env=process.env){
  for(let i=1;i<=8;i++)values.push(env['GEMINI_API_KEY_BACKUP_'+i]);
  return [...new Set(values.map(v=>String(v||'').trim()).filter(v=>v&&v!=='MY_GEMINI_API_KEY'&&!/^YOUR_/i.test(v)))].slice(0,9);
 }
-// Temporary controlled comparison with the December 1 single-key transport.
-// Keep backups stored; never silently substitute them when testing the primary.
-export function geminiConnectionMode(env=process.env){return env.GEMINI_CONNECTION_MODE==='managed'?'managed':'legacy-dec01';}
+// Managed production mode restored after the Dec 1 comparison.
+// Explicit legacy mode remains available only for controlled diagnosis.
+export function geminiConnectionMode(env=process.env){return env.GEMINI_CONNECTION_MODE==='legacy-dec01'?'legacy-dec01':'managed';}
 export function selectedGeminiKeys(env=process.env){
  return geminiConnectionMode(env)==='managed'?configuredGeminiKeys(env):configuredGeminiKeys({GEMINI_API_KEY:env.GEMINI_API_KEY});
 }

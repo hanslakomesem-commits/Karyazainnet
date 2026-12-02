@@ -1,3 +1,4 @@
+import {recoverZip} from './utils/zipRecovery';
 import {isProviderFailure} from '../lib/hybridArticle';
 import {buildLink7LocalFallback} from './utils/link7LocalFallback';
 import React, { useState, useRef, useEffect } from 'react'; // ZAINNET_LINK7_GEMINI_FAST_FALLBACK_20261112
@@ -168,7 +169,7 @@ export default function App({ onGenerationStarted, onArticleComplete, onDownload
   const zipReadyAssets = useRef<{ article: JournalArticle; templateId: string; thesis: File; blob: Blob; filename: string } | null>(null);
   // ZAINNET_LINK7_PARALLEL_PDF_20261112: early thesis conversion and per-article cache.
   const thesisPdfJob = useRef<{ file: File; promise: Promise<Blob | null> } | null>(null);
-  const articleReadyAssets = useRef<{ article: JournalArticle; templateId: string; word: Blob; pdf: Blob; cover: Blob } | null>(null);
+  const articleReadyAssets = useRef<{ article: JournalArticle; templateId: string; word: Blob; pdf?: Blob; cover: Blob } | null>(null);
   const startThesisPdfInParallel = (file: File) => {
     if (thesisPdfJob.current?.file === file) return;
     setThesisPdfStatus({
@@ -318,7 +319,12 @@ export default function App({ onGenerationStarted, onArticleComplete, onDownload
     setWordPairMessage('Artikel selesai. Menyiapkan 5 file dan mengunduh satu ZIP otomatis...');
     setZipMessage('');
     const templateId = articleMode === 'template' ? selectedJournalId : '';
+    const revision=articleRevision.current;
+    const ensureCurrent=async()=>{await verifyDownloadReservation();if(revision!==articleRevision.current)throw Error('Artikel berubah; buat ulang file terbaru.');};
+    let lightCompression=false;
     try {
+      return await recoverZip(async(attempt)=>{
+      await ensureCurrent();
       const cached = zipReadyAssets.current;
       if (cached && cached.article === readyArticle && cached.templateId === templateId && cached.thesis === originalWord) {
         await requestDownload(cached.blob, cached.filename);
@@ -338,19 +344,29 @@ export default function App({ onGenerationStarted, onArticleComplete, onDownload
         if (word.size < 200 || cover.size < 200) {
           throw new Error('Word artikel atau Cover CD tidak berhasil dibuat.');
         }
-        setWordPairMessage('Word artikel selesai. Mengonversi PDF artikel di server LibreOffice...');
-        const pdf = await convertWordToPdf(word, 'Artikel.docx');
-        const parsedPdf=await PDFDocument.load(await pdf.arrayBuffer());
-        setActualPages(parsedPdf.getPageCount());
-        assets = { article: readyArticle, templateId, word, pdf, cover };
+        assets = { article: readyArticle, templateId, word, cover };
         articleReadyAssets.current = assets;
+      }
+      if(!assets.pdf){
+        await ensureCurrent();
+        setWordPairMessage('Word artikel selesai. Mengonversi PDF artikel di server LibreOffice...');
+        const pdf=await convertWordToPdf(assets.word,'Artikel.docx');
+        let parsedPdf:PDFDocument;
+        try{parsedPdf=await PDFDocument.load(await pdf.arrayBuffer());if(parsedPdf.getPageCount()<1)throw Error('PDF kosong');}
+        catch(error){throw Object.assign(new Error('Server tidak mengembalikan berkas PDF artikel valid.'),{status:502});}
+        await ensureCurrent();assets.pdf=pdf;setActualPages(parsedPdf.getPageCount());
       }
 
       setWordPairMessage('Menggabungkan semua berkas: menunggu PDF skripsi yang diproses bersamaan dengan penyusunan artikel...');
-      const existingThesisPdf = thesisPdfJob.current?.file === originalWord
-        ? await thesisPdfJob.current.promise : null;
-      if (!existingThesisPdf) {
-        setWordPairMessage('Konversi PDF skripsi belum berhasil; mencoba ulang saat membuat ZIP...');
+      let existingThesisPdf=thesisPdfJob.current?.file===originalWord?await thesisPdfJob.current.promise:null;
+      let fixedCount=0;
+      if(!existingThesisPdf){
+        await ensureCurrent();
+        setWordPairMessage('Konversi PDF skripsi belum berhasil; memulihkan PDF skripsi saja...');
+        existingThesisPdf=await convertWordToPdf(originalWord,'Skripsi.docx',count=>{fixedCount+=count;});
+        await ensureCurrent();
+        thesisPdfJob.current={file:originalWord,promise:Promise.resolve(existingThesisPdf)};
+        setThesisPdfStatus({status:'ready',message:'PDF skripsi berhasil dipulihkan otomatis.'});
       }
       setZipMessage('Mengemas ZIP lengkap otomatis; tidak perlu menekan tombol Download Paket Lengkap.');
       const { blob, filename, layoutWarnings, autoFixedCount } = await buildFiveFileBundle(
@@ -358,10 +374,11 @@ export default function App({ onGenerationStarted, onArticleComplete, onDownload
         { word: originalWord },
         setZipMessage,
         assets.word,
-        { thesisPdf: existingThesisPdf || undefined, articlePdf: assets.pdf, coverWord: assets.cover },
+        { thesisPdf: existingThesisPdf, articlePdf: assets.pdf, coverWord: assets.cover, lightCompression },
       );
       setZipLayoutWarnings(layoutWarnings);
-      setZipAutoFixed(autoFixedCount);
+      setZipAutoFixed(n=>Math.max(n,fixedCount+autoFixedCount));
+      await ensureCurrent();
       zipReadyAssets.current = { article: readyArticle, templateId, thesis: originalWord, blob, filename };
       await requestDownload(blob, filename);
       setWordPairPhase('requested');
@@ -369,10 +386,18 @@ export default function App({ onGenerationStarted, onArticleComplete, onDownload
       setZipMessage('ZIP selesai dibuat. Tidak ada unduhan Word/PDF terpisah yang berjalan otomatis.');
       // The browser download request is not proof of a saved file. Await confirmation.
       return true;
+      },async(error,index)=>{
+        await ensureCurrent();
+        if((error as any)?.zipPacking)lightCompression=true;
+        setWordPairMessage(`Optimasi otomatis ZIP (${index}/2): ${lightCompression?'kompresi ringan':'memulihkan komponen yang gagal'}. Artikel dan file yang sudah selesai tetap digunakan.`);
+        setZipMessage('Tidak perlu menekan tombol ulang. Pemulihan otomatis berjalan...');
+        await new Promise(resolve=>setTimeout(resolve,index*2500));
+        await ensureCurrent();
+      });
     } catch (err: any) {
       console.error('[ZAIN.NET Link 7] Auto ZIP:', err);
       setWordPairPhase('error');
-      setWordPairMessage(`ZIP belum berhasil: ${err?.message || 'Konversi gagal'}. Artikel yang sudah dibuat tetap tersedia. Tekan Unduh Ulang ZIP untuk mencoba lagi.`);
+      setWordPairMessage(`ZIP belum berhasil setelah pemeriksaan/pemulihan otomatis: ${err?.message || 'Konversi gagal'}. Artikel tetap tersedia. Perbaiki kendala atau tekan Unduh Ulang ZIP untuk mencoba lagi.`);
       setZipMessage(`Paket ZIP belum siap: ${err?.message || 'Periksa server LibreOffice.'}`);
       return false;
     } finally {

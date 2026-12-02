@@ -70,7 +70,7 @@ export async function convertWordToPdf(source: Blob, filename: string, onAutoFix
       if (response.status === 404) {
         throw new Error('Mesin konversi Word ke PDF belum dipublikasikan di Render. Deploy backend Render terbaru terlebih dahulu.');
       }
-      throw new Error('Konversi Word ke PDF gagal: ' + details);
+      throw Object.assign(new Error('Konversi Word ke PDF gagal: ' + details),{status:response.status});
     }
     // ZAINNET_LINK7_AUTOHEAL_UI_20261111
     const fixed = Number(response.headers.get('X-Zainnet-AutoFixed') || '0');
@@ -149,7 +149,7 @@ export async function buildFiveFileBundle(
   thesis: ThesisSourceFiles,
   onProgress?: (status: string) => void,
   articleWordOverride?: Blob,
-  prepared?: { thesisPdf?: Blob; articlePdf?: Blob; coverWord?: Blob },
+  prepared?: { thesisPdf?: Blob; articlePdf?: Blob; coverWord?: Blob; lightCompression?: boolean },
 ): Promise<{ blob: Blob; filename: string; layoutWarnings: string[]; autoFixedCount: number }> {
   if (!thesis.word) {
     throw new Error('Skripsi Word .docx belum tersedia. Unggah Word satu kali terlebih dahulu.');
@@ -198,10 +198,13 @@ export async function buildFiveFileBundle(
   const entries = Object.values(zip.files).filter(entry => !entry.dir);
   if (entries.length !== 5) throw new Error('ZIP harus berisi tepat 5 file.');
 
-  const blob = await zip.generateAsync(
-    { type: 'blob', compression: 'DEFLATE', compressionOptions: { level: 5 }, streamFiles: true },
-    state => onProgress?.(`Mengemas ZIP: ${Math.round(state.percent)}%`),
-  );
-  if (blob.size < 1000) throw new Error('ZIP gagal terbentuk atau kosong.');
+  let blob:Blob;
+  try {
+    blob = await zip.generateAsync(
+      { type:'blob',compression:prepared?.lightCompression?'STORE':'DEFLATE',compressionOptions:{level:5},streamFiles:true },
+      state=>onProgress?.(`Mengemas ZIP${prepared?.lightCompression?' (mode ringan)':''}: ${Math.round(state.percent)}%`),
+    );
+    if(blob.size<1000)throw Error('ZIP gagal terbentuk atau kosong.');
+  }catch(error){throw Object.assign(new Error('Pengemasan ZIP gagal: '+String((error as Error)?.message||error)),{zipPacking:true});}
   return { blob, filename: `ZAINNET_Paket_Lengkap_${fileName}.zip`, layoutWarnings, autoFixedCount };
 }

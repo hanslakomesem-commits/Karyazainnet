@@ -1,0 +1,21 @@
+name: Link 7 ZIP auto recovery
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'src/journalConverter/**'
+      - 'tests/link7-zip-recovery.test.ts'
+      - '.github/workflows/link7-zip-recovery.yml'
+permissions:
+  contents: read
+jobs:
+  regression:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: npm ci --no-audit --no-fund
+      - run: node --import tsx --test tests/link7-zip-recovery.test.ts
+      - run: npm run build

@@ -1261,9 +1261,10 @@ Halo ${account.name || 'Mitra Reseller'}, akun kemitraan Anda telah aktif:
         )}
 
         {/* Filter Tabs & Search Bar */}
-        <div className="p-4 sm:px-6 bg-slate-900 flex flex-col sm:flex-row items-center justify-between gap-3 shrink-0 border-b border-slate-800/80">
-          {/* Status Tabs */}
-          <div className="flex items-center gap-1.5 w-full sm:w-auto overflow-x-auto pb-1 sm:pb-0 scrollbar-none">
+        <div className="p-3 sm:px-6 bg-slate-900 flex flex-col items-stretch gap-2 shrink-0 border-b border-slate-800/80">
+          {/* Status Tabs: wrap on every viewport; no hidden horizontal scrollbar. */}
+          <div className="flex flex-wrap items-center gap-1.5 w-full min-w-0" aria-label="Menu panel admin">
+            <button type="button" onClick={()=>setActiveTab('gemini_health')} className={'px-3 py-1.5 rounded-xl text-xs font-bold whitespace-nowrap shrink-0 flex items-center gap-1.5 '+(activeTab==='gemini_health'?'bg-cyan-600 text-white':'bg-cyan-950/60 border border-cyan-600/50 text-cyan-200 hover:bg-cyan-900')}><KeyRound className="w-3.5 h-3.5"/>Gemini Diagnostic V3.1</button>
             <button
               onClick={() => setActiveTab('pending')}
               className={`px-3 py-1.5 rounded-xl text-xs font-bold transition-all flex items-center gap-1.5 cursor-pointer whitespace-nowrap ${
@@ -1380,7 +1381,6 @@ Halo ${account.name || 'Mitra Reseller'}, akun kemitraan Anda telah aktif:
               <span>Free Trial Perangkat & IP</span>
             </button>
 
-            <button type="button" onClick={()=>setActiveTab('gemini_health')} className={'px-3 py-1.5 rounded-xl text-xs font-bold whitespace-nowrap flex items-center gap-1.5 '+(activeTab==='gemini_health'?'bg-cyan-600 text-white':'bg-slate-800 text-cyan-300')}><KeyRound className="w-3.5 h-3.5"/>Gemini Diagnostic V3.1</button>
             {onOpenTrafficStats && (
               <button
                 onClick={onOpenTrafficStats}
@@ -1394,7 +1394,7 @@ Halo ${account.name || 'Mitra Reseller'}, akun kemitraan Anda telah aktif:
 
           {/* Search Bar */}
           {activeTab !== 'quotas' && activeTab !== 'wallets' && activeTab !== 'device_trials' && activeTab !== 'gemini_health' && (
-            <div className="relative w-full sm:w-64">
+            <div className="relative w-full sm:max-w-sm">
               <Search className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
               <input
                 type="text"

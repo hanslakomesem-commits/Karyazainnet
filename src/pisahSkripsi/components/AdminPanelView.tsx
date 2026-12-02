@@ -111,7 +111,7 @@ export const AdminPanelView: React.FC<AdminPanelViewProps> = ({
               <h2 className="text-2xl font-black mt-1 tracking-tight">Dashboard Administrator</h2>
               <p className="text-xs text-blue-200 mt-1 max-w-xl">
                 Logged in sebagai <strong className="text-white font-mono bg-white/10 px-2 py-0.5 rounded">karyazainnet</strong>.
-                Seluruh fitur pemisahan file skripsi (15 bab & batch processing) kini <strong>100% Bebas Biaya (0 Rupiah)</strong> untuk akun Anda.
+                Seluruh fitur pemisahan file skripsi (pemisahan struktur skripsi & batch processing) kini <strong>100% Bebas Biaya (0 Rupiah)</strong> untuk akun Anda.
               </p>
             </div>
           </div>

@@ -1,3 +1,4 @@
+import { assertNoMisplacedAbstract } from './articleStructureGuard';
 // Link 6 only. No inference of missing citations.
 export function resolveLink6Notes(items: {footnoteIds:string[]}[], notes: Map<string,string>) {
  const resolved = new Map<string,{text:string,baseId:string}>();
@@ -28,6 +29,7 @@ export const bibliographyHeading=(s:string)=>/^(?:DAFTAR\s+(?:PUSTAKA|RUJUKAN|RE
 export const bibliographyEnd=(s:string)=>/^(?:LAMPIRAN\b|PERNYATAAN\s+KEASLIAN|SURAT\s+KEASLIAN|BIODATA|RIWAYAT\s+HIDUP|DAFTAR\s+RIWAYAT\s+HIDUP|DOKUMENTASI\s+PENELITIAN|PEDOMAN\s+(?:WAWANCARA|OBSERVASI)|CURRICULUM\s+VITAE)/i.test(s.trim());
 export function validateTidyResponse(input:string[], output:unknown):string[]{
  if(!Array.isArray(output)||output.length!==input.length||output.some(x=>typeof x!=='string'||!x.trim()))throw Error('Hasil perapian tidak cocok dengan jumlah paragraf asli. Draf tidak diubah.');
+ assertNoMisplacedAbstract(output.join('\n'),'hasil perapian Link 6');
  const digits=(s:string)=>(s.match(/\d+(?:[.,]\d+)*/g)||[]).join('|');
  if(input.some((s,i)=>digits(s)!==digits(output[i])))throw Error('Angka atau urutan data berubah saat perapian. Draf tidak diubah.');
  return output;

@@ -1,3 +1,4 @@
+import { repairGeneratedBody, assertArticleBodyStructure } from '../lib/articleStructureGuard';
 import {recoverZip} from './utils/zipRecovery';
 import {isProviderFailure} from '../lib/hybridArticle';
 import {buildLink7LocalFallback} from './utils/link7LocalFallback';
@@ -529,6 +530,8 @@ export default function App({ onGenerationStarted, onArticleComplete, onDownload
         'Tahap 2 (Hasil & Pembahasan)'
       );
       if(!['hasil','pembahasan'].every(k=>typeof stage2Data?.[k]==='string'&&stage2Data[k].trim().length>=100)){delete cached.stage2;delete cached.stage3;throw Error('Tahap 2 belum lengkap. Ulangi tahap 2.');}
+      // Also validate cached responses and responses from an older backend before stage 3.
+      try { stage2Data.hasil=repairGeneratedBody(stage2Data.hasil,'Hasil'); stage2Data.pembahasan=repairGeneratedBody(stage2Data.pembahasan,'Pembahasan'); if(stage2Data.hasil.trim().length<100||stage2Data.pembahasan.trim().length<100)throw Error('Tahap 2 belum lengkap setelah validasi.'); } catch(error) { delete cached.stage2;delete cached.stage3;throw error; }
       cached.stage2 = stage2Data;
       console.info(`[Link7] Tahap 2 selesai/dipulihkan pada detik ${Math.round((Date.now() - totalStartedAt) / 1000)}.`);
 
@@ -598,6 +601,7 @@ export default function App({ onGenerationStarted, onArticleComplete, onDownload
       if (!fullArticle.pendahuluan || !fullArticle.hasil || !fullArticle.kesimpulan) {
         throw new Error('Hasil belum lengkap. Silakan ulangi proses; sesi belum dianggap selesai.');
       }
+      assertArticleBodyStructure(fullArticle);
       setArticle(fullArticle);
       setActiveTab('preview');
       setGenerationStatus({ stage: 0, message: '', percent: 100 });

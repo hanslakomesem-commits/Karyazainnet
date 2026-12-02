@@ -1,3 +1,4 @@
+import { assertArticleBodyStructure } from '../../lib/articleStructureGuard';
 /** ZAINNET_LINK7_ZIP5_20261111 — Article PDF, not a renamed DOCX. */
 import { jsPDF } from 'jspdf';
 import type { JournalArticle } from '../types/journal';
@@ -18,6 +19,7 @@ const clean = (value: unknown): string => String(value ?? '')
  *  Its pagination/footnote position can differ from the DOCX export.
  */
 export function buildArticlePdf(article: JournalArticle): Blob {
+  assertArticleBodyStructure(article);
   const doc = new jsPDF({ format: 'a4', unit: 'mm', orientation: 'portrait', compress: true });
   const margin = 30;
   const maxWidth = 210 - margin * 2;

@@ -1,3 +1,4 @@
+import { misplacedAbstract } from '../../lib/articleStructureGuard';
 import type { JournalArticle } from '../types/journal';
 
 export function auditGeneratedArticle(article: JournalArticle, sourceText: string): string[] {
@@ -6,6 +7,7 @@ export function auditGeneratedArticle(article: JournalArticle, sourceText: strin
   const text = [article.pendahuluan, article.metode, article.hasil, article.pembahasan, article.kesimpulan].join(' ');
   for (const key of ['pendahuluan', 'metode', 'hasil', 'pembahasan', 'kesimpulan'] as const) {
     if (!article[key]?.trim()) warnings.push(`Bagian ${key} kosong.`);
+    if (misplacedAbstract(article[key])) warnings.push(`Abstract/Keywords salah posisi di ${key}.`);
   }
   const normalizedNumbers = (value: string) => [...new Set((value.match(/\b\d{2,}(?:[.,]\d+)?%?\b/g) || []).map(v => v.replace(/\D/g, '')))];
   const sourceNumbers = new Set(normalizedNumbers(sourceText));

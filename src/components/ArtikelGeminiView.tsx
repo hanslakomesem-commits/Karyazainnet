@@ -1,3 +1,4 @@
+import { assertNoMisplacedAbstract } from '../lib/articleStructureGuard';
 import {isProviderFailure,localTidyResult} from '../lib/hybridArticle';
 import React, { useState, useRef, useMemo } from 'react';
 import { JOURNAL_MASTER_CATALOG } from '../journalConverter/data/journalTemplatesCatalog';
@@ -226,6 +227,7 @@ export function ArtikelGeminiView({ onBackToHome, onExportComplete, isStandalone
   ) => {
     try {
       validateLink6Plan(currentPlan);
+      for(const sec of currentPlan.sections)if(sec.id!=='abstract'&&sec.id!=='biblio')assertNoMisplacedAbstract(sec.items.map(it=>itemText(currentDoc,it)).join('\n'),sec.title);
       const newBlob = await buildArticleDocx(
         currentDoc,
         currentAnalysis,
@@ -254,6 +256,7 @@ export function ArtikelGeminiView({ onBackToHome, onExportComplete, isStandalone
   };
   const exportWithMaster = async (word: Blob, d: ParsedDoc, a: any, p: ArticlePlan) => {
     validateLink6Plan(p);
+    for(const sec of p.sections)if(sec.id!=='abstract'&&sec.id!=='biblio')assertNoMisplacedAbstract(sec.items.map(it=>itemText(d,it)).join('\n'),sec.title);
     if (!journalId) return word;
     const abs = extractAbstractSource(d, p);
     const result = await applyJournalMasterToWord(word, journalId, {

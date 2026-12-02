@@ -225,7 +225,7 @@ export const BatchSplitterView: React.FC<BatchSplitterViewProps> = ({
         const folder = masterZip.folder(folderName);
 
         if (folder && item.buffer) {
-          const splitResults = await splitPdfSections(item.buffer, item.sections);
+          const splitResults = await splitPdfSections(item.buffer, item.sections, undefined, true);
           splitResults.forEach((secRes) => {
             folder.file(secRes.filename, secRes.blob);
           });

@@ -84,7 +84,7 @@ export const SectionSplitterView: React.FC<SectionSplitterViewProps> = ({
       if (!pdfBuffer) return;
       setIsSplitting(true);
       try {
-        const results = await splitPdfSections(pdfBuffer, sections);
+        const results = await splitPdfSections(pdfBuffer, sections, undefined, true);
         setSplitResults(results);
       } catch (err) {
         console.error('Error splitting PDF:', err);
@@ -99,7 +99,7 @@ export const SectionSplitterView: React.FC<SectionSplitterViewProps> = ({
     requireQrisPayment(`Download ${sec.label}`, async () => {
       if (!pdfBuffer) return;
       try {
-        const existing = splitResults.find(r => r.key === sec.key);
+        const existing = splitResults.find(r => r.key === sec.key && r.startPage === sec.startPage && r.endPage === sec.endPage && r.filename === sec.filename);
         if (existing) {
           saveAs(existing.blob, existing.filename);
           onExportComplete?.(existing.filename);
@@ -125,8 +125,8 @@ export const SectionSplitterView: React.FC<SectionSplitterViewProps> = ({
       try {
         // Ensure we have split results for all detected sections
         let currentResults = splitResults;
-        if (currentResults.length === 0) {
-          currentResults = await splitPdfSections(pdfBuffer, sections);
+        if (currentResults.length !== sections.filter(s=>s.detected).length || sections.some(s=>s.detected && !currentResults.some(r=>r.key===s.key && r.startPage===s.startPage && r.endPage===s.endPage && r.filename===s.filename))) {
+          currentResults = await splitPdfSections(pdfBuffer, sections, undefined, true);
           setSplitResults(currentResults);
         }
 
@@ -167,7 +167,7 @@ export const SectionSplitterView: React.FC<SectionSplitterViewProps> = ({
             </h2>
           </div>
           <p className="text-xs text-slate-300 mt-1 max-w-2xl leading-relaxed">
-            Teridentifikasi <strong className="text-white font-bold">{activeCount} dari 15 komponen</strong> skripsi. File asli dipisahkan secara murni tanpa kompresi, resolusi dan keaslian dokumen tetap 100% terjaga.
+            Teridentifikasi <strong className="text-white font-bold">{activeCount} dari {sections.length} komponen</strong> skripsi. File asli dipisahkan secara murni tanpa kompresi, resolusi dan keaslian dokumen tetap 100% terjaga.
           </p>
         </div>
 

@@ -136,9 +136,14 @@ export function detectSectionsFromText(
     { key: 'COVER', label: 'Cover Depan', regex: /^(?:COVER|SKRIPSI)/i, filenameSuffix: 'COVER' },
     { key: 'HALAMAN_PERSETUJUAN', label: 'Halaman Persetujuan', regex: /HALAMAN\s+PERSETUJUAN|PERSETUJUAN\s+PEMBIMBING/i, filenameSuffix: 'HALAMAN_PERSETUJUAN' },
     { key: 'HALAMAN_PENGESAHAN', label: 'Halaman Pengesahan', regex: /HALAMAN\s+PENGESAHAN|PENGESAHAN\s+PENGUJI|DEWAN\s+PENGUJI/i, filenameSuffix: 'HALAMAN_PENGESAHAN' },
+    { key: 'MOTTO', label: 'Motto', regex: /^(?:MOTTO|MOTO)$/i, filenameSuffix: 'MOTTO' },
     { key: 'ABSTRAK', label: 'Abstrak', regex: /\b(?:ABSTRAK|ABSTRACT)\b/i, filenameSuffix: 'ABSTRAK' },
     { key: 'KATA_PENGANTAR', label: 'Kata Pengantar / Prakata', regex: /KATA\s+PENGANTAR|PRAKATA/i, filenameSuffix: 'KATA_PENGANTAR' },
-    { key: 'DAFTAR_ISI', label: 'Daftar Isi & Daftar Lain', regex: /DAFTAR\s+ISI/i, filenameSuffix: 'DAFTAR_ISI' },
+    { key: 'DAFTAR_ISI', label: 'Daftar Isi', regex: /DAFTAR\s+ISI/i, filenameSuffix: 'DAFTAR_ISI' },
+    { key: 'DAFTAR_TABEL', label: 'Daftar Tabel', regex: /^DAFTAR\s+TABEL$/i, filenameSuffix: 'DAFTAR_TABEL' },
+    { key: 'DAFTAR_GAMBAR', label: 'Daftar Gambar', regex: /^DAFTAR\s+GAMBAR$/i, filenameSuffix: 'DAFTAR_GAMBAR' },
+    { key: 'DAFTAR_LAMPIRAN', label: 'Daftar Lampiran', regex: /^DAFTAR\s+LAMPIRAN$/i, filenameSuffix: 'DAFTAR_LAMPIRAN' },
+    { key: 'PEDOMAN_TRANSLITERASI', label: 'Pedoman Transliterasi', regex: /^(?:PEDOMAN\s+)?TRANSLITERASI/i, filenameSuffix: 'PEDOMAN_TRANSLITERASI' },
     { key: 'BAB_I', label: 'BAB I (Pendahuluan)', regex: /BAB\s+I[\.\s\:\-]*PENDAHULUAN|\bBAB\s+I\b|\bBAB\s+1\b/i, filenameSuffix: 'BAB_I' },
     { key: 'BAB_II', label: 'BAB II (Kajian Teori)', regex: /BAB\s+II[\.\s\:\-]*|\bBAB\s+II\b|\bBAB\s+2\b/i, filenameSuffix: 'BAB_II' },
     { key: 'BAB_III', label: 'BAB III (Metode Penelitian)', regex: /BAB\s+III[\.\s\:\-]*|\bBAB\s+III\b|\bBAB\s+3\b/i, filenameSuffix: 'BAB_III' },
@@ -164,9 +169,14 @@ export function detectSectionsFromText(
   const headingRules: {key: SectionKey; re: RegExp}[] = [
     {key:'HALAMAN_PERSETUJUAN', re:/^(?:HALAMAN\s+)?PERSETUJUAN(?:\s+(?:PEMBIMBING|SKRIPSI))?$/i},
     {key:'HALAMAN_PENGESAHAN', re:/^(?:HALAMAN\s+)?PENGESAHAN(?:\s+(?:PENGUJI|SKRIPSI|DEWAN PENGUJI))?$/i},
+    {key:'MOTTO', re:/^(?:MOTTO|MOTO)(?:\s+DAN\s+PERSEMBAHAN)?$/i},
     {key:'ABSTRAK', re:/^(?:ABSTRAK|ABSTRACT)$/i},
     {key:'KATA_PENGANTAR', re:/^(?:KATA\s+PENGANTAR|PRAKATA|ACKNOWLEDGEMENTS?)$/i},
     {key:'DAFTAR_ISI', re:/^(?:DAFTAR\s+ISI|TABLE OF CONTENTS)$/i},
+    {key:'DAFTAR_TABEL', re:/^(?:DAFTAR\s+TABEL|LIST OF TABLES)$/i},
+    {key:'DAFTAR_GAMBAR', re:/^(?:DAFTAR\s+GAMBAR|LIST OF FIGURES)$/i},
+    {key:'DAFTAR_LAMPIRAN', re:/^(?:DAFTAR\s+LAMPIRAN|LIST OF APPENDICES)$/i},
+    {key:'PEDOMAN_TRANSLITERASI', re:/^(?:PEDOMAN\s+)?TRANSLITERASI(?:\s+(?:ARAB\s*[-–—]?\s*LATIN|ARAB|LATIN))?$/i},
     {key:'DAFTAR_PUSTAKA', re:/^(?:DAFTAR\s+(?:PUSTAKA|RUJUKAN|REFERENSI)|BIBLIOGRAFI|BIBLIOGRAPHY|REFERENCES)$/i},
     {key:'KEASLIAN_TULISAN', re:/^(?:(?:SURAT\s+)?PERNYATAAN\s+(?:KEASLIAN(?:\s+(?:TULISAN|SKRIPSI|KARYA ILMIAH))?|ORISINALITAS)|KEASLIAN\s+TULISAN)$/i},
     {key:'LAMPIRAN', re:/^(?:DAFTAR\s+LAMPIRAN|LAMPIRAN(?:\s*[- ]\s*LAMPIRAN)?|PEDOMAN\s+WAWANCARA|PEDOMAN\s+OBSERVASI|INSTRUMEN\s+PENELITIAN|APPENDICES|APPENDIX)(?:\s+\d+)?$/i},
@@ -177,7 +187,7 @@ export function detectSectionsFromText(
   let lastChapter = 0;
   let inToc = false;
   let backMatter = false;
-  const frontKeys = new Set<SectionKey>(['HALAMAN_PERSETUJUAN','HALAMAN_PENGESAHAN','ABSTRAK','KATA_PENGANTAR','DAFTAR_ISI']);
+  const frontKeys = new Set<SectionKey>(['HALAMAN_PERSETUJUAN','HALAMAN_PENGESAHAN','MOTTO','ABSTRAK','KATA_PENGANTAR','DAFTAR_ISI','DAFTAR_TABEL','DAFTAR_GAMBAR','DAFTAR_LAMPIRAN','PEDOMAN_TRANSLITERASI']);
   const add = (key: SectionKey, startPage: number) => {
     if (seen.has(key)) return;
     seen.add(key);
@@ -199,6 +209,13 @@ export function detectSectionsFromText(
     if (hasTocTitle && lastChapter===0 && !backMatter) {
       add('DAFTAR_ISI',i+1);
       inToc=true;
+      continue;
+    }
+    // Explicit front-matter headings must be recognized even while inside the TOC.
+    const frontHeading = headingRules.find(rule => frontKeys.has(rule.key) && rule.re.test(first));
+    if (lastChapter===0 && !backMatter && frontHeading && !tocEntry(first) && (!tocLike || hasListTitle)) {
+      add(frontHeading.key,i+1);
+      if (hasListTitle || frontHeading.key==='PEDOMAN_TRANSLITERASI') inToc=true;
       continue;
     }
     if (lastChapter===0 && !backMatter && (hasListTitle || tocLike)) {
@@ -227,6 +244,15 @@ export function detectSectionsFromText(
     }
     if (inToc && lastChapter===0) continue;
     // Front/back sections also require a standalone heading at the top.
+    // Numbered appendix captions often precede an embedded scan (no other text).
+    // Only recognize them after a real chapter; never interpret the front-matter list as an appendix.
+    if (lastChapter>0 && !tocEntry(first) && /^(?:LAMPIRAN|APPENDIX)\s+(?:\d+|[IVXLCDM]+|[A-Z])(?:[.:\-–)]|\s|$)/i.test(first)) {
+      if (/(?:PERNYATAAN\s+(?:KEASLIAN|ORISINALITAS)|KEASLIAN\s+TULISAN)/i.test(first) || top.slice(1,3).some(l => headingRules.some(r => r.key==='KEASLIAN_TULISAN' && r.re.test(l)))) {
+        add('KEASLIAN_TULISAN',i+1);
+      } else add('LAMPIRAN',i+1);
+      backMatter=true;
+      continue;
+    }
     const heading = headingRules.find(rule => rule.re.test(first));
     if (!heading || tocLike && lastChapter===0) continue;
     if (frontKeys.has(heading.key)) {

@@ -1,3 +1,4 @@
+import { assertArticleBodyStructure } from '../../lib/articleStructureGuard';
 import {markedParagraphParts,validateLocalMarkers} from '../../lib/hybridArticle';
 import {
   Document,
@@ -33,6 +34,7 @@ function sanitizeXmlText(str: string | undefined | null): string {
  * Standard: Times New Roman 12pt, 1.5 Line Spacing, 3cm Margins, Native Page Footnotes.
  */
 export async function buildJournalDocx(article: JournalArticle): Promise<Blob> {
+  assertArticleBodyStructure(article);
   const {
     metadata,
     abstract,

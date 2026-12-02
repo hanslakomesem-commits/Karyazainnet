@@ -1,4 +1,4 @@
-import {readPDF,readWord,readPhoto,withTimeout,setOCRProgress} from './document-reader.js?v=5.3.1';
+import {readPDF,readWord,readPhoto,withTimeout,setOCRProgress} from './document-reader.js?v=local1';
 import {resetOCR} from './ocr-fast.js?v=5.1.1';
 import {generatePDF,checkAssets,setUserFonts,setArabicCoverFont} from './pdf-engine.js?v=5.1.1';
 import {canonicalUniversity} from './classifier.js?v=5.1.1';
@@ -704,9 +704,9 @@ $('downloadButton').addEventListener('click',()=>{
   notice('PDF telah disiapkan. Jika browser tidak langsung mengunduh, gunakan tombol hijau "Download" di bawah pratinjau.','success');
 });
 async function loadStatus(){
- $('connection').textContent='GitHub Pages V4.47 • Gemini utama lintas perangkat • Tanpa token di browser';
+ $('connection').textContent='GitHub Pages • OCR lokal utama • Gemini opsional';
  $('serverDot').classList.add('online');
-  notice('Word dan PDF teks dibaca lokal. Foto dan PDF scan memakai Gemini 3.1 Flash-Lite saat mode Gemini dipilih. OCR lokal hanya dijalankan jika dipilih manual; kegagalan Gemini akan ditampilkan.','info');
+  notice('Word, PDF teks, foto dan PDF scan diproses dengan mesin lokal secara default. Gemini hanya dijalankan jika dipilih secara eksplisit.','info');
  // JANGAN menunggu template saat memuat UI; tidak membuat tombol membaca macet.
  renderThickness();renderOrders();
  checkAssets().catch(error=>notice('Master PDF belum termuat: '+error.message+'. Upload seluruh folder assets saat deploy.','error'));

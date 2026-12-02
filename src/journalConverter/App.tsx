@@ -84,6 +84,7 @@ export default function App({ onGenerationStarted, onArticleComplete, onDownload
   const [outputMode,setOutputMode]=useState<ArticleOutputMode|''>('');
   const outputModeRef=useRef<ArticleOutputMode|null>(null);
   const wordOnly=outputMode==='word';
+  const [engineMode,setEngineMode]=useState<'local'|'gemini'>('local');
   const wordBusy=useRef(false);
   const [articleMode, setArticleMode] = useState<'choose' | 'normal' | 'template'>('choose');
   const [selectedJournalId, setSelectedJournalId] = useState('');
@@ -464,7 +465,7 @@ export default function App({ onGenerationStarted, onArticleComplete, onDownload
     setReferenceWarnings([]);
     const settings = JSON.stringify({
       metadata: input.metadata, footnoteStyle: input.footnoteStyle,
-      pages: input.targetLengthPages, model: input.selectedModel,
+      pages: input.targetLengthPages, model: input.selectedModel, engineMode,
       methodology: input.methodologyType, templateId, journalTitleEn, reservationId, outputMode,
       file: original ? [original.name, original.size, original.lastModified] : null,
     });
@@ -491,7 +492,34 @@ export default function App({ onGenerationStarted, onArticleComplete, onDownload
     setIsLoading(true);
     setErrorMsg(null);
 
+    const generateLocal=async()=>{
+          await verifyDownloadReservation();
+          await safeFetchJson('/api/journal7/authorize-local',{method:'POST'},'Verifikasi akses artikel lokal');
+          setGenerationStatus({stage:3,percent:92,message:'Mesin lokal aktif — menganalisis dan menyusun teks asli skripsi...'});
+          const local=await buildLink7LocalFallback(input,{
+           allowMissingEnglish:articleMode==='template'&&findJournalMaster(selectedJournalId)?.abstractLanguage==='id-only',
+           translate:async a=>safeFetchJson('/api/journal7/translate-abstract-local',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({abstractId:a.abstrakIndo,keywordsId:a.keywordsIndo})},'Penerjemah cadangan'),
+           status:message=>setGenerationStatus({stage:3,percent:94,message}),
+           // Standard article target, not a journal template's independent layout.
+           measure:articleMode==='template'||!plan.articlePdf?undefined:async candidate=>{
+            if(thesisPdfJob.current?.file===input.originalFile)await thesisPdfJob.current.promise;
+            await verifyDownloadReservation();
+            const word=await buildJournalDocx(candidate);
+            const pdf=await convertWordToPdf(word,'Artikel.docx');
+            return (await PDFDocument.load(await pdf.arrayBuffer())).getPageCount();
+           },
+          });
+          if(!mountedRef.current)return;
+          await verifyDownloadReservation();
+          stageCache.current=null;
+          setSourceNoteEvidence(local.sourceFootnotes);setReferenceWarnings(local.warnings);setArticle(local.article);setActualPages(local.pageCount);setActiveTab('preview');
+          setReviewRequired(true);setReviewAccepted(false);setWordPairPhase('error');
+          setWordPairMessage('Artikel lokal siap diperiksa. Selesaikan pemeriksaan sumber, lalu unduh '+(plan.zip?'paket ZIP':'artikel Word')+' dengan transaksi yang sama.');
+          setZipMessage('Mesin lokal aktif. Tidak perlu unggah ulang atau membeli Link 6.');setErrorMsg(null);return;
+
+    };
     try {
+      if(engineMode==='local'){await generateLocal();return;}
       // Stage 1: Metadata, Abstract, Pendahuluan, Metode
       setGenerationStatus({
         stage: 1,
@@ -633,29 +661,9 @@ export default function App({ onGenerationStarted, onArticleComplete, onDownload
       if(requested)stageCache.current=null; // New purchase => fresh content.
     } catch (err: any) {
       console.error('Generation Error:', err);
-      if(isProviderFailure(err,true)&&mountedRef.current){
+      if(engineMode==='gemini'&&isProviderFailure(err,true)&&mountedRef.current){
         try{
-          await verifyDownloadReservation();
-          setGenerationStatus({stage:3,percent:92,message:'Kuota atau layanan Gemini bermasalah — beralih ke mesin lokal Link 6 tanpa pembelian ulang...'});
-          const local=await buildLink7LocalFallback(input,{
-           allowMissingEnglish:articleMode==='template'&&findJournalMaster(selectedJournalId)?.abstractLanguage==='id-only',
-           translate:async a=>safeFetchJson('/api/journal7/translate-abstract-local',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({abstractId:a.abstrakIndo,keywordsId:a.keywordsIndo})},'Penerjemah cadangan'),
-           status:message=>setGenerationStatus({stage:3,percent:94,message}),
-           // Standard article target, not a journal template's independent layout.
-           measure:articleMode==='template'||!plan.articlePdf?undefined:async candidate=>{
-            if(thesisPdfJob.current?.file===input.originalFile)await thesisPdfJob.current.promise;
-            await verifyDownloadReservation();
-            const word=await buildJournalDocx(candidate);
-            const pdf=await convertWordToPdf(word,'Artikel.docx');
-            return (await PDFDocument.load(await pdf.arrayBuffer())).getPageCount();
-           },
-          });
-          if(!mountedRef.current)return;
-          await verifyDownloadReservation();
-          setSourceNoteEvidence(local.sourceFootnotes);setReferenceWarnings(local.warnings);setArticle(local.article);setActualPages(local.pageCount);setActiveTab('preview');
-          setReviewRequired(true);setReviewAccepted(false);setWordPairPhase('error');
-          setWordPairMessage('Artikel cadangan lokal siap diperiksa. Selesaikan pemeriksaan sumber, lalu unduh '+(plan.zip?'paket ZIP':'artikel Word')+' dengan transaksi yang sama.');
-          setZipMessage('Fallback lokal aktif. Tidak perlu unggah ulang atau membeli Link 6.');setErrorMsg(null);return;
+          await generateLocal();return;
         }catch(localError:any){setErrorMsg('Cadangan lokal belum dapat menyelesaikan artikel: '+String(localError?.message||localError)+'. Jangan membeli ulang; periksa sumber atau coba kembali.');return;}
       }
       const canResume=!!(cached.stage1&&cached.stage2&&!cached.stage3);
@@ -994,7 +1002,8 @@ export default function App({ onGenerationStarted, onArticleComplete, onDownload
             )}
           <section className="max-w-5xl mx-auto my-4 px-4">
             <fieldset disabled={isLoading} className="rounded-2xl border border-slate-200 bg-white p-4 sm:p-5">
-              <legend className="px-2 font-bold text-slate-900">Pilih hasil unduhan sebelum membuat artikel</legend>
+              <legend className="px-2 font-bold text-slate-900">Pilih mesin dan hasil unduhan sebelum membuat artikel</legend>
+              <div className="mb-4 rounded-xl border border-emerald-200 bg-emerald-50 p-3 text-sm"><strong>Mesin penyusun artikel</strong><div className="mt-2 flex flex-wrap gap-4"><label><input type="radio" name="article-engine" checked={engineMode==='local'} onChange={()=>setEngineMode('local')} className="mr-2"/>Lokal (default, tanpa Gemini)</label><label><input type="radio" name="article-engine" checked={engineMode==='gemini'} onChange={()=>setEngineMode('gemini')} className="mr-2"/>Gemini (opsional)</label></div><p className="text-xs mt-2">Lokal memilih teks asli dan menjaga rujukan; tidak membuat parafrase generatif. Pemeriksaan sumber tetap diperlukan.</p></div>
               <div className="grid sm:grid-cols-2 gap-3">
                 <label className={'cursor-pointer rounded-xl border-2 p-4 '+(outputMode==='word'?'border-blue-600 bg-blue-50':'border-slate-200')}>
                   <input type="radio" name="article-output" checked={outputMode==='word'} onChange={()=>setOutputMode('word')} className="mr-2 accent-blue-600"/>

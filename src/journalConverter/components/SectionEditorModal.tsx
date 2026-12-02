@@ -36,6 +36,7 @@ export const SectionEditorModal: React.FC<SectionEditorModalProps> = ({
   if (!isOpen) return null;
 
   const handleAiPolish = async () => {
+    if(selectedModel?.startsWith('local')){setAiError('Artikel lokal menggunakan teks asli. Sunting bagian ini secara manual; parafrase Gemini tidak dijalankan.');return;}
     setIsPolishing(true);
     setAiError(null);
 

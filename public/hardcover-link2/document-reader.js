@@ -67,7 +67,7 @@ async function localOCR(blob, tag='Foto', options={}) {
  const stage=message=>{try{options.onProgress?.(message);}catch{}};
  const detail=!!options.detail,signal=options.signal,lang=options.lang||'ind+eng';
  abortIfNeeded(signal);
-  if(options.preferGemini!==false){
+  if(options.preferGemini===true){
    stage('Mengirim foto ke Gemini 3.1 Flash-Lite...');
    const result=await readCoverWithGemini(blob,{onProgress:stage});
    if(result.judul&&!hasArabic(result.judul)&&!result.title_segments?.some(s=>s.italic)){
@@ -132,7 +132,7 @@ async function localOCR(blob, tag='Foto', options={}) {
  stage(detail?'Mode Teliti: membaca ulang tiga zona':'Memulihkan kolom yang belum terbaca');
  let blobs={};
  try {blobs=await prepareOCRZones(blob,{threshold:false,keys:zonesNeeded,signal});}
- catch(error){base.warnings.push(`Gagal memproses zona: ${error.message}. Hasil utama tetap dapat dikoreksi.`);return recoverLocalTypography(base,[full],signal);}
+ catch(error){abortIfNeeded(signal);base.warnings.push(`Gagal memproses zona: ${error.message}. Hasil utama tetap dapat dikoreksi.`);return recoverLocalTypography(base,[full],signal);}
  const zoneText={},zoneResults={};let zoneNameUnderline=null;
  for(const key of zonesNeeded){
    abortIfNeeded(signal);
@@ -148,6 +148,7 @@ async function localOCR(blob, tag='Foto', options={}) {
      }
 
    }catch(error){
+     abortIfNeeded(signal);
      base.warnings.push(`Zona ${key}: ${error.message}. Koreksi lewat editor bila perlu.`);
    }
  }

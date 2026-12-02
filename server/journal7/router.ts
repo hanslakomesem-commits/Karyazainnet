@@ -1306,6 +1306,8 @@ const authorizeJournal7 = async (req: express.Request, res: express.Response, ne
 };
 
 router.get('/reservation-support', (_req,res)=>res.json({link7WalletHold:1}));
+// Local generation has the same entitlement check as AI generation; no upstream inference.
+router.post('/authorize-local',authorizeJournal7,(_req,res)=>res.json({authorized:true,engine:'local'}));
 
 // Default: built-in offline model. Optional trusted private endpoint is an administrator-configured backup.
 router.get('/translation-status',(_req,res)=>res.json({offlineModelInstalled:offlineTranslationInstalled(),privateEndpointConfigured:!!process.env.LOCAL_TRANSLATE_URL?.trim(),languagePair:'id-en'}));

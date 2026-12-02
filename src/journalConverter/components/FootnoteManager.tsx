@@ -75,6 +75,7 @@ export const FootnoteManager: React.FC<FootnoteManagerProps> = ({
 
   const handleAddFootnote = (e: React.FormEvent) => {
     e.preventDefault();
+    if(article?.extractive){setRegenError('Untuk artikel lokal, penambahan footnote memerlukan penanda pada sumber asli.');return;}
 
     const section=article?.[newSectionId as keyof JournalArticle];
     if(typeof section!=='string'||!newAnchorWord.trim()||!section.toLowerCase().includes(newAnchorWord.trim().toLowerCase())){setRegenError('Masukkan kata acuan yang benar-benar terdapat pada bagian artikel.');return;}
@@ -120,6 +121,7 @@ export const FootnoteManager: React.FC<FootnoteManagerProps> = ({
 
   const handleRegenerateFootnotes = async () => {
     if (!article) return;
+    if(article.extractive){setRegenError('Footnote lokal terikat ke posisi teks asli. Periksa atau koreksi isi catatan kaki yang tersedia; penambahan otomatis dinonaktifkan.');return;}
     setIsRegenerating(true);
     setRegenError(null);
     try {
@@ -160,6 +162,7 @@ export const FootnoteManager: React.FC<FootnoteManagerProps> = ({
   };
 
   const handleDeleteFootnote = (id: string) => {
+    if(article?.extractive){setRegenError('Catatan kaki lokal tidak dapat dihapus tanpa mengubah penanda sumber asli.');return;}
     const filtered = footnotes.filter((fn) => fn.id !== id);
     const renumbered = filtered.map((fn, idx) => ({ ...fn, number: idx + 1 }));
     onUpdateFootnotes(renumbered);

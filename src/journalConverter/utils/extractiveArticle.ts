@@ -117,6 +117,10 @@ export function buildExtractiveArticle(input: SkripsiInput, options: ExtractiveO
     if (bibliographyFinished) break; // No appendix can re-open chapters or bibliography.
     if (isTOC(h)) { if (!sawBodyChapter) { insideTOC = true; active = 'ignore'; } continue; }
     if (isAppendix(h) && (sawBodyChapter || active === 'daftarPustaka')) { bibliographyFinished = true; break; }
+    if(active==='daftarPustaka'){
+      if(!isBibliography(h)&&!/\.{3,}\s*(?:\d+|[ivxlcdm]+)\s*$/i.test(text))tagged.push({text,sourceIndex:index,chapter,section:active});
+      continue;
+    }
     const number = getChapter(text);
     if (number) {
       if (insideTOC) {
@@ -200,21 +204,20 @@ export function buildExtractiveArticle(input: SkripsiInput, options: ExtractiveO
   for (const match of raw.matchAll(/^\[\^(\d+)\]:\s*(.+)$/gm)) if (!sourceFootnotes[match[1]]) sourceFootnotes[match[1]] = match[2];
   const noteWarnings=new Map<string,string>();
   const resolvedNotes = resolveOriginalNotes(raw, sourceFootnotes,noteWarnings,true);
-  const merged = sectionNames.map(k => sections[k]).join('\n');
-  const oldIds = [...new Set([...merged.matchAll(/\[\^(\d+)\]/g)].map(m => m[1]))];
-  const idMap = new Map<string, number>();
   const footnotes: FootnoteItem[] = [];
-  for (const oldId of oldIds) {
-    const source = resolvedNotes[oldId];
-    if(noteWarnings.has(oldId))warnings.push('Footnote asli '+oldId+': '+noteWarnings.get(oldId));
-    if(source?.startsWith('[Rujukan singkat asli'))warnings.push('Footnote asli '+oldId+': sumber singkatan perlu verifikasi.');
-    if (!source?.trim()) throw new Error(`Catatan kaki [^${oldId}] tidak memiliki sumber lengkap atau memakai singkatan rujukan ambigu. Periksa dokumen asli; sistem tidak menebak sumber.`);
-    const next = footnotes.length + 1;
-    idMap.set(oldId, next);
-    footnotes.push({ id: `source_${oldId}`, number: next, text: source,
-      sectionId: sectionNames.find(k => sections[k].includes(`[^${oldId}]`)) || 'pendahuluan' });
+  const occurrences = new Map<string,number>();
+  for (const key of sectionNames) {
+    sections[key] = sections[key].replace(/\[\^(\d+)\]/g, (_marker,oldId:string) => {
+      const source = resolvedNotes[oldId];
+      if(noteWarnings.has(oldId))warnings.push('Footnote asli '+oldId+': '+noteWarnings.get(oldId));
+      if(source?.startsWith('[Rujukan singkat asli'))warnings.push('Footnote asli '+oldId+': sumber singkatan perlu verifikasi.');
+      if(!source?.trim())throw new Error('Catatan kaki [^'+oldId+'] tidak memiliki sumber lengkap. Periksa dokumen asli; sistem tidak menebak sumber.');
+      const occurrence=(occurrences.get(oldId)||0)+1;occurrences.set(oldId,occurrence);
+      const next=footnotes.length+1;
+      footnotes.push({id:'source_'+oldId+(occurrence>1?'_occ'+occurrence:''),number:next,text:source,sectionId:key});
+      return '[^'+next+']';
+    });
   }
-  for (const key of sectionNames) sections[key] = sections[key].replace(/\[\^(\d+)\]/g, (marker, oldId: string) => `[^${idMap.get(oldId) || oldId}]`);
   if (!footnotes.length) warnings.push('Tidak ada footnote asli tertaut dalam paragraf terpilih.');
   const metadata: JournalMetadata = { ...input.metadata };
   if (!metadata.judul?.trim()) {
@@ -247,7 +250,7 @@ export function assertArticleFromSource(article: JournalArticle, rawText: string
   }
   const resolved = resolveOriginalNotes(rawText, sourceFootnotes,undefined,true);
   for (const note of article.footnotes || []) {
-    const match = /^source_(\d+)$/.exec(note.id);
+    const match = /^source_(\d+)(?:_occ\d+)?$/.exec(note.id);
     if (!match || !resolved[match[1]] || norm(note.text) !== norm(resolved[match[1]])) {
       throw new Error('Catatan kaki tidak dapat diverifikasi terhadap sumber asli: ' + note.number);
     }

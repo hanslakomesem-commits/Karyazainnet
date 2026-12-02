@@ -85,8 +85,8 @@ export function ArtikelGeminiView({ onBackToHome, onExportComplete, isStandalone
   const [requestedDownload,setRequestedDownload]=useState('');
   const [confirmingDownload,setConfirmingDownload]=useState(false);
   const [pageReport,setPageReport]=useState('');
-  const localOnlyRef=useRef(false);
-  const tidyWithDeadline=async (...args: [string,string,string[],string]) => {if(localOnlyRef.current)return localTidyResult(args[0],args[2],'Gemini tidak tersedia dalam sesi ini.');const controller=new AbortController(); const timer=setTimeout(()=>controller.abort(),90000); try { const result=await tidySectionWithGemini(...args,controller.signal);try{validateTidyResponse(args[2],result.paragraphs);}catch{localOnlyRef.current=true;return localTidyResult(args[0],args[2],'Hasil Gemini tidak lolos validasi.');}return result; } catch(err){if(!isProviderFailure(err))throw err;localOnlyRef.current=true;return localTidyResult(args[0],args[2],'Batas penggunaan atau gangguan layanan Gemini.');}finally { clearTimeout(timer); } };
+  const localOnlyRef=useRef(true);
+  const tidyWithDeadline=async (...args: [string,string,string[],string]) => {if(localOnlyRef.current)return localTidyResult(args[0],args[2],'Mode lokal aktif; struktur dan teks asli dipertahankan.');const controller=new AbortController(); const timer=setTimeout(()=>controller.abort(),90000); try { const result=await tidySectionWithGemini(...args,controller.signal);try{validateTidyResponse(args[2],result.paragraphs);}catch{localOnlyRef.current=true;return localTidyResult(args[0],args[2],'Hasil Gemini tidak lolos validasi.');}return result; } catch(err){if(!isProviderFailure(err))throw err;localOnlyRef.current=true;return localTidyResult(args[0],args[2],'Batas penggunaan atau gangguan layanan Gemini.');}finally { clearTimeout(timer); } };
   const [journalId, setJournalId] = useState('');
   const [journalTitleEn,setJournalTitleEn]=useState('');
   const needsEnglishTitle=!!JOURNAL_MASTER_CATALOG.find(t=>t.id===journalId)?.requiresEnglishTitle;
@@ -209,7 +209,7 @@ export function ArtikelGeminiView({ onBackToHome, onExportComplete, isStandalone
       setMsg({ text: 'Mohon pilih file Word berekstensi .DOCX.', type: 'warn' });
       return;
     }
-    setRequestedDownload('');confirmedDownload.current=false;localOnlyRef.current=false;
+    setRequestedDownload('');confirmedDownload.current=false;localOnlyRef.current=true;
     setFile(f);
     setAuthor('');setProdi('');setUniv('');setJournalTitleEn('');setMapping({intro:'auto',method:'auto',discussion:'auto',conclusion:'auto'});
     setDoc(null);
@@ -347,6 +347,7 @@ export function ArtikelGeminiView({ onBackToHome, onExportComplete, isStandalone
   // Tidying a single section using Layanan Akademik ZAIN.NET (preserves all footnoteIds!)
   const tidySingleSection = async (secId: string, secTitle: string) => {
     if (operationLock.current || !doc || !plan || !analysis) return;
+    if(localOnlyRef.current){setMsg({text:'Mode lokal: artikel sudah disusun dari teks asli. Gunakan pemetaan bab untuk menyusun ulang; tidak ada parafrase otomatis.',type:'info'});return;}
     const targetSection = plan.sections.find(s => s.id === secId);
     if (!targetSection) return;
 
@@ -393,6 +394,7 @@ export function ArtikelGeminiView({ onBackToHome, onExportComplete, isStandalone
   const tidyAllSectionsWithGemini = async () => {
     if (operationLock.current || confirmedDownload.current || !doc || !plan || !analysis) return;
 
+    if(localOnlyRef.current){setMsg({text:'Mode lokal: draf dan footnote asli dipertahankan. Gunakan Terapkan Pemetaan Baru untuk menyusun ulang bagian artikel.',type:'info'});return;}
     const eligibleSections = plan.sections.filter(s => s.id !== 'abstract' && s.id !== 'biblio');
     if (eligibleSections.length === 0) return;
 
@@ -845,7 +847,7 @@ export function ArtikelGeminiView({ onBackToHome, onExportComplete, isStandalone
                   ) : (
                     <>
                       <Zap className="w-3.5 h-3.5 text-slate-950 fill-slate-950" />
-                      <span>⚡ Rapikan Seluruh Bab Sekaligus</span>
+                      <span>Periksa Mode Lokal</span>
                     </>
                   )}
                 </button>

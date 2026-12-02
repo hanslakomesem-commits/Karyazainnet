@@ -6,6 +6,10 @@ on:
       - 'server/journal7/**'
       - 'src/journalConverter/**'
       - 'tests/link7-quality-control.test.ts'
+      - 'tests/local-first-regression.test.ts'
+      - 'src/lib/**'
+      - 'src/components/ArtikelGeminiView.tsx'
+      - 'public/hardcover-link2/**'
       - '.github/workflows/link7-quality-control.yml'
   pull_request:
     branches: [main]
@@ -14,6 +18,10 @@ on:
       - 'src/journalConverter/**'
       - 'public/articleTemplates/js/**'
       - 'tests/link7-quality-control.test.ts'
+      - 'tests/local-first-regression.test.ts'
+      - 'src/lib/**'
+      - 'src/components/ArtikelGeminiView.tsx'
+      - 'public/hardcover-link2/**'
       - '.github/workflows/link7-quality-control.yml'
 permissions:
   contents: read
@@ -27,6 +35,6 @@ jobs:
         with:
           node-version: '22'
       - run: npm ci --no-audit --no-fund
-      - run: node --import tsx --test tests/link7-quality-control.test.ts
+      - run: node --import tsx --test tests/link7-quality-control.test.ts tests/hybrid-article.test.ts tests/local-first-regression.test.ts
       - run: node --check public/articleTemplates/js/docx-engine.js
       - run: npm run build

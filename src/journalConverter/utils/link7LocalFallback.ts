@@ -10,7 +10,7 @@ import type { SkripsiInput } from '../types/journal';
 const norm=(v:string)=>v.replace(/\s+/g,' ').trim().toLocaleLowerCase('id-ID');
 export async function buildLink7LocalFallback(input:SkripsiInput,options:{translate?:(a:JournalAbstract)=>Promise<TranslationResult>;measure?:(a:JournalArticle)=>Promise<number>;allowMissingEnglish?:boolean;status?:(m:string)=>void}={}){
  let source=input;
- const warnings=['MODE CADANGAN LOKAL — Gemini tidak tersedia. Seluruh artikel disusun ulang dari sumber, bukan menggabungkan potongan AI dengan nomor footnote berbeda. Tidak ada parafrase atau terjemahan rekaan.'];
+ const warnings=['MODE LOKAL — tanpa Gemini. Seluruh artikel disusun ulang dari sumber, bukan menggabungkan potongan AI dengan nomor footnote berbeda. Tidak ada parafrase atau terjemahan rekaan.'];
  let preferredParagraphs:Record<string,Set<string>>|undefined;
  if(input.originalFile?.name.toLowerCase().endsWith('.docx')){
   // Use actual native source and the Link6 analysis/selection, not its UI or checkout.

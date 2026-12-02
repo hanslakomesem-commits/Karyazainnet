@@ -41,9 +41,8 @@ export async function buildLink7LocalFallback(input:SkripsiInput,options:{transl
  if(!result.article.abstract.abstrakEnglish?.trim()&&!options.allowMissingEnglish){
   options.status?.('Mencoba penerjemah cadangan untuk abstrak dan kata kunci...');
   try{
-   try{translation=await translateInBrowser(result.article.abstract);}
-   catch{if(!options.translate)throw Error('Penerjemah cadangan belum tersedia.');translation=await options.translate(result.article.abstract);}
-   validateAbstractTranslation(result.article.abstract,translation);
+   try{translation=await translateInBrowser(result.article.abstract);validateAbstractTranslation(result.article.abstract,translation);}
+   catch{if(!options.translate)throw Error('Penerjemah cadangan belum tersedia.');translation=await options.translate(result.article.abstract);validateAbstractTranslation(result.article.abstract,translation);}
    warnings.push('Abstract Inggris dan Keywords diterjemahkan dari abstrak asli melalui penerjemah cadangan. Periksa terjemahan sebelum publikasi.');
   }catch(error){translation=undefined;warnings.push('Penerjemah cadangan belum berhasil: '+String((error as Error)?.message||error));}
  }

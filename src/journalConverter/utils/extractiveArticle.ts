@@ -86,10 +86,10 @@ function selectOriginalBlocks(pool: Block[], budget: number, section: Section, p
 }
 
 /** Resolve shortened notes using original anchor order, never article selection order. */
-export function resolveOriginalNotes(raw: string, notes: Record<string, string>, warnings?:Map<string,string>): Record<string, string> {
+export function resolveOriginalNotes(raw: string, notes: Record<string, string>, warnings?:Map<string,string>, keepUnresolved=false): Record<string, string> {
   const ids=[...new Set([...raw.replace(/^\[\^\d+\]:.*$/gm,'').matchAll(/\[\^(\d+)\]/g)].map(m=>m[1]))];
   const resolved=resolveLink6Notes(ids.map(id=>({footnoteIds:[id]})),new Map(Object.entries(notes)),warnings);
-  return Object.fromEntries(ids.filter(id=>notes[id]?.trim()).map(id=>[id,resolved.get(id)?.text||unresolvedNoteText(notes[id])]));
+  return Object.fromEntries(ids.filter(id=>resolved.has(id)||(keepUnresolved&&notes[id]?.trim())).map(id=>[id,resolved.get(id)?.text||unresolvedNoteText(notes[id])]));
 }
 
 export interface ExtractiveOptions { selectionScale?: number; preferredParagraphs?: Partial<Record<Section,Set<string>>>; }
@@ -188,7 +188,7 @@ export function buildExtractiveArticle(input: SkripsiInput, options: ExtractiveO
   const sourceFootnotes: Record<string, string> = { ...(input.sourceFootnotes || {}) };
   for (const match of raw.matchAll(/^\[\^(\d+)\]:\s*(.+)$/gm)) if (!sourceFootnotes[match[1]]) sourceFootnotes[match[1]] = match[2];
   const noteWarnings=new Map<string,string>();
-  const resolvedNotes = resolveOriginalNotes(raw, sourceFootnotes,noteWarnings);
+  const resolvedNotes = resolveOriginalNotes(raw, sourceFootnotes,noteWarnings,true);
   const merged = sectionNames.map(k => sections[k]).join('\n');
   const oldIds = [...new Set([...merged.matchAll(/\[\^(\d+)\]/g)].map(m => m[1]))];
   const idMap = new Map<string, number>();
@@ -233,7 +233,7 @@ export function assertArticleFromSource(article: JournalArticle, rawText: string
       }
     }
   }
-  const resolved = resolveOriginalNotes(rawText, sourceFootnotes);
+  const resolved = resolveOriginalNotes(rawText, sourceFootnotes,undefined,true);
   for (const note of article.footnotes || []) {
     const match = /^source_(\d+)$/.exec(note.id);
     if (!match || !resolved[match[1]] || norm(note.text) !== norm(resolved[match[1]])) {

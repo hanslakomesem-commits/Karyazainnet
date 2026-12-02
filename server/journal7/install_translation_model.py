@@ -1,0 +1,38 @@
+"""Install only the official Indonesian -> English Argos model, at image build time."""
+import json
+import os
+import pathlib
+import shutil
+import tempfile
+import urllib.request
+import zipfile
+
+URL = "https://argos-net.com/v1/translate-id_en-1_9.argosmodel"
+root = pathlib.Path(os.environ.get("ZAIN_TRANSLATE_MODEL", "/opt/zain-translate/model-id-en"))
+root.mkdir(parents=True, exist_ok=True)
+with tempfile.TemporaryDirectory() as tmp:
+    archive = pathlib.Path(tmp) / "model.argosmodel"
+    with urllib.request.urlopen(URL, timeout=120) as response, archive.open("wb") as out:
+        shutil.copyfileobj(response, out)
+    with zipfile.ZipFile(archive) as z:
+        metadata = [n for n in z.namelist() if pathlib.PurePosixPath(n).name == "metadata.json"]
+        assert len(metadata) == 1, "Unexpected package metadata"
+        info = json.loads(z.read(metadata[0]))
+        assert info["from_code"] == "id" and info["to_code"] == "en", "Incorrect language pair"
+        prefix = str(pathlib.PurePosixPath(metadata[0]).parent)
+        prefix = "" if prefix == "." else prefix + "/"
+        for n in z.namelist():
+            if not n.startswith(prefix) or n.endswith("/"):
+                continue
+            rel = pathlib.PurePosixPath(n[len(prefix):])
+            if rel.is_absolute() or ".." in rel.parts:
+                raise ValueError("Unsafe archive path")
+            if str(rel) not in ("sentencepiece.model", "metadata.json") and (not rel.parts or rel.parts[0] != "model"):
+                continue
+            dest = root.joinpath(*rel.parts)
+            dest.parent.mkdir(parents=True, exist_ok=True)
+            with z.open(n) as src, dest.open("wb") as out:
+                shutil.copyfileobj(src, out)
+assert (root / "model" / "model.bin").is_file()
+assert (root / "sentencepiece.model").is_file()
+print("Installed Argos Indonesian-English model 1.9")

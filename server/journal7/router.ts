@@ -1,3 +1,4 @@
+import {offlineTranslationInstalled,translateOffline} from './offlineTranslation';
 import { repairGeneratedBody } from '../../src/lib/articleStructureGuard';
 import express from 'express';
 import { createClient } from '@supabase/supabase-js'; // ZAINNET_LINK7_QUOTA_SERVER_GUARD_20261112
@@ -1305,14 +1306,18 @@ const authorizeJournal7 = async (req: express.Request, res: express.Response, ne
 
 router.get('/reservation-support', (_req,res)=>res.json({link7WalletHold:1}));
 
-// Optional private/self-hosted LibreTranslate-compatible service. No public endpoint
-// is selected automatically, and only abstract/keywords are transmitted.
+// Default: built-in offline model. Optional trusted private endpoint is an administrator-configured backup.
+router.get('/translation-status',(_req,res)=>res.json({offlineModelInstalled:offlineTranslationInstalled(),privateEndpointConfigured:!!process.env.LOCAL_TRANSLATE_URL?.trim(),languagePair:'id-en'}));
 router.post('/translate-abstract-local',authorizeJournal7,async(req,res)=>{
  const endpoint=process.env.LOCAL_TRANSLATE_URL?.trim();
- if(!endpoint)return res.status(503).json({error:'Penerjemah cadangan privat belum dikonfigurasi.'});
  const {abstractId,keywordsId}=req.body||{};
  if(typeof abstractId!=='string'||abstractId.length<20||abstractId.length>16000||!Array.isArray(keywordsId)||keywordsId.length>20||keywordsId.some((x:any)=>typeof x!=='string'||x.length>200))return res.status(400).json({error:'Data abstrak tidak valid.'});
  try{
+  if(offlineTranslationInstalled()){
+   try{return res.json(await translateOffline(abstractId,keywordsId));}
+   catch(error){if(!endpoint)throw error;}
+  }
+  if(!endpoint)throw Error('Model penerjemah lokal belum terpasang.');
   const parsed=new URL(endpoint);
   if(!['https:','http:'].includes(parsed.protocol))throw Error('Konfigurasi tidak valid.');
   const translate=async(q:string)=>{
@@ -1324,7 +1329,7 @@ router.post('/translate-abstract-local',authorizeJournal7,async(req,res)=>{
   };
   const [abstractEn,...keywordsEn]=await Promise.all([abstractId,...keywordsId].map(translate));
   res.json({abstractEn,keywordsEn});
- }catch{res.status(503).json({error:'Penerjemah cadangan privat gagal. Draf tetap tersedia.'});}
+ }catch{res.status(503).json({error:'Penerjemah cadangan lokal belum berhasil atau sedang sibuk. Draf tetap tersedia; coba kembali tanpa pembelian ulang.'});}
 });
 
 // Stage 1 Endpoint

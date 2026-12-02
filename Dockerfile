@@ -5,11 +5,23 @@ RUN apt-get update && apt-get install -y \
     libreoffice-writer \
     poppler-utils \
     python3 \
+    python3-venv \
+    libgomp1 \
     fonts-liberation \
     ca-certificates \
     && rm -rf /var/lib/apt/lists/*
 
 WORKDIR /app
+
+# Local Indonesian-English model; installed once during image build, never per article.
+ENV ZAIN_TRANSLATE_MODEL=/opt/zain-translate/model-id-en
+ENV ZAIN_TRANSLATE_PYTHON=/opt/zain-translate/venv/bin/python
+COPY server/journal7/install_translation_model.py server/journal7/translate_offline.py /tmp/zain-translation/
+RUN python3 -m venv /opt/zain-translate/venv \
+    && /opt/zain-translate/venv/bin/pip install --no-cache-dir ctranslate2==4.6.0 sentencepiece==0.2.1 numpy==1.26.4 \
+    && /opt/zain-translate/venv/bin/python /tmp/zain-translation/install_translation_model.py \
+    && OMP_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1 /opt/zain-translate/venv/bin/python /tmp/zain-translation/translate_offline.py --smoke \
+    && rm -rf /tmp/zain-translation
 
 COPY package*.json ./
 

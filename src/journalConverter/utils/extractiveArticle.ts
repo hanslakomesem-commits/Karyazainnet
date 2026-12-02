@@ -85,6 +85,11 @@ function selectOriginalBlocks(pool: Block[], budget: number, section: Section, p
     kept.add(candidate.b.sourceIndex);
     count += size;
   }
+  if(!kept.size&&ranked.length){
+    // Never cut a long source paragraph mid-sentence just to satisfy an estimated budget.
+    const smallest=[...ranked].sort((a,b)=>words(a.b.text)-words(b.b.text)||b.rank-a.rank||a.i-b.i)[0];
+    kept.add(smallest.b.sourceIndex);
+  }
   return candidates.filter(b => kept.has(b.sourceIndex));
 }
 

@@ -1034,12 +1034,12 @@ export const SkripsiUploader: React.FC<SkripsiUploaderProps> = ({
                 onChange={(e) => setTargetLengthPages(Number(e.target.value))}
                 className="w-full text-sm px-3.5 py-2.5 border border-slate-200 rounded-xl focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500 bg-white text-slate-900 font-medium transition-all shadow-sm"
               >
-                <option value={18}>Standar Wajib: Tepat 18 Halaman (Word TNR 12, Spasi 1.5)</option>
+                <option value={18}>Target 18 Halaman (Word TNR 12, Spasi 1.5)</option>
                 <option value={15}>Artikel 15 Halaman</option>
                 <option value={20}>Artikel 20 Halaman</option>
               </select>
               <p className="text-[11px] text-slate-500 mt-1.5 leading-relaxed">
-                Sistem dikalibrasi secara otomatis untuk menghasilkan naskah artikel berbobot ilmiah yang pas memenuhi **tepat 18 halaman** (Word Times New Roman 12pt, Spasi 1.5, Margin 3cm).
+                Target halaman adalah perkiraan sampai diukur dari hasil render. Mesin lokal memilih paragraf utuh dari sumber; jumlah halaman tidak dipaksakan dengan menambah isi rekaan.
               </p>
             </div>
 

@@ -179,6 +179,7 @@ async function generateContentWithFallback(params: {
         }
       } catch (err: any) {
         lastError = err;
+        if(['location','quota','billing','access','credential'].includes(err?.geminiKind))throw err;
         const errMessage = err?.message || JSON.stringify(err);
         if (/503|504|UNAVAILABLE|DEADLINE_EXCEEDED|high demand|overloaded|timeout|melebihi batas waktu/i.test(errMessage)) {
           hadCapacityIssue = true;

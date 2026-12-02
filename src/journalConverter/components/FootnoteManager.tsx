@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { database } from '../../storage/client';
+import {testToken} from '../../testAccess';
 import { Plus, Trash2, Edit2, BookOpen, FileText, Users, Sparkles, RefreshCw } from 'lucide-react';
 import { FootnoteItem, JournalArticle } from '../types/journal';
 
@@ -123,10 +123,7 @@ export const FootnoteManager: React.FC<FootnoteManagerProps> = ({
     setIsRegenerating(true);
     setRegenError(null);
     try {
-      const {data:{session}}=await database().auth.getSession();
-      if(!session?.access_token)throw Error('Sesi login berakhir.');
-      const headers:Record<string,string>={'Content-Type':'application/json',Authorization:'Bearer '+session.access_token};
-      if(reservationId)headers['X-Zain-Link7-Reservation']=reservationId;
+      const headers:Record<string,string>={'Content-Type':'application/json',Authorization:'Bearer '+testToken()};
       let res = await fetch('/api/journal7/regenerate-footnotes', {
         method: 'POST',
         headers,

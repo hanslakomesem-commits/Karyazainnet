@@ -1,10 +1,8 @@
 import {offlineTranslationInstalled,translateOffline} from './offlineTranslation';
 import { repairGeneratedBody } from '../../src/lib/articleStructureGuard';
 import express from 'express';
-import { createClient } from '@supabase/supabase-js'; // ZAINNET_LINK7_QUOTA_SERVER_GUARD_20261112
 import path from 'path';
 import fs from 'fs';
-import { execFileSync } from 'child_process';
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
 import os from 'node:os';
@@ -38,13 +36,7 @@ router.use(express.json({ limit: '100mb' }));
 router.use(express.urlencoded({ extended: true, limit: '100mb' }));
 
 // Initialize Gemini client server-side ONLY
-const ai = createManagedGemini({
-  httpOptions: {
-    headers: {
-      'User-Agent': 'aistudio-build',
-    },
-  },
-});
+const ai = createManagedGemini();
 
 // Candidate models in default order for high availability and current API support
 const CANDIDATE_MODELS = [
@@ -88,7 +80,7 @@ function safeJsonParse(rawText: string, fallback: any = {}): any {
         return JSON.parse(jsonMatch[0]);
       } catch {}
     }
-    console.error('Failed to parse JSON from AI output:', cleaned.slice(0, 300));
+    console.error('Failed to parse JSON from AI output');
     throw new Error('Respon AI tidak dapat diuraikan sebagai format JSON yang valid.');
   }
 }
@@ -361,7 +353,7 @@ router.post('/docx-to-pdf', (req, res) => {
     } catch (err: any) {
       console.error('[ZAIN.NET Link7 DOCX→PDF]', err?.message || err);
       if (!res.headersSent) {
-        return res.status(503).json({ error: 'Konversi Word ke PDF gagal di Render: ' + String(err?.message || 'periksa LibreOffice').slice(0, 180) });
+        return res.status(503).json({ error: 'Konversi Word ke PDF gagal di server pengujian: ' + String(err?.message || 'periksa LibreOffice').slice(0, 180) });
       }
     } finally {
       activeZipPdfConversion = Math.max(0, activeZipPdfConversion - 1);
@@ -1258,54 +1250,9 @@ Kembalikan JSON hanya {"kesimpulan":"..."}.
   return {kesimpulan,daftarPustaka:sources.references,footnotes,referenceWarnings:warnings,needsReferenceReview:effectiveStyle!=='apa'&&footnotes.length===0};
 }
 
-// ZAINNET_LINK7_QUOTA_SERVER_GUARD_20261112
-// Deny AI work when the authenticated account has no verified remaining use.
-// This server check cannot be bypassed by editing localStorage or the Buka Lagi button.
-const authorizeJournal7 = async (req: express.Request, res: express.Response, next: express.NextFunction) => {
-  const token = (req.get('Authorization') || '').match(/^Bearer\s+(.+)$/i)?.[1];
-  if (!token) return res.status(401).json({ error: 'Login Supabase diperlukan untuk menggunakan Generator Artikel Link 7.' });
-  const url = process.env.SUPABASE_URL || process.env.VITE_SUPABASE_URL || 'https://pxseiytikiulxincoolh.supabase.co';
-  const key = process.env.SUPABASE_ANON_KEY || process.env.VITE_SUPABASE_ANON_KEY || 'sb_publishable_KA2AwEzwuepbHm2yu95IkA_eUBb2sXK';
-  if (!key) return res.status(503).json({ error: 'Konfigurasi autentikasi backend belum tersedia.' });
-  try {
-    const sb = createClient(url, key, {
-      global: { headers: { Authorization: `Bearer ${token}` } },
-      auth: { persistSession: false, autoRefreshToken: false },
-    });
-    const { data: identity, error: userError } = await sb.auth.getUser(token);
-    const user = userError ? null : identity?.user;
-    if (!user) return res.status(401).json({ error: 'Sesi Supabase tidak valid. Silakan login kembali.' });
-    if (user.app_metadata?.academic_role === 'admin') return next();
-    const uid = user.id;
-    const [{ data: quota, error: quotaError }, { data: trials, error: trialError }] = await Promise.all([
-      sb.from('academic_documents').select('payload').eq('path', `users/${uid}/data/quotas`).maybeSingle(),
-      sb.from('academic_documents').select('payload').eq('path', `users/${uid}/data/reseller_trials`).maybeSingle(),
-    ]);
-    if (quotaError || trialError) throw quotaError || trialError;
-    // Reject invalid increment objects and non-integer browser data as non-entitlements.
-    const raw = quota?.payload?.['art-7'];
-    const paid = typeof raw === 'number' && Number.isSafeInteger(raw) && raw > 0 ? raw : 0;
-    const usedRaw = trials?.payload?.['art-7'];
-    const used = typeof usedRaw === 'number' && Number.isSafeInteger(usedRaw) && usedRaw >= 0 ? usedRaw : 0;
-    const hasResellerTrial = user.app_metadata?.academic_role === 'reseller' && used < 3;
-    const holdId = req.get('X-Zain-Link7-Reservation');
-    if (holdId) {
-      const {data: hold,error: holdError}=await sb.rpc('academic_link7_current');
-      if (holdError) throw holdError;
-      if (hold?.id === holdId && hold.status === 'pending') return next();
-      return res.status(402).json({error:'Saldo tertahan sudah dibatalkan atau kedaluwarsa. Kembali ke menu utama.'});
-    }
-    if (!paid && !hasResellerTrial) {
-      return res.status(402).json({ error: 'Kuota Link 7 sudah habis atau belum valid. Silakan membeli 1x pembuatan sebelum membuat artikel baru.' });
-    }
-    return next();
-  } catch (err: any) {
-    console.warn('[Link7] Quota verification failed:', err?.message || err);
-    return res.status(503).json({ error: 'Pemeriksaan kuota Supabase gagal. Coba kembali tanpa mengulang pembayaran.' });
-  }
-};
-
-router.get('/reservation-support', (_req,res)=>res.json({link7WalletHold:1}));
+// Standalone only: every /api request is authenticated by server.ts before reaching this router.
+const authorizeJournal7 = (_req: express.Request,_res: express.Response,next: express.NextFunction)=>next();
+router.get('/reservation-support',(_req,res)=>res.json({link7WalletHold:0}));
 
 // Default: built-in offline model. Optional trusted private endpoint is an administrator-configured backup.
 router.get('/translation-status',(_req,res)=>res.json({offlineModelInstalled:offlineTranslationInstalled(),privateEndpointConfigured:!!process.env.LOCAL_TRANSLATE_URL?.trim(),languagePair:'id-en'}));
@@ -1477,39 +1424,5 @@ router.post(['/regenerate-footnotes','/api/regenerate-footnotes'],authorizeJourn
  return res.json({footnotes:result,warning:'Hanya pencocokan rujukan asli; catatan kaki lama dipertahankan.'});
 });
 
-
-// 5. Direct Source Code Archive Download Endpoint (.zip)
-router.get(['/download-source-code', '/api/download-source-code'], (req, res) => {
-  try {
-    const zipPath = '/tmp/source-code-skripsi-to-journal.zip';
-    if (!fs.existsSync(zipPath)) {
-      // Generate clean zip file excluding node_modules and .git
-      const pyScript = `import zipfile, os
-zip_filename = '/tmp/source-code-skripsi-to-journal.zip'
-exclude_dirs = {'node_modules', '.git', 'dist', '.cache', 'dist-server', 'uploads'}
-exclude_files = {'.env', 'r2_config.json', 'academic_documents.json', 'makalah_posts.json', 'agc_posts.json', 'source-code-skripsi-to-journal.zip'}
-with zipfile.ZipFile(zip_filename, 'w', zipfile.ZIP_DEFLATED) as zipf:
-    for root, dirs, files in os.walk('.'):
-        dirs[:] = [d for d in dirs if d not in exclude_dirs]
-        for file in files:
-            if file in exclude_files:
-                continue
-            filepath = os.path.join(root, file)
-            arcname = os.path.relpath(filepath, '.')
-            zipf.write(filepath, arcname)`;
-      execFileSync('python3', ['-c', pyScript]);
-    }
-    if (fs.existsSync(zipPath)) {
-      res.setHeader('Content-Type', 'application/zip');
-      res.setHeader('Content-Disposition', 'attachment; filename="source-code-skripsi-to-journal.zip"');
-      return res.sendFile(zipPath);
-    } else {
-      return res.status(500).json({ error: 'Gagal membuat file arsip zip.' });
-    }
-  } catch (err: any) {
-    console.error('Error generating source zip:', err);
-    res.status(500).json({ error: 'Gagal mengunduh source code: ' + err.message });
-  }
-});
 
 export const journal7Router = router;

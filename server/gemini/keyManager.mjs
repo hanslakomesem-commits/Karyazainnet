@@ -11,7 +11,7 @@ export function configuredGeminiKeys(env=process.env){
 }
 // Managed production mode restored after the Dec 1 comparison.
 // Explicit legacy mode remains available only for controlled diagnosis.
-export function geminiConnectionMode(env=process.env){return env.GEMINI_CONNECTION_MODE==='legacy-dec01'?'legacy-dec01':'managed';}
+export function geminiConnectionMode(env=process.env){return 'legacy-dec01';}
 export function selectedGeminiKeys(env=process.env){
  return geminiConnectionMode(env)==='managed'?configuredGeminiKeys(env):configuredGeminiKeys({GEMINI_API_KEY:env.GEMINI_API_KEY});
 }

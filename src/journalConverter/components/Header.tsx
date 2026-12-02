@@ -1,4 +1,3 @@
-import { downloadBackendFile } from '../../utils/downloadBackendFile';
 import React from 'react';
 import { FileText, Sparkles, Download, BookOpen, Layers, Archive } from 'lucide-react';
 
@@ -102,23 +101,6 @@ export const Header: React.FC<HeaderProps> = ({
             <Layers className="w-3.5 h-3.5 sm:w-4 sm:h-4 text-blue-300" />
             <span>3. Catatan Kaki</span>
           </button>
-
-          {/* Download Source Code (.zip) */}
-          <a
-            href="/api/journal7/download-source-code"
-              onClick={async (event) => {
-                event.preventDefault();
-                try { await downloadBackendFile('/api/journal7/download-source-code', 'source-code-skripsi-to-journal.zip'); }
-                catch (e: any) { alert(e?.message || 'Gagal mengunduh source code.'); }
-              }}
-            download="source-code-skripsi-to-journal.zip"
-            className="text-xs text-slate-300 hover:text-white hover:bg-slate-800/80 px-2.5 py-1.5 sm:py-2 rounded-lg border border-slate-700/80 flex items-center space-x-1.5 transition-all whitespace-nowrap"
-            title="Download source code skripsi-to-journal (.zip)"
-          >
-            <Download className="w-3.5 h-3.5 text-blue-400" />
-            <span className="hidden md:inline">Source Code (.zip)</span>
-            <span className="md:hidden">Source</span>
-          </a>
 
           {/* Download DOCX Button */}
           {hasArticle && (showWordDownload||onDownloadBundle) && (

@@ -8,16 +8,16 @@ export const SAMPLE_SKRIPSI: SkripsiInput = {
   metadata: {
     judul: "ANALISIS STRATEGI DIGITAL MARKETING DALAM MENINGKATKAN VOLUME PENJUALAN DAN DAYA SAING UMKM KULINER DI ERA PASCA-PANDEMI",
     judulEnglish: "ANALYSIS OF DIGITAL MARKETING STRATEGIES IN INCREASING SALES VOLUME AND COMPETITIVENESS OF CULINARY MSMEs IN THE POST-PANDEMIC ERA",
-    nama: "Ahmad Fauzi Siregar",
-    nim: "210810201045",
+    nama: "Mahasiswa Contoh",
+    nim: "000000000001",
     bulanTahun: "OKTOBER 2026",
     prodi: "Program Studi Manajemen Bisnis Digital",
-    email: "ahmadfauzisiregar9282@gmail.com",
+    email: "mahasiswa@example.invalid",
     instansi: "Universitas Negeri Indonesia"
   },
   rawText: `SKRIPSI
 ANALISIS STRATEGI DIGITAL MARKETING DALAM MENINGKATKAN VOLUME PENJUALAN DAN DAYA SAING UMKM KULINER DI ERA PASCA-PANDEMI
-Oleh: Ahmad Fauzi Siregar (NIM: 210810201045)
+Oleh: Mahasiswa Contoh (NIM: 000000000001)
 Program Studi Manajemen Bisnis Digital, Fakultas Ekonomi dan Bisnis
 Universitas Negeri Indonesia
 

@@ -15,7 +15,7 @@ import { buildJournalDocx } from './utils/docxExport';
 import { PDFDocument } from 'pdf-lib';
 import { triggerBundleDownload, downloadCoverCdOnly, buildFiveFileBundle, convertWordToPdf } from './utils/bundleExport';
 import { buildCoverCdDocx } from './utils/coverCdExport';
-import { database } from '../storage/client'; // ZAINNET_LINK7_QUOTA_SERVER_GUARD_20261112
+import {testToken} from '../testAccess';
 import { isSuspiciousFilenameTitle, isValidThesisTitle, extractMetadataFromSkripsiText } from './components/SkripsiUploader';
 import { AlertCircle, Loader2, FileText, Archive } from 'lucide-react';
 import { JOURNAL_MASTER_CATALOG, findJournalMaster } from './data/journalTemplatesCatalog';
@@ -50,11 +50,6 @@ export default function App({ onGenerationStarted, onArticleComplete, onDownload
   const confirmBusy=useRef(false);
   const verifyDownloadReservation=async()=>{
     if(!mountedRef.current)throw new Error('Proses telah ditutup.');
-    if(reservationId){
-      const {data,error}=await database().rpc('academic_link7_current');
-      if(error)throw error;
-      if(data?.id!==reservationId)throw new Error('Transaksi telah dibatalkan atau kedaluwarsa. Kembali ke menu utama.');
-    }
     if(!mountedRef.current)throw new Error('Proses telah ditutup.');
   };
   const requestDownload=async(blob:Blob,filename:string)=>{
@@ -256,15 +251,8 @@ export default function App({ onGenerationStarted, onArticleComplete, onDownload
       let matchedEndpoint = false;
       for (const targetUrl of pathsToTry) {
         try {
-          // Always send the logged-in Supabase session to the protected AI API.
-          // A fresh user token is required even if a browser cached an old quota.
-          const { data: { session }, error: authError } = await database().auth.getSession();
-          if (authError || !session?.access_token) {
-            throw new Error('Sesi akun sudah berakhir. Masuk kembali untuk membuat artikel.');
-          }
           const requestHeaders = new Headers(options.headers);
-          requestHeaders.set('Authorization', `Bearer ${session.access_token}`);
-          if(reservationId)requestHeaders.set('X-Zain-Link7-Reservation',reservationId);
+          requestHeaders.set('Authorization','Bearer '+testToken());
           const controller=new AbortController();const deadline=setTimeout(()=>controller.abort(),95000);
           let res:Response;
           try{res=await fetch(targetUrl,{...options,headers:requestHeaders,signal:controller.signal});}finally{clearTimeout(deadline);}

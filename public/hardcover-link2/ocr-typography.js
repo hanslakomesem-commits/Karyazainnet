@@ -1,4 +1,4 @@
-import {createWordStyleMatcher,hocrItalicWords,wordStyleKey,hocrWordBoxes} from './word-style-visual.js?v=5.3.0';
+import {createWordStyleMatcher,hocrItalicWords,wordStyleKey,hocrWordBoxes} from './word-style-visual.js?v=5.3.1';
 import {TRANSLIT_GROUPS,AMBIGUOUS_GROUPS,translitVariants,chooseVisualVariant,allowedTitleCorrection,abortIfNeeded} from './ocr-quality.js?v=5.0';
 /** Local visual verification. No network, no dictionary-based substitution.
  * OCR bounding boxes are essential; uncertain matches leave source text unchanged.
@@ -99,7 +99,7 @@ export function applyVisualWords(value,words,{italic=false}={}){
  const segments=[];let cursor=0,changes=0,italicWords=0,uncertain=0;
  const push=(text,ital)=>{if(!text)return;if(segments.at(-1)?.italic===ital)segments.at(-1).text+=text;else segments.push({text,italic:ital});};
  for(const [i,token] of tokens.entries()){
-  const word=words[starts[0]+i],replacement=word.corrected||token[0];
+  const word=words[starts[0]+i],replacement=word.corrected||word.original||token[0];
   // A visual check may change only uppercase Q/O, never any other character.
   const before=Array.from(token[0]),after=Array.from(replacement);
   const valid=before.length===after.length&&after.every((c,k)=>allowedTitleCorrection(before[k],c));
@@ -177,7 +177,7 @@ export async function inspectOCRTypography(ocr,signal){
    const explicit=word.is_italic===true||word.isItalic===true||/(?:italic|oblique|kursiv)/iu.test(font)||hocrStyles.has(wordStyleKey(word));
    // Evaluate complete words in the cover heading region, including GOOD (G/O/D
    // have no votes in the older stem-only classifier). No symbol boxes required.
-   const wordEvidence=wi<100?wordMatcher.score(image,word.bbox,original,chars.map(ch=>translitVariants(ch).filter(c=>c!==ch))):null;
+   const wordEvidence=wi<60?wordMatcher.score(image,word.bbox,original,chars.map(ch=>translitVariants(ch).filter(c=>c!==ch))):null;
    const visual=wordEvidence?.style;
    const glyphWhole=decideItalic(votes);
    const positive=italicMask.filter(x=>x===true).length,negative=italicMask.filter(x=>x===false).length;

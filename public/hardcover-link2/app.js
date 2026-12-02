@@ -1,4 +1,4 @@
-import {readPDF,readWord,readPhoto,withTimeout,setOCRProgress} from './document-reader.js?v=5.3.0';
+import {readPDF,readWord,readPhoto,withTimeout,setOCRProgress} from './document-reader.js?v=5.3.1';
 import {resetOCR} from './ocr-fast.js?v=5.1.1';
 import {generatePDF,checkAssets,setUserFonts,setArabicCoverFont} from './pdf-engine.js?v=5.1.1';
 import {canonicalUniversity} from './classifier.js?v=5.1.1';

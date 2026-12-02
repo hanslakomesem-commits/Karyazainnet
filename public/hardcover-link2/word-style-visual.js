@@ -62,6 +62,8 @@ export function createWordStyleMatcher(makeCanvas=()=>document.createElement('ca
    const mask=wordMask(ctx.getImageData(0,0,width,96),{x0:0,y0:0,x1:width,y1:96});
    if(mask)out.push(mask);
   }
+  // Bounded cache for older browsers and mobile devices.
+  if(cache.size>=24)cache.delete(cache.keys().next().value);
   cache.set(key,out);return out;
  }
  return {score(image,box,text,variants=[]){

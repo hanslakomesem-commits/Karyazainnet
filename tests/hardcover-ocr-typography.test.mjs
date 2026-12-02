@@ -25,8 +25,6 @@ test('GOOD GOVERNANCE retains word-level italic with original line layout',()=>{
 import {mergeTypography} from '../public/hardcover-link2/ocr-typography.js';
 test('marks in OCR title mismatch do not prevent italic recovery for the entire word',()=>{
  const title='SEDIH DALAM AL-QUR’AN (ANALISIS TERM HUZN PERSPEKTIF\nTEMATIK ABD AL-HAYY AL-FARMAWI)';
- const tokens=title.split(/\s+/).map(original=>({original}));
- tokens[5]={original:'ḤUZN',italic:true};tokens[9]={original:'AL-FARMĀWĪ)'};
  // use actual matching token positions independent of line breaks
  const words=title.split(/\s+/).map(original=>original==='HUZN'?{original:'ḤUZN',italic:true}:original==='AL-FARMAWI)'?{original:'AL-FARMĀWĪ)'}:{original});
  const result=applyVisualWords(title,words,{italic:true});

@@ -1,6 +1,6 @@
 import {hasArabic,normalizeArabicSource,extractArabicCover,compareArabicReads,orderPdfRow} from './arabic-ocr.js?v=5.1.1';
 import {abortIfNeeded} from './ocr-quality.js?v=5.0';
-import {recoverLocalTypography} from './ocr-typography.js?v=5.3.0';
+import {recoverLocalTypography} from './ocr-typography.js?v=5.3.1';
 /* ZAIN.NET • pembaca PDF & DOCX di perangkat pengguna. Tidak ada layanan OCR berbayar. */
 import {categorize,institutionLooksIncomplete} from './classifier.js?v=5.1.1';
 import {recognizeLocalResult, prepareOCRZones, setOCRProgress} from './ocr-fast.js?v=5.1.1';

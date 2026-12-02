@@ -5,6 +5,8 @@ on:
     paths:
       - 'server/**'
       - 'server.ts'
+      - 'src/components/GeminiHealthPanel.tsx'
+      - 'src/components/AdminVerificationModal.tsx'
       - 'tests/gemini-key-manager.test.mjs'
       - '.github/workflows/gemini-key-manager.yml'
   workflow_dispatch:

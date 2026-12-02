@@ -1,4 +1,5 @@
 import { database } from '../storage/client';
+import GeminiHealthPanel from './GeminiHealthPanel';
 import React, { useState, useMemo } from 'react';
 import { 
   X, 
@@ -76,7 +77,7 @@ interface AdminVerificationModalProps {
   onSaveRolesConfig?: (newConfig: RolesConfig) => Promise<void> | void;
 }
 
-type FilterStatus = 'pending' | 'completed' | 'rejected' | 'all' | 'quotas' | 'wallets' | 'resellers' | 'device_trials';
+type FilterStatus = 'pending' | 'completed' | 'rejected' | 'all' | 'quotas' | 'wallets' | 'resellers' | 'device_trials' | 'gemini_health';
 
 export const AdminVerificationModal: React.FC<AdminVerificationModalProps> = ({
   isOpen,
@@ -1379,6 +1380,7 @@ Halo ${account.name || 'Mitra Reseller'}, akun kemitraan Anda telah aktif:
               <span>Free Trial Perangkat & IP</span>
             </button>
 
+            <button type="button" onClick={()=>setActiveTab('gemini_health')} className={'px-3 py-1.5 rounded-xl text-xs font-bold whitespace-nowrap flex items-center gap-1.5 '+(activeTab==='gemini_health'?'bg-cyan-600 text-white':'bg-slate-800 text-cyan-300')}><KeyRound className="w-3.5 h-3.5"/>Gemini API Health Check V2</button>
             {onOpenTrafficStats && (
               <button
                 onClick={onOpenTrafficStats}
@@ -1391,7 +1393,7 @@ Halo ${account.name || 'Mitra Reseller'}, akun kemitraan Anda telah aktif:
           </div>
 
           {/* Search Bar */}
-          {activeTab !== 'quotas' && activeTab !== 'wallets' && activeTab !== 'device_trials' && (
+          {activeTab !== 'quotas' && activeTab !== 'wallets' && activeTab !== 'device_trials' && activeTab !== 'gemini_health' && (
             <div className="relative w-full sm:w-64">
               <Search className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
               <input
@@ -1406,7 +1408,7 @@ Halo ${account.name || 'Mitra Reseller'}, akun kemitraan Anda telah aktif:
         </div>
 
         {/* User Quota Manager View */}
-        {activeTab === 'quotas' ? (
+        {activeTab === 'gemini_health' ? <GeminiHealthPanel/> : activeTab === 'quotas' ? (
           <div className="p-4 sm:p-6 overflow-y-auto flex-1 space-y-4">
             {quotaSaveSuccessMsg && (
               <div className="p-3 bg-emerald-500/20 border border-emerald-500/50 rounded-xl text-xs text-emerald-200 flex items-center gap-2">

@@ -42,3 +42,35 @@ test('no key leaks in upstream error or status',async()=>{
  assert.equal(manager.status().available,0);
 });
 test('quota takes precedence over invalid key string',()=>assert.equal(classifyGeminiFailure(new Error('429 RESOURCE_EXHAUSTED API_KEY_INVALID')).kind,'quota'));
+
+test('health starts untested, then records actual model response per slot without exposing keys',async()=>{
+ const {manager,calls}=fixture();
+ assert.equal(manager.health().slots[0].last,null);
+ await manager.probe(2);
+ const h=manager.health();
+ assert.equal(h.slots[1].last.kind,'ok');
+ assert.equal(h.slots[1].last.source,'probe');
+ assert.equal(h.activeSlot,1);
+ assert.equal(calls[0].params.contents,'Reply with exactly OK.');
+ assert.equal(calls[0].params.config.maxOutputTokens,32);
+ assert.ok(!JSON.stringify(h).includes('backup'));
+ await assert.rejects(manager.probe(1),e=>e.geminiKind==='probe_cooldown');
+ assert.equal(calls.length,1);
+});
+test('health probe respects provider location gate and does not try another key',async()=>{
+ const {manager,calls}=fixture({primary:new Error('400 User location is not supported for the API use.')});
+ const h=await manager.probe(1);
+ assert.equal(h.blocked,'location');assert.equal(h.slots[0].last.kind,'location');
+ await assert.rejects(manager.probe(2),e=>e.geminiKind==='location');
+ await assert.rejects(manager.create().models.generateContent({model:'x'}),e=>e.geminiKind==='location');
+ assert.equal(calls.length,1);
+});
+test('normal requests populate health and rejected slots are not probed again',async()=>{
+ const {manager,calls}=fixture({primary:new Error('400 API_KEY_INVALID')});
+ await manager.create().models.generateContent({model:'gemini-3.1-flash-lite'});
+ const h=manager.health();
+ assert.equal(h.slots[0].last.kind,'credential');assert.equal(h.slots[1].last.kind,'ok');
+ assert.equal(h.slots[1].last.source,'request');
+ await assert.rejects(manager.probe(1),e=>e.geminiKind==='credential');
+ assert.equal(calls.length,2);
+});

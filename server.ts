@@ -21,6 +21,7 @@ import JSZip from 'jszip';
 import { createServer as createViteServer } from 'vite';
 import { Type } from '@google/genai';
 import {createManagedGemini,hasGeminiCredentials} from './server/gemini/keyManager.mjs';
+import {geminiHealthRouter} from './server/gemini/healthRouter';
 type GoogleGenAI = ReturnType<typeof createManagedGemini>;
 import { createClient } from '@supabase/supabase-js';
 import { configureStorageClient } from './src/storage/client';
@@ -141,6 +142,8 @@ app.use((req, res, next) => {
   }
   next();
 });
+
+app.use('/api/admin/gemini-health',geminiHealthRouter);
 
 app.get('/api/health', (_req, res) => {
   res.status(200).json({ status: 'ok', time: Date.now() });

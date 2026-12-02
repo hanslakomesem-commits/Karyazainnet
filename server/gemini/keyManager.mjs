@@ -37,11 +37,14 @@ function safeError(info){
 }
 export function makeGeminiKeyManager({keys=()=>configuredGeminiKeys(),createClient=(key,options)=>new GoogleGenAI({...options,apiKey:key}),now=()=>Date.now(),logger=(message)=>console.warn(message)}={}){
  let currentKeys=[],disabled=new Set(),preferred=0,gate=null;
+ let evidence=new Map(),probeBusy=false,lastProbeAt=null;
+ const probeModel='gemini-3.1-flash-lite';
+ const record=(slot,kind,model,started,source,httpStatus)=>evidence.set(slot,{kind,model:String(model||'').slice(0,100),checkedAt:new Date(now()).toISOString(),latencyMs:Math.max(0,now()-started),source,httpStatus});
  const counters={requests:0,success:0,credentialFailures:0,failovers:0};
  function sync(){
   const next=keys();
   if(next.length!==currentKeys.length||next.some((k,i)=>k!==currentKeys[i])){
-   currentKeys=[...next];disabled=new Set();preferred=0;gate=null;
+   currentKeys=[...next];disabled=new Set();preferred=0;gate=null;evidence=new Map();
   }
  }
  function activeGate(){
@@ -51,6 +54,35 @@ export function makeGeminiKeyManager({keys=()=>configuredGeminiKeys(),createClie
  function status(){
   sync();const blocked=activeGate();
   return {configured:currentKeys.length,available:currentKeys.length-disabled.size,activeSlot:currentKeys.length&&!disabled.has(preferred)?preferred+1:null,blocked:blocked?.info.kind||null,retryAfterMs:blocked?Math.max(0,blocked.until-now()):0,stats:{...counters}};
+ }
+ function health(){
+  const state=status();
+  return {...state,version:'V2',model:probeModel,probeBusy,probeCooldownMs:lastProbeAt===null?0:Math.max(0,60000-(now()-lastProbeAt)),slots:currentKeys.map((_,i)=>({slot:i+1,preferred:i===preferred&&!disabled.has(i),disabled:disabled.has(i),last:evidence.get(i)||null}))};
+ }
+ // Fixed synthetic prompt only; never accept customer text or a model override.
+ // Do not probe other keys during a provider restriction/cooldown.
+ async function probe(slotNumber){
+  sync();
+  const i=slotNumber-1;
+  if(!Number.isInteger(slotNumber)||i<0||i>=currentKeys.length)throw safeError({kind:'configuration',status:400,message:'Nomor slot API key tidak tersedia.'});
+  if(activeGate())throw safeError(gate.info);
+  if(disabled.has(i))throw safeError({kind:'credential',status:409,message:'Kredensial telah ditolak; perbarui konfigurasi Render sebelum tes ulang.'});
+  if(probeBusy||lastProbeAt!==null&&now()-lastProbeAt<60000)throw safeError({kind:'probe_cooldown',status:429,message:'Tes kesehatan dibatasi satu kali per 60 detik.'});
+  probeBusy=true;lastProbeAt=now();
+  const started=now(),controller=new AbortController();
+  const timer=setTimeout(()=>controller.abort(),12000);
+  try{
+   const client=createClient(currentKeys[i],{httpOptions:{timeout:12000,retryOptions:{attempts:1}}});
+   const response=await client.models.generateContent({model:probeModel,contents:'Reply with exactly OK.',config:{maxOutputTokens:32,temperature:0,abortSignal:controller.signal,httpOptions:{timeout:12000,retryOptions:{attempts:1}}}});
+   if(typeof response?.text!=='string'||!response.text.trim())throw new Error('Empty response');
+   record(i,'ok',probeModel,started,'probe',200);
+  }catch(error){
+   const info=classifyGeminiFailure(error);
+   record(i,info.kind,probeModel,started,'probe',info.status);
+   if(info.kind==='credential')disabled.add(i);
+   if(['quota','billing','location','access'].includes(info.kind))gate={info,until:now()+(info.retryMs||300000)};
+  }finally{clearTimeout(timer);probeBusy=false;}
+  return health();
  }
  function create(options={}){
   // Avoid passing keys through options, even if a legacy caller accidentally does so.
@@ -70,12 +102,13 @@ export function makeGeminiKeyManager({keys=()=>configuredGeminiKeys(),createClie
     if(activeGate())throw safeError(gate.info);
     if(params?.config?.abortSignal?.aborted)throw safeError({kind:'timeout',status:504,message:'504: Permintaan Gemini dibatalkan.'});
     counters.requests++;
+    const started=now();
     try{
      const client=createClient(currentKeys[slot],safeOptions);
      const result=await client.models.generateContent({...params,config:{...(params.config||{}),httpOptions:{...(safeOptions.httpOptions||{}),...(params.config?.httpOptions||{}),retryOptions:{attempts:1}}}});
-     preferred=slot;counters.success++;return result;
+     preferred=slot;counters.success++;record(slot,'ok',params.model,started,'request',200);return result;
     }catch(error){
-     const info=classifyGeminiFailure(error);last=info;
+     const info=classifyGeminiFailure(error);last=info;record(slot,info.kind,params.model,started,'request',info.status);
      if(info.kind==='credential'){
       disabled.add(slot);counters.credentialFailures++;
       if(slots.some(i=>i!==slot&&!disabled.has(i)))counters.failovers++;
@@ -95,8 +128,11 @@ export function makeGeminiKeyManager({keys=()=>configuredGeminiKeys(),createClie
    throw safeError(last||{kind:'credential',status:401,message:'401 API_KEY_INVALID: Tidak ada kredensial aktif.'});
   }}};
  }
- return {create,status};
+ return {create,status,health,probe};
 }
 const manager=makeGeminiKeyManager();
 export const createManagedGemini=options=>manager.create(options);
 export const getGeminiManagerStatus=()=>manager.status();
+
+export const getGeminiHealth=()=>manager.health();
+export const probeGeminiHealth=slot=>manager.probe(slot);

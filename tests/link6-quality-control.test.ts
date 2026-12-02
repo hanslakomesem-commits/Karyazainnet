@@ -14,3 +14,27 @@ test('V2 joins unambiguous publisher continuations before sorting',()=>{assert.d
 test('V2 rejects changed numerical facts',()=>assert.throws(()=>validateTidyResponse(['Ada 25 siswa.'],['Ada 26 siswa.'])));
 test('V2 rejects incomplete article plans',()=>assert.throws(()=>validateLink6Plan({sections:[{id:'intro',items:[1]}]})));
 test('V2 permits complete plans',()=>assert.doesNotThrow(()=>validateLink6Plan({sections:['abstract','intro','method','discussion','conclusion','biblio'].map(id=>({id,items:[1]}))})));
+
+test('journal Ibid keeps publication range and exact original locator, flags mismatch',()=>{
+ const warnings=new Map<string,string>();
+ const n=resolveLink6Notes([{footnoteIds:['58','59']}],new Map([['58','A, Artikel. Journal. Vol.  06, No. 02 (2024): 13331–13344.'],['59','Ibid, 290.']]),warnings);
+ assert.equal(n.get('59')?.text,'A, Artikel. Journal. Vol. 06, No. 02 (2024): 13331–13344, hlm. 290.');
+ assert.equal(n.get('59')?.baseId,'58');
+ assert.ok(warnings.has('59'));
+});
+test('quoted book locator after an Ibid chain is recognized',()=>{
+ const n=resolveLink6Notes([{footnoteIds:['41','42','43']}],new Map([['41','A, Buku (Bandung: P, 2013), 80.”'],['42','Ibid.'],['43','Ibid, 60.']]));
+ assert.equal(n.get('43')?.text,'A, Buku (Bandung: P, 2013), 60.');
+});
+test('journal Ibid chain retains full range',()=>{
+ const n=resolveLink6Notes([{footnoteIds:['1','2','3']}],new Map([['1','A, Jurnal (2023): 29–31'],['2','Ibid, 30.'],['3','Ibid, 31.']]));
+ assert.equal(n.get('3')?.text,'A, Jurnal (2023): 29–31, hlm. 31.');
+});
+import {detectStudentNim} from '../src/lib/studentNim';
+test('cover ID wins over unrelated acknowledgment ID',()=>{
+ const cover='SKRIPSI\nOLEH:\nNAMA PENULIS\nNIM : 23383022043\nPROGRAM STUDI\nSKRIPSI\nOLEH:\nNAMA PENULIS\nNIM : 23383022043';
+ assert.equal(detectStudentNim(cover+'\nABSTRAK\nisi\nKATA PENGANTAR\nKepada pemilik NIM 22383021076','Nama Penulis'),'23383022043');
+});
+test('conflicting covers are not guessed',()=>assert.equal(detectStudentNim('SKRIPSI\nNIM: 123456789\nNIM: 987654321\nABSTRAK\n','Nama Penulis'),''));
+test('bare ID only beside exact author and author heading',()=>assert.equal(detectStudentNim('SKRIPSI\nOLEH:\nNAMA PENULIS\n123456789\nPROGRAM STUDI\nKATA PENGANTAR\nNIM 987654321','Nama Penulis'),'123456789'));
+test('ignore NIM only found in acknowledgments',()=>assert.equal(detectStudentNim('SKRIPSI\nNAMA PENULIS\nABSTRAK\nKATA PENGANTAR\nNIM 987654321','Nama Penulis'),''));

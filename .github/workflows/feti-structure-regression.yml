@@ -4,6 +4,10 @@ on:
     branches: [main]
     paths:
       - 'src/lib/articleStructureGuard.ts'
+      - 'src/lib/studentNim.ts'
+      - 'src/lib/link6Quality.ts'
+      - 'src/lib/docx-engine.ts'
+      - 'tests/link6-quality-control.test.ts'
       - 'src/pisahSkripsi/**'
       - 'src/journalConverter/**'
       - 'server/journal7/**'

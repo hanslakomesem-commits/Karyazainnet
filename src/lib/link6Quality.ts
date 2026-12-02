@@ -1,24 +1,34 @@
 import { assertNoMisplacedAbstract } from './articleStructureGuard';
 // Link 6 only. No inference of missing citations.
-export function resolveLink6Notes(items: {footnoteIds:string[]}[], notes: Map<string,string>) {
+export function resolveLink6Notes(items: {footnoteIds:string[]}[], notes: Map<string,string>, warnings?:Map<string,string>) {
  const resolved = new Map<string,{text:string,baseId:string}>();
  let previous:{text:string,baseId:string}|undefined;
  for(const id of items.flatMap(x=>x.footnoteIds)){
-  const raw=(notes.get(id)||'').trim();
+  const raw=(notes.get(id)||'').replace(/\s+/g,' ').trim();
   if(!raw){previous=undefined;continue;}
   const m=raw.match(/^ibid(?:em)?\.?\s*[,.:]?\s*(?:(?:hlm|hal)\.?\s*)?(\d+(?:\s*[-–]\s*\d+)?)?\s*\.?$/i);
   if(m){
-   if(!previous)continue;
+   if(!previous){warnings?.set(id,'Ibid tidak memiliki sumber sebelumnya yang pasti.');continue;}
    let text=previous.text;
    if(m[1]){
     const end=/,\s*(?:(?:hlm|hal)\.?\s*)?(\d+(?:\s*[-–]\s*\d+)?)\s*\.?$/i;
     const old=text.match(end);
-    if(old&&!/^(?:18|19|20)\d{2}$/.test(old[1]))text=text.replace(end,', '+m[1]+'.');
+    const journalRange=text.match(/(?:[:：]|\bhlm\.?)\s*(\d+)\s*[-–—]\s*(\d+)\s*[.”"']*$/i);
+    if(journalRange){
+     const locator=m[1].split(/[-–]/).map(s=>Number(s.trim()));
+     if(locator.some(n=>n<Number(journalRange[1])||n>Number(journalRange[2])))warnings?.set(id,'Halaman Ibid '+m[1]+' berada di luar rentang jurnal '+journalRange[1]+'–'+journalRange[2]+'. Periksa sumber asli.');
+     // Preserve journal publication range; append exact locator from the original Ibid.
+     text=text.replace(/\s*\.?$/,'')+', hlm. '+m[1]+'.';
+    }else if(/,\s*hlm\.\s*\d+(?:\s*[-–]\s*\d+)?\.$/i.test(text)){
+     text=text.replace(/,\s*hlm\.\s*\d+(?:\s*[-–]\s*\d+)?\.$/i,', hlm. '+m[1]+'.');
+    }else if(old&&!/^(?:18|19|20)\d{2}$/.test(old[1]))text=text.replace(end,', '+m[1]+'.');
+    else if(/,\s*\d+(?:\s*[-–]\s*\d+)?\s*[.”"']+$/i.test(text)&&/\([^()]*\b(?:18|19|20)\d{2}\s*\)/.test(text))text=text.replace(/,\s*\d+(?:\s*[-–]\s*\d+)?\s*[.”"']+$/i,', '+m[1]+'.');
     else if(/\([^()]*\b(?:18|19|20)\d{2}\s*\)\s*\.?$/.test(text))text=text.replace(/\s*\.?$/,'')+', '+m[1]+'.';
-    else {previous=undefined;continue;}
+    else if(/[:：]\s*\d+\s*\.?$/.test(text)&&/\b(?:18|19|20)\d{2}\b/.test(text))text=text.replace(/\s*\.?$/,'')+', hlm. '+m[1]+'.';
+    else {warnings?.set(id,'Format halaman Ibid tidak dapat dipastikan.');previous=undefined;continue;}
    }
    previous={text,baseId:previous.baseId};
-  }else if(/\b(?:ibid(?:em)?|op\.?\s*cit|loc\.?\s*cit)\b/i.test(raw)){previous=undefined;continue;}
+  }else if(/\b(?:ibid(?:em)?|op\.?\s*cit|loc\.?\s*cit)\b/i.test(raw)){warnings?.set(id,'Singkatan rujukan tidak dapat dipastikan.');previous=undefined;continue;}
   else previous={text:raw,baseId:id};
   resolved.set(id,previous);
  }
@@ -53,4 +63,15 @@ export function joinBibliographyParts(parts:{i:number,text:string}[]){
   else out.push({i:part.i,indices:[part.i],text});
  }
  return out;
+}
+
+export function link6NoteWarnings(items:{footnoteIds:string[]}[],notes:Map<string,string>,selected?:Iterable<string>):string[]{
+ const warnings=new Map<string,string>();
+ resolveLink6Notes(items,notes,warnings);
+ const used=selected?new Set(selected):null;
+ return [...warnings].filter(([id])=>!used||used.has(id)).map(([id,message])=>'Footnote asli '+id+': '+message);
+}
+// Keep an unresolvable abbreviation as explicitly labelled evidence, not a false citation.
+export function unresolvedNoteText(raw:string):string{
+ return '[Rujukan singkat asli — perlu verifikasi sumber] '+raw.trim();
 }

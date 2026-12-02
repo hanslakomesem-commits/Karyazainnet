@@ -85,9 +85,9 @@ function selectOriginalBlocks(pool: Block[], budget: number, section: Section, p
 }
 
 /** Resolve shortened notes using original anchor order, never article selection order. */
-export function resolveOriginalNotes(raw: string, notes: Record<string, string>): Record<string, string> {
+export function resolveOriginalNotes(raw: string, notes: Record<string, string>, warnings?:Map<string,string>): Record<string, string> {
   const ids=[...new Set([...raw.replace(/^\[\^\d+\]:.*$/gm,'').matchAll(/\[\^(\d+)\]/g)].map(m=>m[1]))];
-  return Object.fromEntries([...resolveLink6Notes(ids.map(id=>({footnoteIds:[id]})),new Map(Object.entries(notes)))].map(([id,n])=>[id,n.text]));
+  return Object.fromEntries([...resolveLink6Notes(ids.map(id=>({footnoteIds:[id]})),new Map(Object.entries(notes)),warnings)].map(([id,n])=>[id,n.text]));
 }
 
 export interface ExtractiveOptions { selectionScale?: number; preferredParagraphs?: Partial<Record<Section,Set<string>>>; }
@@ -175,13 +175,15 @@ export function buildExtractiveArticle(input: SkripsiInput, options: ExtractiveO
   if (!references.length) warnings.push('Daftar pustaka asli tidak ditemukan; tidak dibuat rujukan rekaan.');
   const sourceFootnotes: Record<string, string> = { ...(input.sourceFootnotes || {}) };
   for (const match of raw.matchAll(/^\[\^(\d+)\]:\s*(.+)$/gm)) if (!sourceFootnotes[match[1]]) sourceFootnotes[match[1]] = match[2];
-  const resolvedNotes = resolveOriginalNotes(raw, sourceFootnotes);
+  const noteWarnings=new Map<string,string>();
+  const resolvedNotes = resolveOriginalNotes(raw, sourceFootnotes,noteWarnings);
   const merged = sectionNames.map(k => sections[k]).join('\n');
   const oldIds = [...new Set([...merged.matchAll(/\[\^(\d+)\]/g)].map(m => m[1]))];
   const idMap = new Map<string, number>();
   const footnotes: FootnoteItem[] = [];
   for (const oldId of oldIds) {
     const source = resolvedNotes[oldId];
+    if(noteWarnings.has(oldId))warnings.push('Footnote asli '+oldId+': '+noteWarnings.get(oldId));
     if (!source?.trim()) throw new Error(`Catatan kaki [^${oldId}] tidak memiliki sumber lengkap atau memakai singkatan rujukan ambigu. Periksa dokumen asli; sistem tidak menebak sumber.`);
     const next = footnotes.length + 1;
     idMap.set(oldId, next);

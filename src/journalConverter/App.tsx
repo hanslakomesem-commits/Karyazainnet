@@ -20,7 +20,7 @@ import { JOURNAL_MASTER_CATALOG, findJournalMaster } from './data/journalTemplat
 import { JournalFacultyPicker } from './JournalFacultyPicker';
 import { buildTemplateArticleWord } from './utils/journalTemplateService';
 import { sha256Hex } from './utils/sha256Compat';
-import {readNativeSourceNotes} from './utils/sourceNotes';
+import {readNativeSourceNotes,sourceNoteReview} from './utils/sourceNotes';
 
 interface JournalConverterAppProps {
   onGenerationStarted?: () => void;
@@ -561,7 +561,7 @@ export default function App({ onGenerationStarted, onArticleComplete, onDownload
       );
       if(typeof stage3Data?.kesimpulan!=='string'||stage3Data.kesimpulan.trim().length<100||!Array.isArray(stage3Data.daftarPustaka)||!stage3Data.daftarPustaka.length||!Array.isArray(stage3Data.footnotes)){delete cached.stage3;throw Error('Tahap 3 belum lengkap. Ulangi tahap 3.');}
       cached.stage3 = stage3Data;
-      setReferenceWarnings(Array.isArray(stage3Data.referenceWarnings)?stage3Data.referenceWarnings.filter((v:any)=>typeof v==='string'):[]);
+      setReferenceWarnings([...new Set([...(Array.isArray(stage3Data.referenceWarnings)?stage3Data.referenceWarnings.filter((v:any)=>typeof v==='string'):[]),...sourceNoteReview(input.sourceFootnotes||{})])]);
       console.info(`[Link7] Tahap 3 selesai/dipulihkan pada detik ${Math.round((Date.now() - totalStartedAt) / 1000)}.`);
 
       // Merge all 3 stages with authentic title resolution

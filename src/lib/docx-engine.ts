@@ -1,5 +1,5 @@
 import JSZip from 'jszip';
-import {resolveLink6Notes,normalizeChapterHeading,assertSameNotes} from './link6Quality';
+import {resolveLink6Notes,normalizeChapterHeading,assertSameNotes,unresolvedNoteText} from './link6Quality';
 
 const W = 'http://schemas.openxmlformats.org/wordprocessingml/2006/main';
 const R = 'http://schemas.openxmlformats.org/officeDocument/2006/relationships';
@@ -743,18 +743,34 @@ async function normalizeArticleFootnotes(zip:JSZip,doc:Document,body:Element,sec
   const id=ref.getAttributeNS(W,'id')||'',original=source.get(id);
   if(!original)throw Error('Isi footnote sumber '+id+' tidak ditemukan. Artikel tidak diekspor agar rujukan tidak hilang.');
   const replacement=resolved?.get(id);
-  if(resolved&&!replacement)throw Error('Footnote '+id+' tidak memiliki sumber lengkap atau singkatan rujukan ambigu.');
+  // Preserve original shorthand with a visible review label; never attach it to a guessed source.
   const base=replacement?source.get(replacement.baseId):original;
   if(!base)throw Error('Sumber rujukan sebelumnya tidak ditemukan.');
   const note=base.cloneNode(true) as Element;
+  if(resolved&&!replacement){
+   const firstText=q(note,'t')[0];
+   if(!firstText||!norm(getText(note)))throw Error('Isi footnote sumber '+id+' kosong.');
+   const raw=firstText.textContent||'';
+   firstText.textContent=unresolvedNoteText(raw);
+  }
   if(replacement&&replacement.text!==norm(getText(note))){
     const textNodes=q(note,'t');
     const existing=textNodes.map(t=>t.textContent||'').join('');
-    if(norm(existing)!==existing.trim())throw Error('Footnote '+id+' perlu pemeriksaan manual sebelum nomor halaman diubah.');
     const target=replacement.text;
-    let prefix=0;while(prefix<existing.length&&prefix<target.length&&existing[prefix]===target[prefix])prefix++;
+    // Map normalized whitespace to raw XML offsets; preserve original styled runs
+    // before the changed locator, even when source has double spaces.
+    const canonical=norm(existing);
+    let common=0;while(common<canonical.length&&common<target.length&&canonical[common]===target[common])common++;
+    let prefix=0,normalizedCount=0;
+    const trimmedStart=existing.search(/\S/);
+    if(trimmedStart>=0)prefix=trimmedStart;
+    while(prefix<existing.length&&normalizedCount<common){
+     if(/\s/.test(existing[prefix])){while(prefix<existing.length&&/\s/.test(existing[prefix]))prefix++;}
+     else prefix++;
+     normalizedCount++;
+    }
     let pos=0,changed=false;
-    for(const t of textNodes){const old=t.textContent||'';if(!changed&&pos+old.length>=prefix){t.textContent=old.slice(0,Math.max(0,prefix-pos))+target.slice(prefix);changed=true;}else if(changed)t.textContent='';pos+=old.length;}
+    for(const t of textNodes){const old=t.textContent||'';if(!changed&&pos+old.length>=prefix){t.textContent=old.slice(0,Math.max(0,prefix-pos))+target.slice(common);changed=true;}else if(changed)t.textContent='';pos+=old.length;}
     if(!changed)throw Error('Teks footnote tidak dapat dipertahankan.');
   }
   note.setAttributeNS(W,'w:id',String(i+1));

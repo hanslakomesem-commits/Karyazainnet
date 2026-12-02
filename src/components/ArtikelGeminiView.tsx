@@ -1,3 +1,4 @@
+import { link6NoteWarnings } from '../lib/link6Quality';
 import { assertNoMisplacedAbstract } from '../lib/articleStructureGuard';
 import {isProviderFailure,localTidyResult} from '../lib/hybridArticle';
 import React, { useState, useRef, useMemo } from 'react';
@@ -172,6 +173,8 @@ export function ArtikelGeminiView({ onBackToHome, onExportComplete, isStandalone
     }
     return list;
   }, [doc, plan]);
+
+  const noteWarnings=useMemo(()=>doc?link6NoteWarnings(doc.items,doc.footnotes,usedFootnotes.map(n=>n.id)):[],[doc,usedFootnotes]);
 
   // Footnote ID to sequential number map (1, 2, 3...)
   const footnoteNumberMap = useMemo(() => {
@@ -884,6 +887,7 @@ export function ArtikelGeminiView({ onBackToHome, onExportComplete, isStandalone
             </div>
 
             {pageReport && <p className="mb-3 text-sm text-sky-200">{pageReport}</p>}
+            {noteWarnings.length>0&&<div role="status" className="mb-4 p-3 rounded-xl border border-amber-600 bg-amber-950 text-amber-100 text-sm"><strong>Catatan kaki perlu diperiksa ({noteWarnings.length})</strong><ul className="list-disc pl-5 mt-1">{noteWarnings.map((warning,i)=><li key={i}>{warning}</li>)}</ul><p>Isi asli dipertahankan. Periksa halaman dan sumber sebelum menyerahkan artikel.</p></div>}
             {requestedDownload && <div className="mb-4 p-3 rounded-xl bg-emerald-950 border border-emerald-600 text-sm text-emerald-100"><p>Pastikan file {requestedDownload} sudah tersimpan dan dapat dibuka. Jika belum, tekan Download .DOCX lagi.</p>{onExportComplete && <button type="button" disabled={confirmingDownload||isAnalyzing||isTidying||isTidyingAll||templateBusy} className="mt-2 bg-emerald-500 text-slate-950 rounded-lg px-3 py-2 font-bold" onClick={async()=>{if(confirmedDownload.current||operationLock.current)return;operationLock.current=true;setConfirmingDownload(true);try{const ok=await onExportComplete(requestedDownload);if(ok){confirmedDownload.current=true;setRequestedDownload('');}else setMsg({text:'Transaksi belum tersimpan. Tekan konfirmasi lagi untuk mencoba sesi yang sama.',type:'warn'});}catch(e:any){setMsg({text:'Konfirmasi gagal: '+e.message,type:'warn'});}finally{operationLock.current=false;setConfirmingDownload(false);}}}>{confirmingDownload?'Menyimpan transaksi...':'File sudah tersimpan — selesaikan transaksi'}</button>}</div>}
             {/* Active Batch Tidying Status Banner */}
             {isTidyingAll && (

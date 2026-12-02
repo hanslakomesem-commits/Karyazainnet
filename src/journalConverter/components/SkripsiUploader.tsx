@@ -1,3 +1,4 @@
+import { detectStudentNim } from '../../lib/studentNim';
 import React, { useState } from 'react';
 import { Upload, FileText, CheckCircle2, Sparkles, User, Mail, GraduationCap, Building2, AlertCircle, ArrowRight, BookCheck, HelpCircle, Compass, Microscope, Hash, Calendar } from 'lucide-react';
 import mammoth from 'mammoth';
@@ -268,10 +269,7 @@ export const extractMetadataFromSkripsiText = (text: string, fileName?: string) 
   }
 
   // 5. Extract NIM (Nomor Induk Mahasiswa)
-  let detectedNim = '';
-  const nimCandidates=Array.from(new Set(Array.from(firstChunk.matchAll(/\b(?:nim|nomor\s+induk\s+mahasiswa|n\.i\.m)\s*[:.]?\s*(\d{7,15})(?!\d)/gi),m=>m[1])));
-  // Conflicting explicit IDs must be reviewed rather than picking the first.
-  if(nimCandidates.length===1)detectedNim=nimCandidates[0];
+  const detectedNim = detectStudentNim(rawFirstChunk, detectedNama);
 
   // 6. Extract Bulan & Tahun Cover CD
   let detectedBulanTahun = '';
@@ -508,6 +506,8 @@ export const SkripsiUploader: React.FC<SkripsiUploaderProps> = ({
         ...extractedClient,
         ...(serverMetadata || {}),
         judul: mergedJudul,
+        // Only source-verified cover/author evidence can set the CD identity.
+        nim: extractedClient.nim,
       };
 
       if (extracted.nama) {
@@ -522,7 +522,7 @@ export const SkripsiUploader: React.FC<SkripsiUploaderProps> = ({
       setMetadata((prev) => ({
         ...prev,
         nama: extracted.nama || prev.nama,
-        nim: extracted.nim || prev.nim,
+        nim: extracted.nim || '',
         bulanTahun: extracted.bulanTahun || prev.bulanTahun,
         prodi: extracted.prodi || prev.prodi,
         instansi: extracted.instansi || prev.instansi,
@@ -913,7 +913,7 @@ export const SkripsiUploader: React.FC<SkripsiUploaderProps> = ({
               />
             </div>
 
-            <p className="text-xs text-amber-800 -mt-2">Cocokkan NIM dengan cover asli. Jika ditemukan beberapa NIM berbeda, sistem mengosongkan kolom agar tidak salah mencetak Cover CD.</p>
+            <p className="text-xs text-amber-800 -mt-2">NIM diambil dari cover atau halaman identitas penulis. NIM pada Kata Pengantar diabaikan. Jika identitas cover bertentangan, periksa dan isi manual.</p>
 
             {/* Program Studi */}
             <div>

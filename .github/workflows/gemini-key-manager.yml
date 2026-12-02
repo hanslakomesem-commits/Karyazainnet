@@ -13,6 +13,7 @@ on:
       - 'src/components/AdminVerificationModal.tsx'
       - 'tests/gemini-key-manager.test.mjs'
       - 'tests/gemini-connection-diagnostic.test.mjs'
+      - 'tests/gemini-outbound.test.mjs'
       - '.github/workflows/gemini-key-manager.yml'
   workflow_dispatch:
 permissions:
@@ -26,5 +27,5 @@ jobs:
         with:
           node-version: '22'
       - run: npm ci --no-audit --no-fund
-      - run: node --test tests/gemini-key-manager.test.mjs tests/gemini-connection-diagnostic.test.mjs tests/agc-disabled.test.mjs
+      - run: node --test tests/gemini-key-manager.test.mjs tests/gemini-connection-diagnostic.test.mjs tests/gemini-outbound.test.mjs tests/agc-disabled.test.mjs
       - run: npm run build

@@ -1,4 +1,5 @@
 import { GoogleGenAI } from '@google/genai';
+import {outboundStatus} from './outboundInspector.mjs';
 import {DIAG_HOST,DIAG_VERSION,DIAG_MODEL,DIAG_PROMPT,diagnosticRuntime,providerMetadata,runRestProbe,networkStatus} from './connectionDiagnostic.mjs';
 
 // Server-only credentials. Never export keys, log upstream error bodies, or
@@ -64,7 +65,7 @@ export function makeGeminiKeyManager({mode='managed',keys=()=>configuredGeminiKe
  }
  function health(){
   const state=status();
-  return {...state,version:'V3',runtime:diagnosticRuntime(),network:networkStatus(),connectionMode:mode,model:probeModel,probeBusy,probeCooldownMs:lastProbeAt===null?0:Math.max(0,60000-(now()-lastProbeAt)),slots:currentKeys.map((_,i)=>({slot:i+1,preferred:i===preferred&&!disabled.has(i),disabled:disabled.has(i),last:evidence.get(i)||null,diagnostics:diagnosticEvidence.get(i)||{}}))};
+  return {...state,version:'V3.1',outbound:outboundStatus(),runtime:diagnosticRuntime(),network:networkStatus(),connectionMode:mode,model:probeModel,probeBusy,probeCooldownMs:lastProbeAt===null?0:Math.max(0,60000-(now()-lastProbeAt)),slots:currentKeys.map((_,i)=>({slot:i+1,preferred:i===preferred&&!disabled.has(i),disabled:disabled.has(i),last:evidence.get(i)||null,diagnostics:diagnosticEvidence.get(i)||{}}))};
  }
  // Fixed synthetic prompt only; never accept customer text or a model override.
  // Do not probe other keys during a provider restriction/cooldown.

@@ -1380,7 +1380,7 @@ Halo ${account.name || 'Mitra Reseller'}, akun kemitraan Anda telah aktif:
               <span>Free Trial Perangkat & IP</span>
             </button>
 
-            <button type="button" onClick={()=>setActiveTab('gemini_health')} className={'px-3 py-1.5 rounded-xl text-xs font-bold whitespace-nowrap flex items-center gap-1.5 '+(activeTab==='gemini_health'?'bg-cyan-600 text-white':'bg-slate-800 text-cyan-300')}><KeyRound className="w-3.5 h-3.5"/>Gemini Diagnostic V3</button>
+            <button type="button" onClick={()=>setActiveTab('gemini_health')} className={'px-3 py-1.5 rounded-xl text-xs font-bold whitespace-nowrap flex items-center gap-1.5 '+(activeTab==='gemini_health'?'bg-cyan-600 text-white':'bg-slate-800 text-cyan-300')}><KeyRound className="w-3.5 h-3.5"/>Gemini Diagnostic V3.1</button>
             {onOpenTrafficStats && (
               <button
                 onClick={onOpenTrafficStats}

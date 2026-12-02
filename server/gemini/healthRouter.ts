@@ -2,6 +2,7 @@ import express from 'express';
 import {createClient} from '@supabase/supabase-js';
 import {getGeminiHealth,probeGeminiHealth} from './keyManager.mjs';
 import {checkNetwork} from './connectionDiagnostic.mjs';
+import {inspectOutbound} from './outboundInspector.mjs';
 
 export const geminiHealthRouter=express.Router();
 geminiHealthRouter.use(async(req,res,next)=>{
@@ -35,4 +36,9 @@ geminiHealthRouter.post('/probe/:slot',async(req,res)=>{
 
 geminiHealthRouter.post('/network',async(_req,res)=>{
  try{await checkNetwork();return res.json(getGeminiHealth());}catch{return res.status(503).json({error:'Pemeriksaan jaringan belum tersedia.'});}
+});
+
+// Manual admin-only lookup; independent of the Gemini provider gate.
+geminiHealthRouter.post('/outbound',async(_req,res)=>{
+ try{await inspectOutbound();return res.json(getGeminiHealth());}catch{return res.status(503).json({error:'Pemeriksaan IP keluar belum tersedia.'});}
 });

@@ -1,6 +1,6 @@
 import {hasArabic,normalizeArabicSource,extractArabicCover,compareArabicReads,orderPdfRow} from './arabic-ocr.js?v=5.1.1';
 import {abortIfNeeded} from './ocr-quality.js?v=5.0';
-import {recoverLocalTypography} from './ocr-typography.js?v=5.1.1';
+import {recoverLocalTypography} from './ocr-typography.js?v=5.2.0';
 /* ZAIN.NET • pembaca PDF & DOCX di perangkat pengguna. Tidak ada layanan OCR berbayar. */
 import {categorize,institutionLooksIncomplete} from './classifier.js?v=5.1.1';
 import {recognizeLocalResult, prepareOCRZones, setOCRProgress} from './ocr-fast.js?v=5.1.1';
@@ -103,7 +103,22 @@ async function localOCR(blob, tag='Foto', options={}) {
  // Mode Teliti: judul, identitas, bagian bawah, dan teks logo sebagai pembanding.
  const needsCampus=(!base.universitas||institutionLooksIncomplete(base.universitas)||!base.prodi);
  const zonesNeeded=detail||!lines.length?['judul','identitas','kampus','logo']:[...new Set([... (essentialMissing?['judul','identitas','kampus'].filter(k=>k==='judul'?!base.judul:k==='identitas'?!base.nama||!base.nim||!base.jenis_dokumen:!base.prodi):[]),...(needsCampus?['kampus','logo']:[])])];
- if(!zonesNeeded.length){stage('Memeriksa bentuk Q/O dan italic secara lokal');return recoverLocalTypography(base,[full],signal);}
+ if(!zonesNeeded.length){
+  stage('Memeriksa bentuk Q/O dan italic seluruh kata secara lokal');
+  const checked=await recoverLocalTypography(base,[full],signal);
+  // Only retry the title zone if the first pass could not establish typography;
+  // avoid re-reading every zone just for italics.
+  if(!checked.title_segments?.some(s=>s.italic)&&checked.judul){
+   try{
+    abortIfNeeded(signal);stage('Memeriksa ulang italic zona judul resolusi tinggi');
+    const {judul}=await prepareOCRZones(blob,{threshold:false,keys:['judul'],signal});
+    const zone=await recognizeLocalResult(judul,{lang,signal,isPrepared:true,psm:'6'});
+    const original={...base,warnings:base.warnings.filter(w=>!w.startsWith('Italic belum dapat dikonfirmasi'))};
+    return recoverLocalTypography(original,[zone,full],signal);
+   }catch(e){abortIfNeeded(signal);checked.warnings.push('Pemeriksaan ulang italic belum berhasil: '+String(e.message||e));}
+  }
+  return checked;
+ }
  stage(detail?'Mode Teliti: membaca ulang tiga zona':'Memulihkan kolom yang belum terbaca');
  let blobs={};
  try {blobs=await prepareOCRZones(blob,{threshold:false,keys:zonesNeeded,signal});}

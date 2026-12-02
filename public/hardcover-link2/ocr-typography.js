@@ -1,3 +1,4 @@
+import {createWordStyleMatcher,hocrItalicWords,wordStyleKey} from './word-style-visual.js?v=5.2.0';
 import {TRANSLIT_GROUPS,AMBIGUOUS_GROUPS,translitVariants,chooseVisualVariant,allowedTitleCorrection,abortIfNeeded} from './ocr-quality.js?v=5.0';
 /** Local visual verification. No network, no dictionary-based substitution.
  * OCR bounding boxes are essential; uncertain matches leave source text unchanged.
@@ -101,7 +102,9 @@ export function applyVisualWords(value,words,{italic=false}={}){
   const result=valid?replacement:token[0];
   if(result!==token[0])changes++;
   uncertain+=word.uncertain||0;
-  push(text.slice(cursor,token.index),false);
+  const gap=text.slice(cursor,token.index);
+  const previous=i>0?words[starts[0]+i-1]:null;
+  push(gap,!!(italic&&previous?.italic&&!previous.italicMask&&word.italic&&!word.italicMask&&!/[\r\n]/u.test(gap)));
   const useItalic=italic&&word.italic===true;if(useItalic)italicWords++;
   if(italic&&Array.isArray(word.italicMask)&&word.italicMask.length===Array.from(result).length){Array.from(result).forEach((ch,k)=>push(ch,word.italicMask[k]===true));}else push(result,useItalic);cursor=token.index+token[0].length;
  }
@@ -111,7 +114,7 @@ export function applyVisualWords(value,words,{italic=false}={}){
 export async function inspectOCRTypography(ocr,signal){
  abortIfNeeded(signal);
  const words=ocrWords(ocr?.data);if(!words.length||!ocr.preparedImage)return [];
- let bitmap,canvas,matcher;
+ let bitmap,canvas,matcher,wordMatcher;
  try{
   if(typeof createImageBitmap==='function')bitmap=await createImageBitmap(ocr.preparedImage);
   else{const url=URL.createObjectURL(ocr.preparedImage);try{bitmap=new Image();await new Promise((ok,fail)=>{bitmap.onload=ok;bitmap.onerror=fail;bitmap.src=url;});}finally{URL.revokeObjectURL(url);}}
@@ -119,7 +122,8 @@ export async function inspectOCRTypography(ocr,signal){
   const ctx=canvas.getContext('2d',{willReadFrequently:true});if(!ctx)return [];
   ctx.drawImage(bitmap,0,0);
   const image=ctx.getImageData(0,0,canvas.width,canvas.height);
-  matcher=createMatcher();
+  matcher=createMatcher();wordMatcher=createWordStyleMatcher();
+  const hocrStyles=hocrItalicWords(ocr?.data?.hocr);
   const results=[];
   for(const [wi,word] of words.slice(0,500).entries()){
    abortIfNeeded(signal);if(wi%12===0)await new Promise(resolve=>setTimeout(resolve,0));
@@ -166,12 +170,21 @@ export async function inspectOCRTypography(ocr,signal){
     return selected;
    }).join('');
    const font=String(word.font_name||word.fontName||'');
-   const explicit=word.is_italic===true||/(?:italic|oblique|kursiv)/iu.test(font);
-   const whole=explicit||decideItalic(votes);const partial=!explicit&&italicMask.includes(true)&&(!whole||italicMask.includes(false));
-   results.push({original,corrected,uncertain,suggestions,italic:whole||italicMask.includes(true),italicMask:partial?chars.map((_,i)=>italicMask[i]===true):undefined});
+   const explicit=word.is_italic===true||word.isItalic===true||/(?:italic|oblique|kursiv)/iu.test(font)||hocrStyles.has(wordStyleKey(word));
+   // Evaluate complete words in the cover heading region, including GOOD (G/O/D
+   // have no votes in the older stem-only classifier). No symbol boxes required.
+   const wordEvidence=wi<100?wordMatcher.score(image,word.bbox,original):null;
+   const visual=wordEvidence?.style;
+   const glyphWhole=decideItalic(votes);
+   const positive=italicMask.filter(x=>x===true).length,negative=italicMask.filter(x=>x===false).length;
+   // Strong word evidence takes priority over incomplete glyph masks; a few
+   // uncertain characters must not fragment an otherwise entirely italic word.
+   const partial=!explicit&&visual==null&&!glyphWhole&&positive>=2&&negative>=2;
+   const whole=explicit||visual===true||(visual==null&&glyphWhole);
+   results.push({original,corrected,uncertain,suggestions,italic:whole||partial,italicMask:partial?chars.map((_,i)=>italicMask[i]===true):undefined,styleEvidence:explicit?'metadata':visual===true?'word-italic':visual===false?'word-normal':glyphWhole?'glyph-italic':'unknown'});
   }
   return results;
- }finally{matcher?.close();if(canvas)canvas.width=canvas.height=0;bitmap?.close?.();}
+ }finally{wordMatcher?.close();matcher?.close();if(canvas)canvas.width=canvas.height=0;bitmap?.close?.();}
 }
 export async function recoverLocalTypography(data,sources,signal){
  const warnings=data.warnings||(data.warnings=[]);
@@ -180,7 +193,7 @@ export async function recoverLocalTypography(data,sources,signal){
   abortIfNeeded(signal);
   try{const words=await inspectOCRTypography(source,signal);if(words.length)candidates.push(words);}catch(e){warnings.push('Pemeriksaan visual lokal belum tersedia: '+String(e.message||e));}
  }
- const select=(value,italic)=>{const matches=candidates.map(words=>applyVisualWords(value,words,{italic})).filter(Boolean);if(!matches.length)return null;matches.sort((a,b)=>a.uncertain-b.uncertain||b.italicWords-a.italicWords);const best=matches[0];if(matches.some(m=>m.text!==best.text)){warnings.push('Pembacaan karakter antar zona berbeda; teks OCR utama dipertahankan untuk pemeriksaan.');return null;}return best;};
+ const select=(value,italic)=>{const matches=candidates.map(words=>applyVisualWords(value,words,{italic})).filter(Boolean);if(!matches.length)return null;matches.sort((a,b)=>italic?(b.italicWords-a.italicWords||a.uncertain-b.uncertain):(a.uncertain-b.uncertain));const best=matches[0];if(matches.some(m=>m.text!==best.text)){warnings.push('Pembacaan karakter antar zona berbeda; teks OCR utama dipertahankan untuk pemeriksaan.');return null;}return best;};
  const title=select(data.judul,true),name=select(data.nama,false);
  if(title){data.judul=title.text;data.title_segments=title.segments;if(title.italicWords)warnings.push('OCR lokal: '+title.italicWords+' kata judul terindikasi italic berdasarkan bentuk huruf/metadata OCR. Periksa hasil miring.');}
  if(name)data.nama=name.text;

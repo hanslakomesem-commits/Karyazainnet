@@ -51,7 +51,7 @@ test('health starts untested, then records actual model response per slot withou
  assert.equal(h.slots[1].last.kind,'ok');
  assert.equal(h.slots[1].last.source,'probe');
  assert.equal(h.activeSlot,1);
- assert.equal(calls[0].params.contents,'Reply with exactly OK.');
+ assert.deepEqual(calls[0].params.contents,[{role:'user',parts:[{text:'Reply with exactly OK.'}]}]);
  assert.equal(calls[0].params.config.maxOutputTokens,32);
  assert.ok(!JSON.stringify(h).includes('backup'));
  await assert.rejects(manager.probe(1),e=>e.geminiKind==='probe_cooldown');
@@ -111,4 +111,22 @@ test('production defaults to managed mode with configured approved backups',()=>
  const env={GEMINI_API_KEY:'one',GEMINI_API_KEY_BACKUP_1:'two'};
  assert.equal(geminiConnectionMode(env),'managed');
  assert.deepEqual(selectedGeminiKeys(env),['one','two']);
+});
+
+test('V3 compares same slot and records independent SDK and REST evidence',async()=>{
+ let time=0;const calls=[];
+ const manager=makeGeminiKeyManager({keys:()=>['primary','backup'],now:()=>time,logger:()=>{},createClient:(key,options)=>({models:{async generateContent(params){calls.push({key,options,params});return {text:'OK'};}}}),restProbe:async(key)=>{calls.push({key,rest:true});return {text:'OK',httpStatus:200};}});
+ await manager.probe(1,'sdk');
+ await assert.rejects(manager.probe(1,'rest'),e=>e.geminiKind==='probe_cooldown');
+ time+=60000;await manager.probe(1,'rest');
+ assert.equal(calls.length,2);assert.ok(calls.every(x=>x.key==='primary'));
+ assert.equal(calls[0].options.apiVersion,'v1beta');
+ const h=manager.health();assert.equal(h.version,'V3');assert.equal(h.slots[0].diagnostics.sdk.kind,'ok');assert.equal(h.slots[0].diagnostics.rest.providerHttpStatus,200);
+ assert.ok(!JSON.stringify(h).includes('primary'));
+});
+test('V3 does not send REST after provider location rejection',async()=>{
+ let restCalls=0;
+ const manager=makeGeminiKeyManager({keys:()=>['primary','backup'],createClient:()=>({models:{async generateContent(){throw Object.assign(new Error(JSON.stringify({error:{code:400,status:'FAILED_PRECONDITION',message:'User location is not supported for the API use.'}})),{status:400});}}}),restProbe:async()=>{restCalls++;return {text:'OK'};}});
+ const h=await manager.probe(1,'sdk');assert.equal(h.slots[0].diagnostics.sdk.providerStatus,'FAILED_PRECONDITION');assert.equal(h.slots[0].diagnostics.sdk.providerHttpStatus,400);
+ await assert.rejects(manager.probe(1,'rest'),e=>e.geminiKind==='location');assert.equal(restCalls,0);
 });

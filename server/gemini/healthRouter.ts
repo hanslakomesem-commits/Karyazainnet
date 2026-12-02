@@ -1,6 +1,7 @@
 import express from 'express';
 import {createClient} from '@supabase/supabase-js';
 import {getGeminiHealth,probeGeminiHealth} from './keyManager.mjs';
+import {checkNetwork} from './connectionDiagnostic.mjs';
 
 export const geminiHealthRouter=express.Router();
 geminiHealthRouter.use(async(req,res,next)=>{
@@ -22,10 +23,16 @@ geminiHealthRouter.get('/status',(_req,res)=>res.json(getGeminiHealth()));
 geminiHealthRouter.post('/probe/:slot',async(req,res)=>{
  const raw=req.params.slot;
  if(!/^[1-9]$/.test(raw))return res.status(400).json({error:'Slot API key tidak valid.'});
- try{return res.json(await probeGeminiHealth(Number(raw)));}
+ const transport=req.query.transport||'sdk';
+ if(transport!=='sdk'&&transport!=='rest')return res.status(400).json({error:'Transport tidak valid.'});
+ try{return res.json(await probeGeminiHealth(Number(raw),transport));}
  catch(error:any){
   const kind=error?.geminiKind;
   const status=kind==='probe_cooldown'||kind==='quota'?429:kind==='configuration'?400:kind==='credential'?409:503;
   return res.status(status).json({error:typeof kind==='string'?String(error.message):'Pemeriksaan belum tersedia.',health:getGeminiHealth()});
  }
+});
+
+geminiHealthRouter.post('/network',async(_req,res)=>{
+ try{await checkNetwork();return res.json(getGeminiHealth());}catch{return res.status(503).json({error:'Pemeriksaan jaringan belum tersedia.'});}
 });

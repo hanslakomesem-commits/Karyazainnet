@@ -1,4 +1,5 @@
 import { GoogleGenAI } from '@google/genai';
+import {DIAG_HOST,DIAG_VERSION,DIAG_MODEL,DIAG_PROMPT,diagnosticRuntime,providerMetadata,runRestProbe,networkStatus} from './connectionDiagnostic.mjs';
 
 // Server-only credentials. Never export keys, log upstream error bodies, or
 // use additional credentials to bypass project quotas/access/billing limits.
@@ -41,16 +42,16 @@ export function classifyGeminiFailure(err){
 function safeError(info){
  return Object.assign(new Error(info.message),{status:info.status,code:info.status,geminiKind:info.kind});
 }
-export function makeGeminiKeyManager({mode='managed',keys=()=>configuredGeminiKeys(),createClient=(key,options)=>new GoogleGenAI({...options,apiKey:key}),now=()=>Date.now(),logger=(message)=>console.warn(message)}={}){
+export function makeGeminiKeyManager({mode='managed',keys=()=>configuredGeminiKeys(),createClient=(key,options)=>new GoogleGenAI({...options,apiKey:key}),now=()=>Date.now(),logger=(message)=>console.warn(message),restProbe=runRestProbe}={}){
  let currentKeys=[],disabled=new Set(),preferred=0,gate=null;
- let evidence=new Map(),probeBusy=false,lastProbeAt=null;
- const probeModel='gemini-3.1-flash-lite';
+ let evidence=new Map(),diagnosticEvidence=new Map(),probeBusy=false,lastProbeAt=null;
+ const probeModel=DIAG_MODEL;
  const record=(slot,kind,model,started,source,httpStatus)=>evidence.set(slot,{kind,model:String(model||'').slice(0,100),checkedAt:new Date(now()).toISOString(),latencyMs:Math.max(0,now()-started),source,httpStatus});
  const counters={requests:0,success:0,credentialFailures:0,failovers:0};
  function sync(){
   const next=mode==='legacy-dec01'?keys().slice(0,1):keys();
   if(next.length!==currentKeys.length||next.some((k,i)=>k!==currentKeys[i])){
-   currentKeys=[...next];disabled=new Set();preferred=0;gate=null;evidence=new Map();
+   currentKeys=[...next];disabled=new Set();preferred=0;gate=null;evidence=new Map();diagnosticEvidence=new Map();
   }
  }
  function activeGate(){
@@ -63,11 +64,12 @@ export function makeGeminiKeyManager({mode='managed',keys=()=>configuredGeminiKe
  }
  function health(){
   const state=status();
-  return {...state,version:'V2',connectionMode:mode,model:probeModel,probeBusy,probeCooldownMs:lastProbeAt===null?0:Math.max(0,60000-(now()-lastProbeAt)),slots:currentKeys.map((_,i)=>({slot:i+1,preferred:i===preferred&&!disabled.has(i),disabled:disabled.has(i),last:evidence.get(i)||null}))};
+  return {...state,version:'V3',runtime:diagnosticRuntime(),network:networkStatus(),connectionMode:mode,model:probeModel,probeBusy,probeCooldownMs:lastProbeAt===null?0:Math.max(0,60000-(now()-lastProbeAt)),slots:currentKeys.map((_,i)=>({slot:i+1,preferred:i===preferred&&!disabled.has(i),disabled:disabled.has(i),last:evidence.get(i)||null,diagnostics:diagnosticEvidence.get(i)||{}}))};
  }
  // Fixed synthetic prompt only; never accept customer text or a model override.
  // Do not probe other keys during a provider restriction/cooldown.
- async function probe(slotNumber){
+ async function probe(slotNumber,transport='sdk'){
+  if(!['sdk','rest'].includes(transport))throw safeError({kind:'configuration',status:400,message:'Transport diagnostik tidak valid.'});
   sync();
   const i=slotNumber-1;
   if(!Number.isInteger(slotNumber)||i<0||i>=currentKeys.length)throw safeError({kind:'configuration',status:400,message:'Nomor slot API key tidak tersedia.'});
@@ -78,13 +80,23 @@ export function makeGeminiKeyManager({mode='managed',keys=()=>configuredGeminiKe
   const started=now(),controller=new AbortController();
   const timer=setTimeout(()=>controller.abort(),12000);
   try{
-   const client=createClient(currentKeys[i],{httpOptions:{timeout:12000,retryOptions:{attempts:1}}});
-   const response=await client.models.generateContent({model:probeModel,contents:'Reply with exactly OK.',config:{maxOutputTokens:32,temperature:0,abortSignal:controller.signal,httpOptions:{timeout:12000,retryOptions:{attempts:1}}}});
-   if(typeof response?.text!=='string'||!response.text.trim())throw new Error('Empty response');
-   record(i,'ok',probeModel,started,'probe',200);
+   let response;
+   if(transport==='rest')response=await restProbe(currentKeys[i],controller.signal);
+   else{
+    const client=createClient(currentKeys[i],{vertexai:false,apiVersion:DIAG_VERSION,httpOptions:{baseUrl:'https://'+DIAG_HOST,apiVersion:DIAG_VERSION,timeout:12000,retryOptions:{attempts:1}}});
+    response=await client.models.generateContent({model:probeModel,contents:[{role:'user',parts:[{text:DIAG_PROMPT}]}],config:{maxOutputTokens:32,temperature:0,abortSignal:controller.signal,httpOptions:{timeout:12000,retryOptions:{attempts:1}}}});
+   }
+   const matched=typeof response?.text==='string'&&response.text.trim()==='OK';
+   const nonempty=typeof response?.text==='string'&&!!response.text.trim();
+   const kind=matched?'ok':nonempty?'unexpected_response':'empty_response';
+   record(i,kind,probeModel,started,'probe',response.httpStatus||200);
+   diagnosticEvidence.set(i,{...(diagnosticEvidence.get(i)||{}),[transport]:{...evidence.get(i),transport,apiVersion:DIAG_VERSION,providerHttpStatus:response.httpStatus||null,providerStatus:null,providerReason:null,networkCode:null,expectedResponse:matched}});
+
   }catch(error){
    const info=classifyGeminiFailure(error);
+   const meta=providerMetadata(error);
    record(i,info.kind,probeModel,started,'probe',info.status);
+   diagnosticEvidence.set(i,{...(diagnosticEvidence.get(i)||{}),[transport]:{...evidence.get(i),transport,apiVersion:DIAG_VERSION,providerHttpStatus:meta.httpStatus,providerStatus:meta.status,providerReason:meta.reason,networkCode:meta.networkCode,expectedResponse:false}});
    if(info.kind==='credential')disabled.add(i);
    if(['quota','billing','location','access'].includes(info.kind))gate={info,until:now()+(info.retryMs||300000)};
   }finally{clearTimeout(timer);probeBusy=false;}
@@ -153,4 +165,4 @@ export const createManagedGemini=options=>manager.create(options);
 export const getGeminiManagerStatus=()=>manager.status();
 
 export const getGeminiHealth=()=>manager.health();
-export const probeGeminiHealth=slot=>manager.probe(slot);
+export const probeGeminiHealth=(slot,transport)=>manager.probe(slot,transport);

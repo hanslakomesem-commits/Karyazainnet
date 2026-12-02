@@ -11,7 +11,7 @@ import {
   FootnoteReferenceRun,
   LineRuleType,
 } from 'docx';
-import { saveAs } from 'file-saver';
+
 import { JournalArticle, FootnoteItem } from '../types/journal';
 import { cleanSectionContent } from './textCleaner';
 
@@ -33,7 +33,7 @@ function sanitizeXmlText(str: string | undefined | null): string {
  * WPS Office, LibreOffice, and Word Online).
  * Standard: Times New Roman 12pt, 1.5 Line Spacing, 3cm Margins, Native Page Footnotes.
  */
-export async function buildJournalDocx(article: JournalArticle): Promise<Blob> {
+export async function buildJournalDocx(article: JournalArticle, options:{allowMissingEnglish?:boolean}={}): Promise<Blob> {
   assertArticleBodyStructure(article);
   const {
     metadata,
@@ -46,7 +46,7 @@ export async function buildJournalDocx(article: JournalArticle): Promise<Blob> {
     daftarPustaka,
     footnotes,
   } = article;
-  if(article.extractive){if(!abstract?.abstrakEnglish?.trim())throw Error('Abstract Inggris asli belum tersedia. Lengkapi secara manual sebelum ekspor.');validateLocalMarkers({pendahuluan,metode,hasil,pembahasan,kesimpulan},footnotes||[]);}
+  if(article.extractive){if(!options.allowMissingEnglish&&!abstract?.abstrakEnglish?.trim())throw Error('Abstract Inggris belum tersedia. Lengkapi melalui penerjemah cadangan atau Edit Abstract (EN) sebelum ekspor.');validateLocalMarkers({pendahuluan,metode,hasil,pembahasan,kesimpulan},footnotes||[]);}
 
   // Helper to convert footnote text with *Judul Buku* into TextRun[] with proper italics
   const buildFootnoteTextRuns = (text: string): TextRun[] => {
@@ -596,5 +596,7 @@ export async function exportJournalToDocx(article: JournalArticle): Promise<void
     .replace(/[/\\?%*:|"<>]/g, '')
     .replace(/\s+/g, '_');
 
+  const fileSaver=await import('file-saver');
+  const saveAs=fileSaver.saveAs||fileSaver.default;
   saveAs(compliantDocxBlob, `Artikel_Jurnal_${cleanFileName || 'Ilmiah'}.docx`);
 }

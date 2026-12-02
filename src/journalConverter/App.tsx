@@ -309,6 +309,9 @@ export default function App({ onGenerationStarted, onArticleComplete, onDownload
   const prepareAndDownloadZip = async (readyArticle: JournalArticle, originalWord: File | null): Promise<boolean> => {
     if (zipBusy.current) return false;
     if(reviewRequired&&!reviewAccepted){setWordPairPhase('error');setWordPairMessage('Periksa referensi dan catatan kaki terlebih dahulu, lalu konfirmasi pemeriksaan.');return false;}
+    if(readyArticle.extractive&&!readyArticle.abstract.abstrakEnglish?.trim()&&!(articleMode==='template'&&findJournalMaster(selectedJournalId)?.abstractLanguage==='id-only')){
+      setWordPairPhase('error');setWordPairMessage('Abstract Inggris belum tersedia. Gunakan Edit Abstract (EN) di pratinjau jika penerjemah cadangan tidak tersedia; tidak perlu pembelian ulang.');return false;
+    }
     if (!originalWord) {
       setWordPairPhase('error');
       setWordPairMessage('ZIP otomatis membutuhkan skripsi Word .docx asli. Unggah Word pada panel paket lalu pilih Unduh Ulang ZIP; proses penyusunan tidak perlu diulang.');
@@ -620,10 +623,22 @@ export default function App({ onGenerationStarted, onArticleComplete, onDownload
         try{
           await verifyDownloadReservation();
           setGenerationStatus({stage:3,percent:92,message:'Kuota atau layanan Gemini bermasalah — beralih ke mesin lokal Link 6 tanpa pembelian ulang...'});
-          const local=await buildLink7LocalFallback(input);
+          const local=await buildLink7LocalFallback(input,{
+           allowMissingEnglish:articleMode==='template'&&findJournalMaster(selectedJournalId)?.abstractLanguage==='id-only',
+           translate:async a=>safeFetchJson('/api/journal7/translate-abstract-local',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({abstractId:a.abstrakIndo,keywordsId:a.keywordsIndo})},'Penerjemah cadangan'),
+           status:message=>setGenerationStatus({stage:3,percent:94,message}),
+           // Standard article target, not a journal template's independent layout.
+           measure:articleMode==='template'?undefined:async candidate=>{
+            if(thesisPdfJob.current?.file===input.originalFile)await thesisPdfJob.current.promise;
+            await verifyDownloadReservation();
+            const word=await buildJournalDocx(candidate);
+            const pdf=await convertWordToPdf(word,'Artikel.docx');
+            return (await PDFDocument.load(await pdf.arrayBuffer())).getPageCount();
+           },
+          });
           if(!mountedRef.current)return;
           await verifyDownloadReservation();
-          setSourceNoteEvidence(local.sourceFootnotes);setReferenceWarnings(local.warnings);setArticle(local.article);setActiveTab('preview');
+          setSourceNoteEvidence(local.sourceFootnotes);setReferenceWarnings(local.warnings);setArticle(local.article);setActualPages(local.pageCount);setActiveTab('preview');
           setReviewRequired(true);setReviewAccepted(false);setWordPairPhase('error');
           setWordPairMessage('Artikel cadangan lokal siap diperiksa. Selesaikan pemeriksaan sumber, lalu unduh paket Link 7 dengan transaksi yang sama.');
           setZipMessage('Fallback lokal aktif. Tidak perlu unggah ulang atau membeli Link 6.');setErrorMsg(null);return;

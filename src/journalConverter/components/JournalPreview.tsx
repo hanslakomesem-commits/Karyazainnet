@@ -153,7 +153,7 @@ export const JournalPreview: React.FC<JournalPreviewProps> = ({
             </span>
           )}
           <span className="text-xs text-slate-500 font-medium hidden lg:inline">
-            Standar Wajib Tepat 18 Halaman • TNR 12pt • Spasi 1.5 • Footnotes
+            Target 18 Halaman (mode standar) • TNR 12pt • Spasi 1.5 • Footnotes
           </span>
         </div>
 

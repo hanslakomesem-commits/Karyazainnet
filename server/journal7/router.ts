@@ -1305,6 +1305,28 @@ const authorizeJournal7 = async (req: express.Request, res: express.Response, ne
 
 router.get('/reservation-support', (_req,res)=>res.json({link7WalletHold:1}));
 
+// Optional private/self-hosted LibreTranslate-compatible service. No public endpoint
+// is selected automatically, and only abstract/keywords are transmitted.
+router.post('/translate-abstract-local',authorizeJournal7,async(req,res)=>{
+ const endpoint=process.env.LOCAL_TRANSLATE_URL?.trim();
+ if(!endpoint)return res.status(503).json({error:'Penerjemah cadangan privat belum dikonfigurasi.'});
+ const {abstractId,keywordsId}=req.body||{};
+ if(typeof abstractId!=='string'||abstractId.length<20||abstractId.length>16000||!Array.isArray(keywordsId)||keywordsId.length>20||keywordsId.some((x:any)=>typeof x!=='string'||x.length>200))return res.status(400).json({error:'Data abstrak tidak valid.'});
+ try{
+  const parsed=new URL(endpoint);
+  if(!['https:','http:'].includes(parsed.protocol))throw Error('Konfigurasi tidak valid.');
+  const translate=async(q:string)=>{
+   const response=await fetch(parsed,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({q,source:'id',target:'en',format:'text',...(process.env.LOCAL_TRANSLATE_API_KEY?{api_key:process.env.LOCAL_TRANSLATE_API_KEY}:{})}),signal:AbortSignal.timeout(25000),redirect:'error'});
+   if(!response.ok)throw Error('Penerjemah privat tidak tersedia.');
+   const data=await response.json() as {translatedText?:string};
+   if(typeof data.translatedText!=='string'||!data.translatedText.trim())throw Error('Terjemahan kosong.');
+   return data.translatedText;
+  };
+  const [abstractEn,...keywordsEn]=await Promise.all([abstractId,...keywordsId].map(translate));
+  res.json({abstractEn,keywordsEn});
+ }catch{res.status(503).json({error:'Penerjemah cadangan privat gagal. Draf tetap tersedia.'});}
+});
+
 // Stage 1 Endpoint
 router.post(['/generate-journal/stage1', '/api/generate-journal/stage1'], authorizeJournal7, async (req, res) => {
   const startedAt = Date.now();

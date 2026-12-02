@@ -96,7 +96,7 @@ export async function buildTemplateArticleWord(
 ): Promise<TemplateBuildResult> {
   const journal=findJournalMaster(templateId);
   if(!journal)throw Error('Jurnal tidak dikenal.');
-  const result=await applyJournalMasterToWord(await buildJournalDocx(article), templateId, {
+  const result=await applyJournalMasterToWord(await buildJournalDocx(article,{allowMissingEnglish:journal.abstractLanguage==='id-only'}), templateId, {
     titleEn, title: article.metadata.judul || '', author: article.metadata.nama || '',
     affiliation: [article.metadata.prodi, article.metadata.instansi].filter(Boolean).join(', '),
     email: article.metadata.email || '', abstractId: article.abstract.abstrakIndo || '',

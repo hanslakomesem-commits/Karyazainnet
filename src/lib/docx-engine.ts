@@ -1,3 +1,4 @@
+import { bibliographyBlockIndices } from './articleFallbackGuards';
 import JSZip from 'jszip';
 import {resolveLink6Notes,normalizeChapterHeading,assertSameNotes,unresolvedNoteText} from './link6Quality';
 
@@ -162,8 +163,9 @@ export async function readDocx(fileOrBuffer: File | Blob | ArrayBuffer): Promise
       if(/^(?:footnote text|endnote text|teks catatan kaki|teks catatan akhir|catatan kaki)$/i.test(name))noteStyles.add(id.toLowerCase().replace(/\s/g,''));
     }
   }
+  const bibliographyIndices=bibliographyBlockIndices(items);
   for(const item of items){
-    if(item.type!=='p'||item.footnoteIds.length)continue;
+    if(item.type!=='p'||item.footnoteIds.length||bibliographyIndices.has(item.index))continue;
     const knownStyle=noteStyles.has(item.style.toLowerCase().replace(/\s/g,''));
     const exactNumberedNote=/^\d{1,5}[.)]?\s+/.test(item.text)&&noteTexts.has(canonicalNoteText(item.text));
     if(exactNumberedNote||(knownStyle&&noteTexts.has(canonicalNoteText(item.text))))item.text='';

@@ -1,4 +1,5 @@
-import {resolveLink6Notes} from '../../lib/link6Quality';
+import {isFrontMatterEnd,fallbackBodyBudget} from '../../lib/articleFallbackGuards';
+import {resolveLink6Notes,unresolvedNoteText} from '../../lib/link6Quality';
 import type { FootnoteItem, JournalArticle, JournalMetadata, SkripsiInput } from '../types/journal';
 
 /**
@@ -41,7 +42,7 @@ function splitBlocks(raw: string): string[] {
       const str = line.trim();
       if (!str) { flush(); continue; }
       const h = headingText(str);
-      if (getChapter(str) || isTOC(h) || isBibliography(h) || isAppendix(h) || isAbstract(h) ||
+      if (getChapter(str) || isTOC(h) || isBibliography(h) || isAppendix(h) || isAbstract(h) || isFrontMatterEnd(h) ||
           (h.length < 115 && sectionHeader(h))) { flush(); blocks.push(str); }
       else pending.push(str);
     }
@@ -87,7 +88,8 @@ function selectOriginalBlocks(pool: Block[], budget: number, section: Section, p
 /** Resolve shortened notes using original anchor order, never article selection order. */
 export function resolveOriginalNotes(raw: string, notes: Record<string, string>, warnings?:Map<string,string>): Record<string, string> {
   const ids=[...new Set([...raw.replace(/^\[\^\d+\]:.*$/gm,'').matchAll(/\[\^(\d+)\]/g)].map(m=>m[1]))];
-  return Object.fromEntries([...resolveLink6Notes(ids.map(id=>({footnoteIds:[id]})),new Map(Object.entries(notes)),warnings)].map(([id,n])=>[id,n.text]));
+  const resolved=resolveLink6Notes(ids.map(id=>({footnoteIds:[id]})),new Map(Object.entries(notes)),warnings);
+  return Object.fromEntries(ids.filter(id=>notes[id]?.trim()).map(id=>[id,resolved.get(id)?.text||unresolvedNoteText(notes[id])]));
 }
 
 export interface ExtractiveOptions { selectionScale?: number; preferredParagraphs?: Partial<Record<Section,Set<string>>>; }
@@ -129,13 +131,14 @@ export function buildExtractiveArticle(input: SkripsiInput, options: ExtractiveO
       continue;
     }
     if (insideTOC) continue;
+    if(!sawBodyChapter&&isFrontMatterEnd(h)){active='ignore';continue;}
     if (isBibliography(h)) {
       // Ignore any bibliography mention in front-matter TOC; real bibliography is after the body.
       if (!sawBodyChapter || chapter < 4) continue;
       active = 'daftarPustaka';
       continue;
     }
-    if (isAbstract(h) && !sawBodyChapter) { active = /^abstract$/i.test(h) ? 'abstrakEnglish' : 'abstrakIndo'; sawAbstract = true; continue; }
+    if (isAbstract(h) && !sawBodyChapter) { active = /^abstract\s*:?$/i.test(h) ? 'abstrakEnglish' : 'abstrakIndo'; sawAbstract = true; continue; }
     const section = h.length < 115 ? sectionHeader(h) : null;
     if (section && sawBodyChapter) {
       // A title like "latar belakang" in a bibliography is not a new article section.
@@ -152,14 +155,15 @@ export function buildExtractiveArticle(input: SkripsiInput, options: ExtractiveO
   const available = (label: Label) => byLabel(label).filter(b => b.text.trim().length > 25);
   // 16-page baseline; adjustable only by selecting MORE or FEWER ORIGINAL blocks.
   const scale = Math.max(0.25, Math.min(3, options.selectionScale ?? 1));
-  const budget: Record<Section, number> = { pendahuluan: 950, metode: 650, hasil: 1750, pembahasan: 1900, kesimpulan: 550 };
+  const frontWords=byLabel('abstrakIndo').reduce((n,b)=>n+words(b.text),0)+Math.max(250,byLabel('abstrakEnglish').reduce((n,b)=>n+words(b.text),0));
+  const referenceWords=byLabel('daftarPustaka').reduce((n,b)=>n+words(b.text),0);
+  const totalBudget=fallbackBodyBudget(input.targetLengthPages||18,frontWords,referenceWords);
+  const budget: Record<Section, number> = { pendahuluan: totalBudget*.17, metode: totalBudget*.12, hasil: totalBudget*.32, pembahasan: totalBudget*.30, kesimpulan: totalBudget*.09 };
   const sections: Record<Section, string> = { pendahuluan: '', metode: '', hasil: '', pembahasan: '', kesimpulan: '' };
   for (const key of sectionNames) {
     const pool = available(key);
     // Prioritize BAB IV on expansion; on shortening, trim contextual/theory paragraphs first.
-    const factor = scale > 1
-      ? 1 + (scale - 1) * ((key === 'hasil' || key === 'pembahasan') ? 1.55 : 0.55)
-      : 1 + (scale - 1) * ((key === 'hasil' || key === 'pembahasan') ? 0.8 : (key === 'kesimpulan' ? 0.75 : 1.25));
+    const factor = scale;
     const selected = selectOriginalBlocks(pool, Math.round(budget[key] * Math.max(0.12, factor)), key,options.preferredParagraphs?.[key]);
     sections[key] = selected.map(b => b.text).join('\n\n');
     if (!pool.length) warnings.push(`Bagian ${key.toUpperCase()} tidak tersedia; tidak membuat teks pengganti.`);
@@ -167,11 +171,19 @@ export function buildExtractiveArticle(input: SkripsiInput, options: ExtractiveO
   if (!sawDiscussion) warnings.push('Heading PEMBAHASAN tidak ditemukan; tidak membuat pembahasan rekaan.');
   if (!sawAbstract) warnings.push('Abstrak asli tidak ditemukan.');
   const abstractText = (label: Label) => available(label)
-    .filter(b => !/^(?:kata\s*kunci|key\s*words?)\s*:/i.test(b.text)).map(b => b.text).join('\n\n');
+    .filter(b => !/^(?:kata\s*kunci|key\s*words?)\s*:/i.test(b.text))
+    .filter(b => !/^(?:.{2,100},\s*(?:19|20)\d{2}[.,])[\s\S]*\b(?:skripsi|thesis)\b[\s\S]*\b(?:pembimbing|supervisor|program studi)\b/i.test(b.text))
+    .map(b => b.text).join('\n\n');
   const keywords = (label: Label) => byLabel(label)
     .map(b => b.text.match(/^(?:kata\s*kunci|key\s*words?)\s*:\s*(.*)/i)).find(Boolean)?.[1]
     ?.split(/[,;]/).map(x => x.trim()).filter(Boolean) || [];
-  const references = [...new Map(byLabel('daftarPustaka').map(b => b.text.trim()).filter(t => t.length > 6).map(t => [norm(t), t])).values()];
+  const referenceParts:string[]=[];
+  for(const b of byLabel('daftarPustaka')){
+   const t=b.text.trim();if(t.length<=6)continue;
+   if(referenceParts.length&&/^(?:https?:\/\/|www\.|doi\s*:|diakses\b)/i.test(t))referenceParts[referenceParts.length-1]+=' '+t;
+   else referenceParts.push(t);
+  }
+  const references=[...new Map(referenceParts.map(t=>[norm(t),t])).values()];
   if (!references.length) warnings.push('Daftar pustaka asli tidak ditemukan; tidak dibuat rujukan rekaan.');
   const sourceFootnotes: Record<string, string> = { ...(input.sourceFootnotes || {}) };
   for (const match of raw.matchAll(/^\[\^(\d+)\]:\s*(.+)$/gm)) if (!sourceFootnotes[match[1]]) sourceFootnotes[match[1]] = match[2];
@@ -184,6 +196,7 @@ export function buildExtractiveArticle(input: SkripsiInput, options: ExtractiveO
   for (const oldId of oldIds) {
     const source = resolvedNotes[oldId];
     if(noteWarnings.has(oldId))warnings.push('Footnote asli '+oldId+': '+noteWarnings.get(oldId));
+    if(source?.startsWith('[Rujukan singkat asli'))warnings.push('Footnote asli '+oldId+': sumber singkatan perlu verifikasi.');
     if (!source?.trim()) throw new Error(`Catatan kaki [^${oldId}] tidak memiliki sumber lengkap atau memakai singkatan rujukan ambigu. Periksa dokumen asli; sistem tidak menebak sumber.`);
     const next = footnotes.length + 1;
     idMap.set(oldId, next);

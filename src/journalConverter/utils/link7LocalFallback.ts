@@ -1,3 +1,6 @@
+import {nextMeasuredBudgetScale} from '../../lib/articleFallbackGuards';
+import {translateInBrowser,validateAbstractTranslation,type TranslationResult} from './localAbstractTranslation';
+import type {JournalArticle,JournalAbstract} from '../types/journal';
 import { readDocx } from '../../lib/docx-engine';
 import { analyzeThesis, generatePlan } from '../../lib/article-ai';
 import { buildExtractiveArticle } from './extractiveArticle';
@@ -5,7 +8,7 @@ import { extractDocxSource } from './extractDocxSource';
 import { validateLocalMarkers } from '../../lib/hybridArticle';
 import type { SkripsiInput } from '../types/journal';
 const norm=(v:string)=>v.replace(/\s+/g,' ').trim().toLocaleLowerCase('id-ID');
-export async function buildLink7LocalFallback(input:SkripsiInput){
+export async function buildLink7LocalFallback(input:SkripsiInput,options:{translate?:(a:JournalAbstract)=>Promise<TranslationResult>;measure?:(a:JournalArticle)=>Promise<number>;allowMissingEnglish?:boolean;status?:(m:string)=>void}={}){
  let source=input;
  const warnings=['MODE CADANGAN LOKAL — Gemini tidak tersedia. Seluruh artikel disusun ulang dari sumber, bukan menggabungkan potongan AI dengan nomor footnote berbeda. Tidak ada parafrase atau terjemahan rekaan.'];
  let preferredParagraphs:Record<string,Set<string>>|undefined;
@@ -32,8 +35,45 @@ export async function buildLink7LocalFallback(input:SkripsiInput){
    warnings.push('Analisis dan prioritas paragraf memakai mesin lokal Link 6; pemisahan Hasil/Pembahasan serta paket unduhan tetap Link 7.');
   }catch(err){warnings.push('Pemetaan Link 6 tidak dapat digunakan; mesin seleksi teks asli Link 7 digunakan. '+String((err as Error)?.message||err));}
  }else warnings.push('Sumber bukan DOCX asli. Posisi footnote asli pada PDF/TXT belum dapat dijamin; unggah Word asli untuk verifikasi dan ZIP.');
- const scale=Math.max(.5,Math.min(2.5,(input.targetLengthPages||16)/16));
- const result=buildExtractiveArticle(source,{selectionScale:scale,preferredParagraphs});
+ let scale=1;
+ let result=buildExtractiveArticle(source,{selectionScale:scale,preferredParagraphs});
+ let translation:TranslationResult|undefined;
+ if(!result.article.abstract.abstrakEnglish?.trim()&&!options.allowMissingEnglish){
+  options.status?.('Mencoba penerjemah cadangan untuk abstrak dan kata kunci...');
+  try{
+   try{translation=await translateInBrowser(result.article.abstract);}
+   catch{if(!options.translate)throw Error('Penerjemah cadangan belum tersedia.');translation=await options.translate(result.article.abstract);}
+   validateAbstractTranslation(result.article.abstract,translation);
+   warnings.push('Abstract Inggris dan Keywords diterjemahkan dari abstrak asli melalui penerjemah cadangan. Periksa terjemahan sebelum publikasi.');
+  }catch(error){translation=undefined;warnings.push('Penerjemah cadangan belum berhasil: '+String((error as Error)?.message||error));}
+ }
+ const applyTranslation=(a:JournalArticle)=>{
+  if(translation){a.abstract.abstrakEnglish=translation.abstractEn;a.abstract.keywordsEnglish=translation.keywordsEn;}
+  a.selectedModel='local-link6-fallback';
+ };
+ applyTranslation(result.article);
+ let pageCount:number|null=null;
+ const target=Math.max(8,Math.min(30,input.targetLengthPages||18));
+ if(options.measure&&(result.article.abstract.abstrakEnglish?.trim()||options.allowMissingEnglish)){
+  let best:{result:typeof result;pages:number}|undefined;
+  for(let attempt=0;attempt<3;attempt++){
+   try{
+    options.status?.('Optimasi halaman hasil render Word/PDF ('+(attempt+1)+'/3)...');
+    const pages=await options.measure(result.article);
+    if(!Number.isInteger(pages)||pages<1)throw Error('Jumlah halaman tidak valid.');
+    if(!best||Math.abs(pages-target)<Math.abs(best.pages-target))best={result,pages};
+    if(pages===target||attempt===2)break;
+    const next=nextMeasuredBudgetScale(scale,target,pages);
+    if(Math.abs(next-scale)<.025)break;
+    scale=next;
+    const candidate=buildExtractiveArticle(source,{selectionScale:scale,preferredParagraphs});
+    applyTranslation(candidate.article);
+    if(['pendahuluan','metode','hasil','pembahasan','kesimpulan'].some(k=>!String((candidate.article as any)[k]||'').trim()))break;
+    result=candidate;
+   }catch(error){warnings.push('Pengukuran halaman belum selesai: '+String((error as Error)?.message||error));break;}
+  }
+  if(best){result=best.result;pageCount=best.pages;if(pageCount!==target)warnings.push('Hasil terukur '+pageCount+' halaman; target '+target+' belum tercapai tanpa mengubah isi sumber.');}
+ }
  const article=result.article;
  article.selectedModel='local-link6-fallback';
  const body={pendahuluan:article.pendahuluan,metode:article.metode,hasil:article.hasil,pembahasan:article.pembahasan,kesimpulan:article.kesimpulan};
@@ -41,9 +81,9 @@ export async function buildLink7LocalFallback(input:SkripsiInput){
  if(!article.abstract.abstrakIndo?.trim())missing.push('abstrak Indonesia');
  if(!article.daftarPustaka.length)missing.push('daftar pustaka');
  if(missing.length)throw Error('Bagian sumber belum lengkap: '+missing.join(', ')+'. Mesin lokal tidak membuat isi rekaan.');
- if(!article.abstract.abstrakEnglish?.trim())warnings.push('Abstract Inggris tidak terdapat dalam sumber; isi terjemahan yang telah diperiksa secara manual sebelum ekspor.');
- if(!article.abstract.keywordsIndo?.length||!article.abstract.keywordsEnglish?.length)warnings.push('Kata kunci yang tidak tersedia pada sumber harus dilengkapi manual.');
+ if(!article.abstract.abstrakEnglish?.trim()&&!options.allowMissingEnglish)warnings.push('Abstract Inggris belum tersedia. Gunakan Edit Abstract (EN) jika penerjemah cadangan tidak dapat diakses.');
+ if(!article.abstract.keywordsIndo?.length||(!options.allowMissingEnglish&&!article.abstract.keywordsEnglish?.length))warnings.push('Kata kunci yang tidak tersedia pada sumber harus dilengkapi manual.');
  if(/\[\^\d+\]/.test([article.abstract.abstrakIndo,article.abstract.abstrakEnglish,...article.daftarPustaka].join('\n')))throw Error('Footnote pada abstrak/daftar pustaka memerlukan penanganan native Link 6; jangan ekspor dengan posisi yang hilang.');
  validateLocalMarkers(body,article.footnotes);
- return {article,warnings:[...new Set([...warnings,...result.warnings])],sourceFootnotes:source.sourceFootnotes||{}};
+ return {article,pageCount,warnings:[...new Set([...warnings,...result.warnings])],sourceFootnotes:source.sourceFootnotes||{}};
 }

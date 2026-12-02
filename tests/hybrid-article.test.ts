@@ -19,3 +19,26 @@ test('local DOCX contains native footnote at original marker, no literal marker'
  assert.match(xml,/Hasil penelitian asli<\/w:t>[\s\S]*?<w:footnoteReference[^>]+w:id="1"[\s\S]*?menyatakan hal ini/);
  assert.doesNotMatch(xml,/\[\^1\]/);assert.match(notes,/Penerbit, 2020, 12/);
 });
+
+import {bibliographyBlockIndices,fallbackBodyBudget,nextMeasuredBudgetScale} from '../src/lib/articleFallbackGuards';
+import {buildExtractiveArticle} from '../src/journalConverter/utils/extractiveArticle';
+import {validateAbstractTranslation} from '../src/journalConverter/utils/localAbstractTranslation';
+test('Ela: bibliography may use FootnoteText, but only real back matter is protected',()=>{
+ const items=['DAFTAR ISI','DAFTAR RUJUKAN','BAB I','BAB IV','BAB V','DAFTAR RUJUKAN','','A. Suprijono. Cooperative Learning.','https://example.org','PERNYATAAN KEASLIAN TULISAN','Lampiran'].map(text=>({text}));
+ assert.deepEqual([...bibliographyBlockIndices(items)],[5,6,7,8]);
+});
+test('budget reserves references and front matter and shrinks on measured overshoot',()=>{
+ assert.ok(fallbackBodyBudget(18,500,1300)<fallbackBodyBudget(18,500,200));
+ assert.ok(nextMeasuredBudgetScale(1,18,28)<.7);
+});
+test('abstract must end before acknowledgments, original keywords preserved',()=>{
+ const paragraph='Penelitian ini menjelaskan strategi pembelajaran dan hasil penelitian berdasarkan bukti yang tersedia dalam sumber asli dengan lengkap dan jelas.';
+ const raw=['ABSTRAK','Kata kunci: strategi guru, kebosanan belajar',paragraph,'KATA PENGANTAR','Ucapan terima kasih kepada semua keluarga dan teman yang telah membantu.', 'BAB I','PENDAHULUAN',paragraph,'BAB III','METODE PENELITIAN',paragraph,'BAB IV','PAPARAN DATA',paragraph,'PEMBAHASAN',paragraph,'BAB V','PENUTUP',paragraph,'DAFTAR RUJUKAN','Penulis. Buku sumber. Kota: Penerbit, 2020.','LAMPIRAN'].join('\n\n');
+ const {article}=buildExtractiveArticle({rawText:raw,metadata:{judul:'Judul penelitian',nama:'Penulis',prodi:'PGMI',email:''},footnoteStyle:'custom_footnote'});
+ assert.equal(article.abstract.abstrakIndo,paragraph);assert.deepEqual(article.abstract.keywordsIndo,['strategi guru','kebosanan belajar']);assert.ok(!article.abstract.abstrakIndo.includes('terima kasih'));
+});
+test('translation cannot silently change numerical data or lose keywords',()=>{
+ const original={abstrakIndo:'Penelitian mencakup 30 siswa kelas 3.',keywordsIndo:['siswa'],abstrakEnglish:'',keywordsEnglish:[]};
+ assert.throws(()=>validateAbstractTranslation(original,{abstractEn:'The study involves 31 third grade students.',keywordsEn:['students']}));
+ assert.doesNotThrow(()=>validateAbstractTranslation(original,{abstractEn:'The study involves 30 students in grade 3.',keywordsEn:['students']}));
+});

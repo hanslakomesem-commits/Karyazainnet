@@ -75,43 +75,9 @@ export async function fetchAgcPosts(): Promise<AgcPost[]> {
   return getLocalAgcPosts();
 }
 
-// Trigger automatic daily generation of trending viral news
-export async function generateDailyAgcPosts(count = 3): Promise<{ success: boolean; newPosts: AgcPost[]; message: string }> {
-  try {
-    const res = await fetch('/api/agc/generate-daily', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ count })
-    });
-
-    if (res.ok) {
-      const data = await res.json();
-      if (data.success && Array.isArray(data.posts)) {
-        const current = getLocalAgcPosts();
-        const merged = [...data.posts, ...current.filter(c => !data.posts.some((p: any) => p.id === c.id))];
-        saveLocalAgcPosts(merged);
-        return {
-          success: true,
-          newPosts: data.posts,
-          message: data.message || `${data.posts.length} berita viral hari ini berhasil diposting otomatis!`
-        };
-      }
-    }
-  } catch (err: any) {
-    console.warn('Server AGC generate failed, using client-side synthesizer:', err);
-  }
-
-  // Client-side fallback generator if server endpoint unavailable
-  const freshClientPosts = generateSyntheticTrendingPosts(count);
-  const current = getLocalAgcPosts();
-  const merged = [...freshClientPosts, ...current];
-  saveLocalAgcPosts(merged);
-
-  return {
-    success: true,
-    newPosts: freshClientPosts,
-    message: `${freshClientPosts.length} Berita viral trending berhasil diposting secara otomatis!`
-  };
+// Retained API for compatibility with existing callers; never calls the server or generates locally.
+export async function generateDailyAgcPosts(_count = 3): Promise<{ success: boolean; newPosts: AgcPost[]; message: string }> {
+  return { success: false, newPosts: [], message: 'Auto Post AGC dinonaktifkan permanen.' };
 }
 
 // Record view for AGC post

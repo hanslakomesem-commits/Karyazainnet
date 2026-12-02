@@ -5,6 +5,10 @@ on:
     paths:
       - 'server/**'
       - 'server.ts'
+      - 'src/utils/agcService.ts'
+      - 'src/components/AgcBlogView.tsx'
+      - 'src/components/AgcAutoPostModal.tsx'
+      - 'tests/agc-disabled.test.mjs'
       - 'src/components/GeminiHealthPanel.tsx'
       - 'src/components/AdminVerificationModal.tsx'
       - 'tests/gemini-key-manager.test.mjs'
@@ -21,5 +25,5 @@ jobs:
         with:
           node-version: '22'
       - run: npm ci --no-audit --no-fund
-      - run: node --test tests/gemini-key-manager.test.mjs
+      - run: node --test tests/gemini-key-manager.test.mjs tests/agc-disabled.test.mjs
       - run: npm run build

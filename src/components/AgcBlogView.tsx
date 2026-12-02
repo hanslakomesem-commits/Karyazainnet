@@ -37,9 +37,8 @@ import {
   Bookmark
 } from 'lucide-react';
 import { AgcPost, UserRole } from '../types';
-import { recordAgcView, deleteAgcPost, generateDailyAgcPosts } from '../utils/agcService';
+import { recordAgcView, deleteAgcPost } from '../utils/agcService';
 import { generateAgcArticleJsonLd } from '../utils/agcSeoEngine';
-import { AgcAutoPostModal } from './AgcAutoPostModal';
 import { AGC_DEEP_7000_ARTICLES } from '../data/agcDeepArticlesData';
 import { expandPostTo7000Words } from '../utils/agcDeepArticleGenerator';
 
@@ -66,9 +65,7 @@ export const AgcBlogView: React.FC<AgcBlogViewProps> = ({
   const [searchQuery, setSearchQuery] = useState('');
   const [selectedCategory, setSelectedCategory] = useState<string>('Semua');
   const [selectedPost, setSelectedPost] = useState<AgcPost | null>(null);
-  const [isAutoPostModalOpen, setIsAutoPostModalOpen] = useState(false);
   const [copiedLink, setCopiedLink] = useState(false);
-  const [isGeneratingInstant, setIsGeneratingInstant] = useState(false);
   const [showQualityGateModal, setShowQualityGateModal] = useState(false);
   const [showToc, setShowToc] = useState(true);
   const [currentPage, setCurrentPage] = useState(1);
@@ -163,20 +160,6 @@ export const AgcBlogView: React.FC<AgcBlogViewProps> = ({
     navigator.clipboard.writeText(window.location.href);
     setCopiedLink(true);
     setTimeout(() => setCopiedLink(false), 2000);
-  };
-
-  // Instant AGC auto-post
-  const handleInstantGenerate = async () => {
-    setIsGeneratingInstant(true);
-    try {
-      await generateDailyAgcPosts(2);
-      if (onRefreshPosts) onRefreshPosts();
-      alert('Berhasil membuat & menerbitkan artikel AGC baru dengan standar SEO 7.000 kata!');
-    } catch (e: any) {
-      alert('Gagal auto-post: ' + (e.message || 'Silakan periksa koneksi'));
-    } finally {
-      setIsGeneratingInstant(false);
-    }
   };
 
   // Reset/seed articles
@@ -310,7 +293,7 @@ export const AgcBlogView: React.FC<AgcBlogViewProps> = ({
 
           <div className="flex items-center gap-2 text-[10px] text-slate-500 font-normal">
             <span className="hidden md:inline">Template: <strong>Super SEO (Zain.net update berita Modified by Hanafi)</strong></span>
-            <span className="px-1.5 py-0.5 bg-emerald-100 text-emerald-800 rounded font-bold">AGC ACTIVE</span>
+            <span className="px-1.5 py-0.5 bg-slate-100 text-slate-600 rounded font-bold">AGC NONAKTIF</span>
           </div>
         </div>
 
@@ -327,14 +310,6 @@ export const AgcBlogView: React.FC<AgcBlogViewProps> = ({
 
           {/* Quick AGC Action Buttons in Header */}
           <div className="flex items-center gap-2 flex-wrap">
-            <button
-              onClick={() => setIsAutoPostModalOpen(true)}
-              className="px-3 py-1.5 bg-[#ea5e00] hover:bg-[#d45300] text-white font-bold text-xs rounded shadow flex items-center gap-1.5 transition-colors cursor-pointer"
-              title="Buka panel auto posting terjadwal"
-            >
-              <Zap className="w-3.5 h-3.5 fill-current" />
-              <span>Auto Post AGC</span>
-            </button>
             <button
               onClick={handleResetSeed7000}
               className="px-3 py-1.5 bg-[#f0f0f0] hover:bg-[#e0e0e0] text-[#333] border border-[#ccc] font-bold text-xs rounded flex items-center gap-1.5 transition-colors cursor-pointer"
@@ -800,14 +775,8 @@ export const AgcBlogView: React.FC<AgcBlogViewProps> = ({
                     <Flame className="w-10 h-10 text-orange-400 mx-auto mb-2" />
                     <h3 className="text-base font-bold text-[#444]">Belum Ada Postingan Yang Sesuai</h3>
                     <p className="text-xs text-[#777] mt-1">
-                      Coba cari dengan kata kunci lain atau gunakan tombol Auto Post AGC untuk mempublikasikan artikel baru.
+                      Coba cari dengan kata kunci lain. Auto Post AGC telah dinonaktifkan.
                     </p>
-                    <button
-                      onClick={handleInstantGenerate}
-                      className="mt-3 px-4 py-2 bg-[#ea5e00] text-white font-bold text-xs rounded"
-                    >
-                      Generate Artikel Sekarang
-                    </button>
                   </div>
                 ) : (
                   /* Post Loop (Simulates Blogger <b:loop values='data:posts' var='post'>) */
@@ -1067,16 +1036,7 @@ export const AgcBlogView: React.FC<AgcBlogViewProps> = ({
                 </div>
               </div>
 
-              <div className="pt-2 border-t border-[#d2e3fc] space-y-2">
-                <button
-                  onClick={handleInstantGenerate}
-                  disabled={isGeneratingInstant}
-                  className="w-full py-2 bg-[#ea5e00] hover:bg-[#ff5113] text-white font-bold text-xs rounded shadow flex items-center justify-center gap-1.5 transition-colors cursor-pointer disabled:opacity-50"
-                >
-                  <RefreshCw className={`w-3.5 h-3.5 ${isGeneratingInstant ? 'animate-spin' : ''}`} />
-                  <span>{isGeneratingInstant ? 'Sedang Memposting...' : '⚡ Generate 2 Artikel Baru'}</span>
-                </button>
-              </div>
+              <p className="pt-2 border-t border-[#d2e3fc] text-xs text-slate-600">Auto Post AGC nonaktif permanen.</p>
             </div>
 
           </aside>
@@ -1166,16 +1126,6 @@ export const AgcBlogView: React.FC<AgcBlogViewProps> = ({
         </div>
       )}
 
-      {/* Auto Post Controller Modal */}
-      <AgcAutoPostModal
-        isOpen={isAutoPostModalOpen}
-        onClose={() => setIsAutoPostModalOpen(false)}
-        onPostsGenerated={(newPosts) => {
-          if (onRefreshPosts) onRefreshPosts();
-        }}
-        onNavigateToAgcBlog={() => setIsAutoPostModalOpen(false)}
-        totalAgcPostsCount={posts.length}
-      />
     </div>
   );
 };

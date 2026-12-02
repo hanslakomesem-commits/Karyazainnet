@@ -57,7 +57,7 @@ import {
   type R2Config 
 } from './src/server/r2Service.ts';
 import { AGC_DEEP_7000_ARTICLES } from './src/data/agcDeepArticlesData.ts';
-import { generateProcedural7000WordArticle, expandPostTo7000Words } from './src/utils/agcDeepArticleGenerator.ts';
+import { expandPostTo7000Words } from './src/utils/agcDeepArticleGenerator.ts';
 // @ts-ignore
 import { hardCoverRouter } from './server/hardcover/router.mjs';
 import { journal7Router } from './server/journal7/router.ts';
@@ -3041,91 +3041,7 @@ function saveDiskAgcPosts(posts: any[]): void {
   try { fs.writeFileSync(UPLOAD_AGC_STORAGE_FILE, data, 'utf-8'); } catch (e) {}
 }
 
-function getProceduralDailyArticles(count = 3, now = Date.now(), todayStr = ''): any[] {
-  const curated = [
-    {
-      title: 'Agar Blog Bisa Menghasilkan Uang: Panduan Lengkap Dari Pemula Sampai Berhasil Gajian Rutin',
-      category: 'Bisnis & Blogging',
-      targetWords: 7180,
-      img: 'https://images.unsplash.com/photo-1499750310107-5fef28a66643?w=1200&auto=format&fit=crop&q=80'
-    },
-    {
-      title: 'Panduan Optimasi Struktur Template Blogspot Agar Super Ringan, Cepat, dan Cepat Diterima Google AdSense',
-      category: 'Teknologi & Blogging',
-      targetWords: 7110,
-      img: 'https://images.unsplash.com/photo-1460925895917-afdab827c52f?w=1200&auto=format&fit=crop&q=80'
-    },
-    {
-      title: 'Panduan Lengkap SEO On-Page untuk Blogger Pemula: Cara Masuk Halaman 1 Google Tanpa Ribet',
-      category: 'Teknologi & Blogging',
-      targetWords: 7080,
-      img: 'https://images.unsplash.com/photo-1551288049-bebda4e38f71?w=1200&auto=format&fit=crop&q=80'
-    },
-    {
-      title: 'Strategi Sukses Menghasilkan Uang dari Blog Lewat Program Afiliasi dan Sponsored Post Terpercaya',
-      category: 'Bisnis & Blogging',
-      targetWords: 7050,
-      img: 'https://images.unsplash.com/photo-1559526324-4b87b5e36e44?w=1200&auto=format&fit=crop&q=80'
-    }
-  ];
-
-  return curated.slice(0, count).map(t => generateProcedural7000WordArticle(t.title, t.category, t.targetWords, t.img));
-}
-
-async function generateDailyAgcViralPosts(count = 3): Promise<any[]> {
-  const ai = getAI();
-  const todayStr = new Date().toLocaleDateString('id-ID', { day: 'numeric', month: 'long', year: 'numeric' });
-  const now = Date.now();
-
-  let generatedArticles: any[] = [];
-
-  if (ai) {
-    const prompt = `Kamu adalah Penulis Redaksi Blogger & Tutorial StrukturKode ZAIN.NET.
-Gaya penulisan: ramah, santai, solutif, edukatif khas blogger tutorial Indonesia (seperti postingan "Agar blog bisa menghasilkan uang" di StrukturKode).
-Identifikasi ${count} topik tutorial blogging, teknologi web, SEO, atau bisnis konten digital yang paling diminati dan dicari pembaca hari ini (${todayStr}).
-Kembalikan format JSON valid berupa array object:
-[
-  {
-    "title": "Judul tutorial menarik, informatif, gaya blogger tutorial (misal: Panduan Lengkap Cara ..., Tips Ampuh ..., Rahasia Sukses ...)",
-    "category": "Bisnis & Blogging" | "Teknologi & Blogging" | "Edukasi & Tutorial" | "Gaya Hidup & Karir"
-  }
-]`;
-
-    try {
-      const res = await callGeminiWithFallback(ai, prompt);
-      if (res && res.text) {
-        let cleanText = res.text.trim();
-        if (cleanText.startsWith('```json')) {
-          cleanText = cleanText.replace(/^```json\s*/i, '').replace(/\s*```$/, '');
-        } else if (cleanText.startsWith('```')) {
-          cleanText = cleanText.replace(/^```\s*/i, '').replace(/\s*```$/, '');
-        }
-        const parsed = JSON.parse(cleanText);
-        if (Array.isArray(parsed) && parsed.length > 0) {
-          generatedArticles = parsed.slice(0, count).map(item => {
-            return generateProcedural7000WordArticle(
-              item.title,
-              item.category || 'Teknologi & AI',
-              7200
-            );
-          });
-        }
-      }
-    } catch (geminiErr) {
-      console.warn('Gemini trend discovery fallback to procedural:', geminiErr);
-    }
-  }
-
-  if (generatedArticles.length === 0) {
-    generatedArticles = getProceduralDailyArticles(count, now, todayStr);
-  }
-
-  const existingPosts = getDiskAgcPosts();
-  const updatedPosts = [...generatedArticles, ...existingPosts];
-  saveDiskAgcPosts(updatedPosts);
-
-  return generatedArticles;
-}
+// AGC generation permanently removed. Existing blog content remains available.
 
 // AGC API: Fetch all published AGC viral news
 app.get('/api/agc/posts', (req, res) => {
@@ -3145,8 +3061,8 @@ app.get('/api/agc/status', (req, res) => {
     const postsToday = posts.filter(p => p.publishedDate === todayStr || (p.publishedAt && (Date.now() - p.publishedAt) < 24 * 3600 * 1000)).length;
     return res.json({
       success: true,
-      active: true,
-      schedule: 'Setiap Hari (Otomatis)',
+      active: false,
+      schedule: 'Nonaktif permanen',
       postsToday,
       totalPosts: posts.length,
       lastUpdated: posts[0]?.publishedAt || Date.now()
@@ -3156,19 +3072,9 @@ app.get('/api/agc/status', (req, res) => {
   }
 });
 
-// AGC API: Generate and publish daily viral trending news
-app.post('/api/agc/generate-daily', async (req, res) => {
-  try {
-    const count = Number(req.body.count) || 3;
-    const newPosts = await generateDailyAgcViralPosts(count);
-    return res.json({
-      success: true,
-      posts: newPosts,
-      message: `${newPosts.length} Berita viral trending hari ini berhasil diposting secara otomatis!`
-    });
-  } catch (err: any) {
-    return res.status(500).json({ success: false, error: err.message });
-  }
+// Retired endpoint: stale browser bundles cannot trigger any AI or local generation.
+app.post('/api/agc/generate-daily', (_req, res) => {
+  return res.status(410).json({ success: false, error: 'Auto Post AGC dinonaktifkan permanen.', code: 'AGC_DISABLED' });
 });
 
 // AGC API: Increment view count
@@ -3226,27 +3132,7 @@ app.post('/api/agc/reset-seed', (req, res) => {
   }
 });
 
-// Background check: run on startup and every 4 hours
-function setupAgcDailyAutoPoster() {
-  const checkAndRun = async () => {
-    try {
-      const posts = getDiskAgcPosts();
-      const todayStr = new Date().toLocaleDateString('id-ID', { day: 'numeric', month: 'long', year: 'numeric' });
-      const hasTodayPost = posts.some(p => p.publishedDate === todayStr || (p.publishedAt && (Date.now() - p.publishedAt) < 24 * 3600 * 1000));
-      
-      if (!hasTodayPost || posts.length < 3) {
-        console.log('[AGC ENGINE] Memulai auto-posting berita viral trending harian secara otomatis...');
-        await generateDailyAgcViralPosts(3);
-        console.log('[AGC ENGINE] Berita viral harian berhasil diposting otomatis ke Blog AGC.');
-      }
-    } catch (e) {
-      console.warn('[AGC ENGINE] Auto-poster check warning:', e);
-    }
-  };
-
-  setTimeout(checkAndRun, 5000);
-  setInterval(checkAndRun, 4 * 60 * 60 * 1000);
-}
+// AGC scheduling permanently removed; no startup or recurring tasks.
 
 // =========================================================================
 // SEO & PUBLIC ACCESS: Sitemap, Robots, RSS, and SSR Meta Tag Injection
@@ -3972,7 +3858,7 @@ async function startServer() {
 
   app.listen(PORT, '0.0.0.0', () => {
     console.log(`ZAIN.NET Server running on http://localhost:${PORT}`);
-    setupAgcDailyAutoPoster();
+    console.log('[AGC ENGINE] Nonaktif permanen; tidak ada auto-posting atau panggilan Gemini dari AGC.');
     // Run background seeding asynchronously without delaying initial port binding
     setTimeout(async () => {
       try {

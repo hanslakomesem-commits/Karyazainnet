@@ -1,6 +1,6 @@
 import {hasArabic,normalizeArabicSource,extractArabicCover,compareArabicReads,orderPdfRow} from './arabic-ocr.js?v=5.1.1';
 import {abortIfNeeded} from './ocr-quality.js?v=5.0';
-import {recoverLocalTypography} from './ocr-typography.js?v=5.2.0';
+import {recoverLocalTypography} from './ocr-typography.js?v=5.3.0';
 /* ZAIN.NET • pembaca PDF & DOCX di perangkat pengguna. Tidak ada layanan OCR berbayar. */
 import {categorize,institutionLooksIncomplete} from './classifier.js?v=5.1.1';
 import {recognizeLocalResult, prepareOCRZones, setOCRProgress} from './ocr-fast.js?v=5.1.1';
@@ -69,7 +69,17 @@ async function localOCR(blob, tag='Foto', options={}) {
  abortIfNeeded(signal);
   if(options.preferGemini!==false){
    stage('Mengirim foto ke Gemini 3.1 Flash-Lite...');
-   return await readCoverWithGemini(blob,{onProgress:stage});
+   const result=await readCoverWithGemini(blob,{onProgress:stage});
+   if(result.judul&&!hasArabic(result.judul)&&!result.title_segments?.some(s=>s.italic)){
+    try{
+     abortIfNeeded(signal);stage('Memverifikasi bentuk italic judul Gemini secara lokal');
+     const {judul}=await prepareOCRZones(blob,{threshold:false,keys:['judul'],signal});
+     const zone=await recognizeLocalResult(judul,{lang:'ind+eng',signal,isPrepared:true,psm:'6'});
+     const checked=await recoverLocalTypography({...result,nama:'',warnings:[...(result.warnings||[])]},[zone],signal);
+     result.judul=checked.judul;result.title_segments=checked.title_segments;result.warnings=checked.warnings;
+    }catch(e){abortIfNeeded(signal);result.warnings=[...(result.warnings||[]),'Verifikasi visual italic lokal belum berhasil; periksa judul.'];}
+   }
+   return result;
   }
   if(lang.includes('ara')){
    stage('OCR Arab khusus: membaca halaman dengan model ara...');
@@ -150,7 +160,16 @@ async function localOCR(blob, tag='Foto', options={}) {
  if(detail)merged.warnings.push('Hasil zona harus diverifikasi. Deteksi italic dan ejaan/transliterasi dari foto belum dijamin oleh OCR lokal.');
  stage('Selesai menggabungkan hasil OCR dan pemeriksaan zona');
  stage('Memeriksa bentuk Q/O dan italic secara lokal');
- return recoverLocalTypography(merged,[zoneResults.judul,zoneResults.identitas,full],signal);
+ const checked=await recoverLocalTypography(merged,[zoneResults.judul,zoneResults.identitas,full],signal);
+ if(!zoneResults.judul&&checked.judul&&!checked.title_segments?.some(s=>s.italic)){
+  try{
+   abortIfNeeded(signal);stage('Memeriksa ulang bentuk huruf pada zona judul');
+   const {judul}=await prepareOCRZones(blob,{threshold:false,keys:['judul'],signal});
+   const zone=await recognizeLocalResult(judul,{lang,signal,isPrepared:true,psm:'6'});
+   return await recoverLocalTypography({...checked,warnings:checked.warnings.filter(w=>!w.startsWith('Italic belum dapat dikonfirmasi'))},[zone,full],signal);
+  }catch(e){abortIfNeeded(signal);checked.warnings.push('Pemeriksaan zona judul belum berhasil: '+String(e.message||e));}
+ }
+ return checked;
 }
 export async function readPhoto(file,options={}){return localOCR(file,'foto',options);}
 export async function readPDF(file,options={}){

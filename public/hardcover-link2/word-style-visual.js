@@ -15,24 +15,29 @@ export function wordMask(image,box){
  const w=r-l+1,h=b-t+1;
  if(w<5||h<7||w/h>40)return null;
  const ink=(x,y)=>gray(Math.max(l,Math.min(r,x)),Math.max(t,Math.min(b,y)))<th?1:0;
- const values=new Float32Array(W*H);
+ const values=new Float32Array(W*H),tones=new Float32Array(W*H);
+ const tone=(x,y)=>Math.max(0,Math.min(1,(hi-gray(Math.max(l,Math.min(r,x)),Math.max(t,Math.min(b,y))))/(hi-lo)));
  // Bilinear sample of the ink mask at four subpixel positions.
  for(let j=0;j<H;j++)for(let i=0;i<W;i++){
-  let sum=0;
+  let sum=0,shade=0;
   for(const u of [.25,.75])for(const v of [.25,.75]){
    const x=l+(i+u)*w/W-.5,y=t+(j+v)*h/H-.5,ix=Math.floor(x),iy=Math.floor(y),a=x-ix,c=y-iy;
    sum+=(1-a)*(1-c)*ink(ix,iy)+a*(1-c)*ink(ix+1,iy)+(1-a)*c*ink(ix,iy+1)+a*c*ink(ix+1,iy+1);
+   shade+=(1-a)*(1-c)*tone(ix,iy)+a*(1-c)*tone(ix+1,iy)+(1-a)*c*tone(ix,iy+1)+a*c*tone(ix+1,iy+1);
   }
-  values[j*W+i]=sum/4;
+  values[j*W+i]=sum/4;tones[j*W+i]=shade/4;
  }
  const density=values.reduce((a,b)=>a+b,0)/values.length;
- return density>.07&&density<.86?{values,aspect:w/h,height:h}:null;
+ return density>.07&&density<.86?{values,tones,aspect:w/h,height:h}:null;
 }
 export function wordShapeDistance(a,b){
  if(!a||!b)return Infinity;
  let diff=0;
  for(let i=0;i<a.values.length;i++)diff+=Math.abs(a.values[i]-b.values[i]);
- return diff/a.values.length+Math.min(.14,Math.abs(Math.log(a.aspect/b.aspect))*.12);
+ const binary=diff/a.values.length;
+ let gray=0;if(a.tones&&b.tones)for(let i=0;i<a.tones.length;i++)gray+=Math.abs(a.tones[i]-b.tones[i]);
+ const shape=a.tones&&b.tones?.length?Math.min(binary,gray/a.values.length):binary;
+ return shape+Math.min(.14,Math.abs(Math.log(a.aspect/b.aspect))*.12);
 }
 export function decideWordStyle(normal,italic){
  if(!Number.isFinite(normal)||!Number.isFinite(italic)||Math.min(normal,italic)>.31||Math.abs(normal-italic)<.045)return null;
@@ -59,11 +64,22 @@ export function createWordStyleMatcher(makeCanvas=()=>document.createElement('ca
   }
   cache.set(key,out);return out;
  }
- return {score(image,box,text){
+ return {score(image,box,text,variants=[]){
    if(!/^[\p{Script=Latin}\p{M}][\p{Script=Latin}\p{M}'’.-]{1,31}$/u.test(text))return null;
    const mask=wordMask(image,box);if(!mask)return null;
-   const normal=Math.min(Infinity,...templates(text,false).map(t=>wordShapeDistance(mask,t)));
-   const italic=Math.min(Infinity,...templates(text,true).map(t=>wordShapeDistance(mask,t)));
+   const evaluate=value=>[Math.min(Infinity,...templates(value,false).map(t=>wordShapeDistance(mask,t))),Math.min(Infinity,...templates(value,true).map(t=>wordShapeDistance(mask,t)))];
+   let [normal,italic]=evaluate(text);
+   // A missing dot or macron changes the aspect ratio of the entire word.
+   // Test alternative printed shapes only for the style decision, not spelling.
+   if(text.length<=18&&(decideWordStyle(normal,italic)==null||Math.min(normal,italic)>.24)){
+    const chars=Array.from(text);
+    const alternatives=[];
+    for(let i=0;i<chars.length;i++)for(const v of variants[i]||[]){
+     if(alternatives.length>=12)break;
+     if(v!==chars[i])alternatives.push(chars.map((c,j)=>i===j?v:c).join(''));
+    }
+    for(const value of alternatives){const [n,it]=evaluate(value);normal=Math.min(normal,n);italic=Math.min(italic,it);}
+   }
    return {normal,italic,style:decideWordStyle(normal,italic)};
   },close(){cache.clear();canvas.width=canvas.height=0;}};
 }
@@ -85,3 +101,19 @@ export function hocrItalicWords(hocr,Parser=globalThis.DOMParser){
  return out;
 }
 export const wordStyleKey=w=>[w.bbox?.x0,w.bbox?.y0,w.bbox?.x1,w.bbox?.y1].join(',')+'|'+String(w.text||'').normalize('NFC').trim();
+
+// Structured blocks can be missing on older Tesseract workers. hOCR is a
+// second source of word coordinates, even if it supplies no font information.
+export function hocrWordBoxes(hocr,Parser=globalThis.DOMParser){
+ if(typeof hocr!=='string'||!hocr||typeof Parser!=='function')return [];
+ try{
+  const dom=new Parser().parseFromString(hocr,'text/html');
+  return Array.from(dom.querySelectorAll('.ocrx_word')).flatMap(el=>{
+   const m=(el.getAttribute('title')||'').match(/\bbbox\s+(\d+)\s+(\d+)\s+(\d+)\s+(\d+)/i);
+   const text=String(el.textContent||'').normalize('NFC').trim();
+   if(!m||!text)return [];
+   const [x0,y0,x1,y1]=m.slice(1).map(Number);
+   return [{text,bbox:{x0,y0,x1,y1},is_italic:!!(el.closest('em,i')||el.querySelector('em,i'))}];
+  });
+ }catch{return [];}
+}

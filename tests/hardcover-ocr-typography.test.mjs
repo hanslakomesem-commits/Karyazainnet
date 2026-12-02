@@ -21,3 +21,27 @@ test('GOOD GOVERNANCE retains word-level italic with original line layout',()=>{
  assert.equal(got.text,'PENERAPAN GOOD GOVERNANCE DALAM SISTEM\nPENGELOLAAN DANA');
  assert.deepEqual(got.segments.filter(s=>s.italic).map(s=>s.text),['GOOD GOVERNANCE']);
 });
+
+import {mergeTypography} from '../public/hardcover-link2/ocr-typography.js';
+test('marks in OCR title mismatch do not prevent italic recovery for the entire word',()=>{
+ const title='SEDIH DALAM AL-QUR’AN (ANALISIS TERM HUZN PERSPEKTIF\nTEMATIK ABD AL-HAYY AL-FARMAWI)';
+ const tokens=title.split(/\s+/).map(original=>({original}));
+ tokens[5]={original:'ḤUZN',italic:true};tokens[9]={original:'AL-FARMĀWĪ)'};
+ // use actual matching token positions independent of line breaks
+ const words=title.split(/\s+/).map(original=>original==='HUZN'?{original:'ḤUZN',italic:true}:original==='AL-FARMAWI)'?{original:'AL-FARMĀWĪ)'}:{original});
+ const result=applyVisualWords(title,words,{italic:true});
+ assert.ok(result);
+ assert.deepEqual(result.segments.filter(s=>s.italic).map(s=>s.text),['ḤUZN']);
+ assert.match(result.text,/AL-FARMĀWĪ\)/);
+});
+test('preserve explicit source marks and styles even when other OCR reading lacks marks',()=>{
+ const original='TERM ḤUZN AL-FARMĀWĪ';
+ const got=mergeTypography(original,[{text:'TERM ',italic:false},{text:'ḤUZN',italic:true},{text:' AL-FARMĀWĪ',italic:false}],{text:'TERM HUZN AL-FARMAWI',segments:[{text:'TERM HUZN AL-FARMAWI',italic:false}]});
+ assert.equal(got.text,original);
+ assert.deepEqual(got.segments.filter(s=>s.italic).map(s=>s.text),['ḤUZN']);
+});
+test('conflicting spelling does not suppress otherwise aligned italic positions',()=>{
+ const got=mergeTypography('TERM HUZN AL-FARMAWI',[],{text:'TERM HUZN AL-FARMAWI',segments:[{text:'TERM ',italic:false},{text:'ḤUZN',italic:true},{text:' AL-FARMĀWĪ',italic:false}]});
+ assert.equal(got.text,'TERM HUZN AL-FARMAWI');
+ assert.deepEqual(got.segments.filter(s=>s.italic).map(s=>s.text),['HUZN']);
+});

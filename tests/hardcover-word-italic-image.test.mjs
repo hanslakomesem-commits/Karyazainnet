@@ -23,3 +23,15 @@ test('actual rasterized bold-italic word shapes without OCR character boxes',()=
   }
  }finally{matcher.close();}
 });
+
+test('short transliterated italic word and nearby upright text in raster image',()=>{
+ const matcher=createWordStyleMatcher(()=>createCanvas(100,100));
+ try{
+  for(const [word,ocr,it,variants] of [['ḤUZN','HUZN',true,[['Ḥ'],[],['Ẓ','Ż'],[]]],['TERM','TERM',false,[]],['PERSPEKTIF','PERSPEKTIF',false,[]]]){
+   const canvas=createCanvas(240,46),ctx=canvas.getContext('2d');
+   ctx.fillStyle='white';ctx.fillRect(0,0,240,46);ctx.fillStyle='black';ctx.font=(it?'italic ':'normal ')+'bold 20px "Liberation Serif"';ctx.fillText(word,8,29);
+   const result=matcher.score(ctx.getImageData(0,0,240,46),{x0:0,y0:0,x1:240,y1:46},ocr,variants);
+   assert.equal(result?.style,it,word+': '+JSON.stringify(result));
+  }
+ }finally{matcher.close();}
+});

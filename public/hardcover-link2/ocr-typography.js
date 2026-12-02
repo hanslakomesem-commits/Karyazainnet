@@ -1,4 +1,4 @@
-import {createWordStyleMatcher,hocrItalicWords,wordStyleKey} from './word-style-visual.js?v=5.2.0';
+import {createWordStyleMatcher,hocrItalicWords,wordStyleKey,hocrWordBoxes} from './word-style-visual.js?v=5.3.0';
 import {TRANSLIT_GROUPS,AMBIGUOUS_GROUPS,translitVariants,chooseVisualVariant,allowedTitleCorrection,abortIfNeeded} from './ocr-quality.js?v=5.0';
 /** Local visual verification. No network, no dictionary-based substitution.
  * OCR bounding boxes are essential; uncertain matches leave source text unchanged.
@@ -8,6 +8,7 @@ const N=24;
 const fonts=['Times New Roman','Georgia','Arial','serif'];
 const STEM=/^[BEFHIKLMNPRTbdhiklmnprtu]$/u;
 const clean=s=>String(s??'').normalize('NFC').trim();
+const baseText=s=>clean(s).normalize('NFD').replace(/\p{M}/gu,'').toUpperCase();
 export function ocrWords(data){
  const out=[];
  function visit(node,depth=0){
@@ -17,7 +18,7 @@ export function ocrWords(data){
   if(Array.isArray(node.words)){out.push(...node.words.filter(w=>w?.bbox&&clean(w.text)));return;}
   for(const k of ['blocks','paragraphs','lines'])visit(node[k],depth+1);
  }
- visit(data);return out;
+ visit(data);return out.length?out:hocrWordBoxes(data?.hocr);
 }
 export function decideQO(original,q,o){
  if(!/^[QOqo]$/.test(original)||!Number.isFinite(q)||!Number.isFinite(o))return original;
@@ -80,6 +81,9 @@ export function applyVisualWords(value,words,{italic=false}={}){
  const text=String(value??'');const tokens=[...text.matchAll(/\S+/gu)];if(!tokens.length)return null;
  const starts=[];
  for(let i=0;i<=words.length-tokens.length;i++)if(tokens.every((t,j)=>clean(t[0])===clean(words[i+j].original)))starts.push(i);
+ if(!starts.length){
+  for(let i=0;i<=words.length-tokens.length;i++)if(tokens.every((t,j)=>baseText(t[0])===baseText(words[i+j].original)))starts.push(i);
+ }
  if(starts.length!==1){
   if(starts.length>1)return null;
   // Recover uniquely aligned character streams when OCR merely splits or joins a word.
@@ -173,7 +177,7 @@ export async function inspectOCRTypography(ocr,signal){
    const explicit=word.is_italic===true||word.isItalic===true||/(?:italic|oblique|kursiv)/iu.test(font)||hocrStyles.has(wordStyleKey(word));
    // Evaluate complete words in the cover heading region, including GOOD (G/O/D
    // have no votes in the older stem-only classifier). No symbol boxes required.
-   const wordEvidence=wi<100?wordMatcher.score(image,word.bbox,original):null;
+   const wordEvidence=wi<100?wordMatcher.score(image,word.bbox,original,chars.map(ch=>translitVariants(ch).filter(c=>c!==ch))):null;
    const visual=wordEvidence?.style;
    const glyphWhole=decideItalic(votes);
    const positive=italicMask.filter(x=>x===true).length,negative=italicMask.filter(x=>x===false).length;
@@ -193,9 +197,23 @@ export async function recoverLocalTypography(data,sources,signal){
   abortIfNeeded(signal);
   try{const words=await inspectOCRTypography(source,signal);if(words.length)candidates.push(words);}catch(e){warnings.push('Pemeriksaan visual lokal belum tersedia: '+String(e.message||e));}
  }
- const select=(value,italic)=>{const matches=candidates.map(words=>applyVisualWords(value,words,{italic})).filter(Boolean);if(!matches.length)return null;matches.sort((a,b)=>italic?(b.italicWords-a.italicWords||a.uncertain-b.uncertain):(a.uncertain-b.uncertain));const best=matches[0];if(matches.some(m=>m.text!==best.text)){warnings.push('Pembacaan karakter antar zona berbeda; teks OCR utama dipertahankan untuk pemeriksaan.');return null;}return best;};
+ const select=(value,italic)=>{
+  const matches=candidates.map(words=>applyVisualWords(value,words,{italic})).filter(Boolean);
+  if(!matches.length)return null;
+  matches.sort((a,b)=>italic?(b.italicWords-a.italicWords||a.uncertain-b.uncertain):(a.uncertain-b.uncertain));
+  const best=matches[0];
+  if(matches.some(m=>m.text!==best.text)){
+   warnings.push('Pembacaan karakter antar zona berbeda; ejaan utama dipertahankan, bukti italic tetap diperiksa.');
+   if(!italic)return null;
+   // Typography is independent of spelling corrections; project formatting only
+   // when the same character positions can be established.
+   const projection=mergeTypography(value,[],{...best,text:value});
+   return {...best,text:projection.text,segments:projection.segments,changes:0};
+  }
+  return best;
+ };
  const title=select(data.judul,true),name=select(data.nama,false);
- if(title){data.judul=title.text;data.title_segments=title.segments;if(title.italicWords)warnings.push('OCR lokal: '+title.italicWords+' kata judul terindikasi italic berdasarkan bentuk huruf/metadata OCR. Periksa hasil miring.');}
+ if(title){const preserved=mergeTypography(data.judul,data.title_segments,title);data.judul=preserved.text;data.title_segments=preserved.segments;if(title.italicWords)warnings.push('OCR lokal: '+title.italicWords+' kata judul terindikasi italic berdasarkan bentuk huruf/metadata OCR. Periksa hasil miring.');}
  if(name)data.nama=name.text;
  const changes=(title?.changes||0)+(name?.changes||0),uncertain=(title?.uncertain||0)+(name?.uncertain||0);
  if(changes)warnings.push('OCR lokal: '+changes+' kata dikoreksi Q/O atau transliterasi berdasarkan bukti visual. Cocokkan dengan foto asli.');
@@ -204,4 +222,25 @@ export async function recoverLocalTypography(data,sources,signal){
  if(!title?.italicWords)warnings.push('Italic belum dapat dikonfirmasi otomatis; periksa kata miring secara manual.');
  abortIfNeeded(signal);
  return data;
+}
+
+// Preserve explicit source styles and never strip an existing diacritic.
+// New italic evidence is additive, but only on positions aligned to the title.
+export function mergeTypography(original,originalSegments,visual){
+ const text=String(original||'');
+ const old=Array.from(text), proposed=Array.from(visual?.text||'');
+ const flatten=segments=>segments.flatMap(s=>Array.from(s.text||'',ch=>({ch,italic:s.italic===true})));
+ const previous=flatten(Array.isArray(originalSegments)?originalSegments:[]);
+ const fresh=flatten(visual?.segments||[]);
+ const compatible=(a,b)=>a.length===b.length&&a.every((ch,i)=>baseText(ch)===baseText(b[i])||allowedTitleCorrection(ch,b[i]));
+ const styleOk=compatible(old,fresh.map(x=>x.ch));
+ const spellingOk=compatible(old,proposed);
+ const oldOk=previous.map(x=>x.ch).join('')===text;
+ const segments=[];
+ for(let i=0;i<old.length;i++){
+  const ch=spellingOk&&allowedTitleCorrection(old[i],proposed[i])?proposed[i]:old[i];
+  const italic=(oldOk&&previous[i].italic)||(styleOk&&fresh[i].italic);
+  if(segments.at(-1)?.italic===!!italic)segments.at(-1).text+=ch;else segments.push({text:ch,italic:!!italic});
+ }
+ return {text:segments.map(s=>s.text).join(''),segments};
 }

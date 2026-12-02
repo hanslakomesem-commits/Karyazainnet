@@ -1,7 +1,7 @@
 /** Menu 12 Link 2: OCR gambar cover. API key hanya digunakan di Render. */
 import { Router, type Request, type Response } from 'express';
 import {createManagedGemini,hasGeminiCredentials} from '../gemini/keyManager.mjs';
-import { createClient } from '@supabase/supabase-js';
+
 
 export const hardcoverCoverOcrRouter = Router();
 const recent = new Map<string, { count: number; resetAt: number; active: number }>();
@@ -194,25 +194,11 @@ async function detectVisualFormatting(client: any, images: GeminiImagePart[], ti
 
 hardcoverCoverOcrRouter.post('/read', async (req: Request, res: Response) => {
   res.setHeader('Cache-Control', 'no-store, private');
-  const bearer = (req.get('Authorization') || '').match(/^Bearer\s+(.+)$/i)?.[1];
-  if (!bearer) return res.status(401).json({ error: 'Sesi Supabase diperlukan untuk pembacaan cover.' });
-  const supabaseUrl = process.env.SUPABASE_URL || process.env.VITE_SUPABASE_URL || 'https://pxseiytikiulxincoolh.supabase.co';
-  const anonKey = process.env.SUPABASE_ANON_KEY || process.env.VITE_SUPABASE_ANON_KEY;
-  if (!anonKey) return res.status(503).json({ error: 'Konfigurasi autentikasi server belum tersedia.' });
-  let userId = '';
-  try {
-    const supabase = createClient(supabaseUrl, anonKey, { auth: { persistSession: false, autoRefreshToken: false } });
-    const { data, error } = await supabase.auth.getUser(bearer);
-    if (error || !data.user) return res.status(401).json({ error: 'Sesi sudah berakhir. Silakan login kembali.' });
-    if (data.user.app_metadata?.academic_role !== 'admin') return res.status(403).json({ error: 'OCR cover khusus admin ZAIN.NET.' });
-    userId = data.user.id;
-  } catch {
-    return res.status(503).json({ error: 'Verifikasi login sedang tidak tersedia.' });
-  }
+  const userId = 'isolated-test'; // Protected by server-level test-token middleware.
   // Browser hanya mengirim foto asli; semua perangkat dinormalisasi dengan proses server yang sama.
   const full = getImage(req.body?.imageBase64, req.body?.mimeType, 35_000_000);
   if (!full) return res.status(400).json({ error: 'Foto asli tidak valid atau melebihi batas 25 MB. Gunakan JPG/PNG/WebP.' });
-  if (!hasGeminiCredentials()) return res.status(503).json({ error: 'Layanan Gemini belum dikonfigurasi di Render.' });
+  if (!hasGeminiCredentials()) return res.status(503).json({ error: 'GEMINI_API_KEY belum dikonfigurasi pada server pengujian.' });
   const now = Date.now();
   const counter = recent.get(userId) || { count: 0, resetAt: now + 15 * 60_000, active: 0 };
   if (now > counter.resetAt) { counter.count = 0; counter.resetAt = now + 15 * 60_000; }

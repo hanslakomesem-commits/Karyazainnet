@@ -1,8 +1,7 @@
 /** Menu 12 Link 2: reconstruction of an unfamiliar university cover from its scan.
  * OCR and geometry only. Rendering is local, original image is never persisted here. */
 import { Router, type Request, type Response } from 'express';
-import { GoogleGenAI } from '@google/genai';
-import { createClient } from '@supabase/supabase-js';
+import {createManagedGemini,hasGeminiCredentials} from '../gemini/keyManager.mjs';
 
 export const hardcoverCustomLayoutRouter = Router();
 const rate = new Map<string, { count: number, until: number, running: number }>();
@@ -35,24 +34,12 @@ function parseResult(value: string) {
 
 hardcoverCustomLayoutRouter.post('/analyze', async (req: Request, res: Response) => {
   res.set('Cache-Control', 'private, no-store');
-  const token = (req.get('Authorization') || '').match(/^Bearer\s+(.+)$/i)?.[1];
-  if (!token) return res.status(401).json({ error: 'Masuk sebagai admin ZAIN.NET terlebih dahulu.' });
-  const url = process.env.SUPABASE_URL || process.env.VITE_SUPABASE_URL || 'https://pxseiytikiulxincoolh.supabase.co';
-  const key = process.env.SUPABASE_ANON_KEY || process.env.VITE_SUPABASE_ANON_KEY;
-  if (!key) return res.status(503).json({error: 'Autentikasi server belum siap.'});
-  let userId = '';
-  try {
-    const supabase = createClient(url, key, {auth: {persistSession: false, autoRefreshToken: false}});
-    const {data, error} = await supabase.auth.getUser(token);
-    if (error || !data.user) return res.status(401).json({error: 'Sesi berakhir. Login kembali.'});
-    if (data.user.app_metadata?.academic_role !== 'admin') return res.status(403).json({error: 'Mode Custom Scan khusus admin.'});
-    userId = data.user.id;
-  } catch { return res.status(503).json({error:'Tidak dapat memverifikasi sesi.'}); }
+  const userId = 'isolated-test'; // Protected by server-level test-token middleware.
   const image = req.body?.imageBase64;
   if (typeof image !== 'string' || image.length < 100 || image.length > MAX_B64 || !/^[\w+/]+={0,2}$/.test(image)) return res.status(400).json({error:'Gambar scan tidak valid / terlalu besar.'});
   const mime = req.body?.mimeType;
   if (!['image/png','image/jpeg','image/webp'].includes(mime)) return res.status(400).json({error:'Gunakan JPG, PNG atau WebP.'});
-  if (!process.env.GEMINI_API_KEY) return res.status(503).json({error:'Gemini API belum diatur di Render.'});
+  if (!hasGeminiCredentials()) return res.status(503).json({error:'GEMINI_API_KEY belum diatur pada server pengujian.'});
   const now = Date.now(), current = rate.get(userId) || {count:0, until:now+900000,running:0};
   if (now > current.until) { current.count=0;current.until=now+900000; }
   if (current.running >= 1 || current.count >= 12) return res.status(429).json({error:'Batas penggunaan Custom Scan tercapai. Coba kembali nanti.'});
@@ -64,7 +51,7 @@ Koordinat x,y,w,h dalam skala 0..1000 dari tepi foto yang benar-benar berisi sam
 Semua logo/gambar (bukan teks) masuk images dengan kind='logo' atau 'ornament' serta kotak posisi yang pas; jangan tulis ulang logo sebagai teks. Jangan menggambar logo baru.
 Tulis transkripsi teks lengkap per baris ke full_text, supaya bisa diaudit dengan semua blok teks. Jika ada kata yang samar, catat pada unclear (jangan mengarang). Jangan membuat halaman belakang atau punggung dari gambar depan.
 Keluarkan HANYA JSON tanpa markdown: {"blocks":[{"text":"...","x":100,"y":120,"w":800,"h":36,"size":12,"bold":true,"italic":false,"underline":false,"align":"center","color":"#111111"}],"images":[{"kind":"logo","x":400,"y":540,"w":200,"h":200}],"full_text":"BARIS 1\\nBARIS 2","unclear":[]}.`;
-    const ai = new GoogleGenAI({apiKey: process.env.GEMINI_API_KEY, httpOptions: {timeout: 55_000}});
+    const ai = createManagedGemini({httpOptions:{timeout:55_000}});
     const result = await ai.models.generateContent({model:'gemini-3.1-flash-lite', contents:{parts:[{inlineData:{mimeType:mime,data:image}}, {text:prompt}]},config:{responseMimeType:'application/json',temperature:0}});
     if (!result.text) return res.status(502).json({error:'Hasil OCR kosong.'});
     const layout = parseResult(result.text);

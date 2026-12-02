@@ -1,19 +1,13 @@
 import {getAutomaticUnicodeFonts,getAutomaticUnicodeRegular} from './font-unicode.js';
 const $=id=>document.getElementById(id);
-const API='https://zainnet-api.onrender.com/api/hardcover-custom-layout/analyze';
-const TOKEN_KEY='sb-pxseiytikiulxincoolh-auth-token';
+import {testToken as token} from './test-access.js';
+const API='/api/hardcover-custom-layout/analyze';
 let source=null,layout=null,selected=-1,pdfURL=null;
 const state=()=>layout?.blocks||[];
 function message(text,isError=false){const el=$('message');el.textContent=text;el.className='warn'+(isError?' error':'');}
 const hideMessage=()=>{$('message').classList.add('hidden');};
 const norm=(x)=>String(x??'').normalize('NFC');
 const percent=v=>Math.max(0,Math.min(100,Number(v)||0));
-function token(){
-  let a=null;try{a=JSON.parse(localStorage.getItem(TOKEN_KEY)||'null');}catch{}
-  const v=a?.access_token||a?.currentSession?.access_token;
-  if(!v)throw Error('Login Supabase admin diperlukan. Buka menu dari website ZAIN.NET setelah login.');
-  return v;
-}
 function getImage(url){return new Promise((resolve,reject)=>{const img=new Image();img.onload=()=>resolve(img);img.onerror=()=>reject(Error('Tidak dapat membuka gambar.'));img.src=url;});}
 function canvasData(canvas,quality=.88){return canvas.toDataURL('image/jpeg',quality);}
 function canvasFor(img,max=2400){const scale=Math.min(1,max/Math.max(img.naturalWidth||img.width,img.naturalHeight||img.height));const c=document.createElement('canvas');c.width=Math.round(img.width*scale);c.height=Math.round(img.height*scale);c.getContext('2d').drawImage(img,0,0,c.width,c.height);return c;}

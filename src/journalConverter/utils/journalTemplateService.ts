@@ -96,6 +96,9 @@ export async function buildTemplateArticleWord(
 ): Promise<TemplateBuildResult> {
   const journal=findJournalMaster(templateId);
   if(!journal)throw Error('Jurnal tidak dikenal.');
+  if(journal.abstractLanguage!=='id-only'&&(!article.abstract.abstrakEnglish?.trim()||!article.abstract.keywordsEnglish?.length)){
+    return {blob:await buildJournalDocx(article),warnings:['Draf format standar: Abstract/Keywords Inggris belum lengkap sehingga ketentuan jurnal '+journal.name+' belum terpenuhi. Lengkapi sebelum menerapkan master jurnal atau publikasi.']};
+  }
   const result=await applyJournalMasterToWord(await buildJournalDocx(article,{allowMissingEnglish:journal.abstractLanguage==='id-only'}), templateId, {
     titleEn, title: article.metadata.judul || '', author: article.metadata.nama || '',
     affiliation: [article.metadata.prodi, article.metadata.instansi].filter(Boolean).join(', '),

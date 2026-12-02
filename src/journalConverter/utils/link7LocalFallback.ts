@@ -53,7 +53,7 @@ export async function buildLink7LocalFallback(input:SkripsiInput,options:{transl
  applyTranslation(result.article);
  let pageCount:number|null=null;
  const target=Math.max(8,Math.min(30,input.targetLengthPages||18));
- if(options.measure&&(result.article.abstract.abstrakEnglish?.trim()||options.allowMissingEnglish)){
+ if(options.measure){
   let best:{result:typeof result;pages:number}|undefined;
   for(let attempt=0;attempt<3;attempt++){
    try{
@@ -80,8 +80,8 @@ export async function buildLink7LocalFallback(input:SkripsiInput,options:{transl
  if(!article.abstract.abstrakIndo?.trim())missing.push('abstrak Indonesia');
  if(!article.daftarPustaka.length)missing.push('daftar pustaka');
  if(missing.length)throw Error('Bagian sumber belum lengkap: '+missing.join(', ')+'. Mesin lokal tidak membuat isi rekaan.');
- if(!article.abstract.abstrakEnglish?.trim()&&!options.allowMissingEnglish)warnings.push('Abstract Inggris belum tersedia. Gunakan Edit Abstract (EN) jika penerjemah cadangan tidak dapat diakses.');
- if(!article.abstract.keywordsIndo?.length||(!options.allowMissingEnglish&&!article.abstract.keywordsEnglish?.length))warnings.push('Kata kunci yang tidak tersedia pada sumber harus dilengkapi manual.');
+ if(!article.abstract.abstrakEnglish?.trim()&&!options.allowMissingEnglish){article.abstract.abstrakEnglish='';article.abstract.keywordsEnglish=[];warnings.push('Penerjemah cadangan belum menghasilkan Abstract Inggris. Artikel tetap dapat diunduh tanpa Abstract dan Keywords Inggris. Lengkapi sebelum publikasi jika diwajibkan jurnal.');}
+ if(!article.abstract.keywordsIndo?.length||(!!article.abstract.abstrakEnglish?.trim()&&!article.abstract.keywordsEnglish?.length))warnings.push('Kata kunci yang tidak tersedia pada sumber harus dilengkapi manual.');
  if(/\[\^\d+\]/.test([article.abstract.abstrakIndo,article.abstract.abstrakEnglish,...article.daftarPustaka].join('\n')))throw Error('Footnote pada abstrak/daftar pustaka memerlukan penanganan native Link 6; jangan ekspor dengan posisi yang hilang.');
  validateLocalMarkers(body,article.footnotes);
  return {article,pageCount,warnings:[...new Set([...warnings,...result.warnings])],sourceFootnotes:source.sourceFootnotes||{}};

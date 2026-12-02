@@ -37,3 +37,21 @@ export function repairGeneratedBody(text: string, section: string): string {
 export function assertArticleBodyStructure(article: {pendahuluan:string;metode:string;hasil:string;pembahasan:string;kesimpulan:string}): void {
   for(const key of ['pendahuluan','metode','hasil','pembahasan','kesimpulan'] as const) assertNoMisplacedAbstract(article[key],key);
 }
+
+// Remove thesis chapter labels, not research paragraphs or their native footnote markers.
+const thesisResultsHeading=String.raw`(?:PAPARAN\s+DATA\s*[,;]?\s*(?:DAN\s+)?TEMUAN\s+PENELITIAN\s*[,;]?\s*(?:DAN|&)\s+PEMBAHASAN)`;
+const headingPrefix=String.raw`(?:#{1,6}\s*)?(?:\*{1,3}\s*)?(?:(?:BAB\s+(?:IV|4)\s*[.:\-–—]?\s*)|(?:[A-E][.)]\s*))?`;
+export function isThesisResultsHeading(text:string):boolean{
+ return new RegExp('^\\s*'+headingPrefix+thesisResultsHeading+'\\s*(?:\\*{1,3})?\\s*[:.\\-–—]?\\s*$','i').test(text);
+}
+export function cleanThesisResultsHeading(text:string):string{
+ const value=String(text||'');
+ // Handle standalone lines (including wrapped headings), and a heading merged with a known prose opener.
+ const pattern=new RegExp('^\\s*'+headingPrefix+thesisResultsHeading+'\\s*(?:\\*{1,3})?\\s*[:.\\-–—]?\\s*(?=$|\\r?\\n|(?:Berdasarkan\\s+(?:hasil|data|temuan)|Hasil\\s+penelitian\\s+(?:menunjukkan|ini)|Penelitian\\s+ini)\\b)','i');
+ let result=value.replace(pattern,'').trimStart();
+ result=result.split(/\r?\n/).filter(line=>!isThesisResultsHeading(line)).join('\n').trim();
+ return result;
+}
+export function cleanArticleResults<T extends {hasil:string;pembahasan:string}>(article:T):T{
+ return {...article,hasil:cleanThesisResultsHeading(article.hasil),pembahasan:cleanThesisResultsHeading(article.pembahasan)};
+}

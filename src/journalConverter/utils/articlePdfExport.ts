@@ -1,4 +1,4 @@
-import { assertArticleBodyStructure } from '../../lib/articleStructureGuard';
+import { assertArticleBodyStructure, cleanArticleResults } from '../../lib/articleStructureGuard';
 /** ZAINNET_LINK7_ZIP5_20261111 — Article PDF, not a renamed DOCX. */
 import { jsPDF } from 'jspdf';
 import type { JournalArticle } from '../types/journal';
@@ -19,6 +19,7 @@ const clean = (value: unknown): string => String(value ?? '')
  *  Its pagination/footnote position can differ from the DOCX export.
  */
 export function buildArticlePdf(article: JournalArticle): Blob {
+  article=cleanArticleResults(article);
   assertArticleBodyStructure(article);
   const doc = new jsPDF({ format: 'a4', unit: 'mm', orientation: 'portrait', compress: true });
   const margin = 30;
@@ -67,7 +68,7 @@ export function buildArticlePdf(article: JournalArticle): Blob {
   heading('ABSTRAK');
   writeText(article.abstract?.abstrakIndo);
   writeText(`Kata kunci: ${(article.abstract?.keywordsIndo || []).join(', ')}`);
-  if (article.abstract?.abstrakEnglish) {
+  if (article.abstract?.abstrakEnglish?.trim()) {
     heading('ABSTRACT');
     writeText(article.abstract.abstrakEnglish);
     writeText(`Keywords: ${(article.abstract?.keywordsEnglish || []).join(', ')}`);

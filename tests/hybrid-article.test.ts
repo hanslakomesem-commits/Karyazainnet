@@ -58,3 +58,25 @@ test('do not delete research data merely because it mentions a university or yea
  const paragraph='Penelitian ini dilakukan di Universitas pada 2026 dengan 30 peserta.';
  assert.equal(cleanLocalAbstract([paragraph],'Nama Penulis').body,paragraph);
 });
+
+import {cleanThesisResultsHeading,isThesisResultsHeading} from '../src/lib/articleStructureGuard';
+test('Ela: remove only the thesis chapter title, preserve actual findings and native footnote markers',()=>{
+ const heading='PAPARAN DATA, TEMUAN PENELITIAN DAN PEMBAHASAN';
+ const body='Berdasarkan hasil penelitian, siswa kelas 3 mengikuti kegiatan pembelajaran.[^1]';
+ assert.ok(isThesisResultsHeading(heading));
+ assert.equal(cleanThesisResultsHeading(heading+'\n\n'+body),body);
+ assert.equal(cleanThesisResultsHeading('BAB IV\n'+heading+'\n'+body),body);
+ assert.equal(cleanThesisResultsHeading(heading+' '+body),body);
+ const legitimate='Peneliti menyusun paparan data, temuan penelitian dan pembahasan berdasarkan hasil observasi.';
+ assert.equal(cleanThesisResultsHeading(legitimate),legitimate);
+ assert.equal(cleanThesisResultsHeading('Paragraf pertama.\n'+heading+'\n'+body),'Paragraf pertama.\n'+body);
+});
+test('English abstract unavailable: standard Word exports without blank English headings',async()=>{
+ const article={id:'local',createdAt:new Date().toISOString(),extractive:true,metadata:{judul:'Judul penelitian',nama:'Mahasiswa',prodi:'PGMI',email:''},abstract:{abstrakIndo:'Abstrak penelitian asli.',abstrakEnglish:'',keywordsIndo:['penelitian'],keywordsEnglish:[]},pendahuluan:'Pendahuluan asli.',metode:'Metode asli.',hasil:'PAPARAN DATA, TEMUAN PENELITIAN DAN PEMBAHASAN\nBerdasarkan hasil penelitian, siswa aktif.[^1]',pembahasan:'Pembahasan asli.',kesimpulan:'Kesimpulan asli.',daftarPustaka:['Penulis. Buku. Kota: Penerbit, 2020.'],footnotes:[{id:'source_1',number:1,sectionId:'hasil',text:'Penulis. Buku. Kota: Penerbit, 2020, 12.'}]};
+ const blob=await buildJournalDocx(article);
+ const zip=await JSZip.loadAsync(await blob.arrayBuffer());
+ const xml=await zip.file('word/document.xml')!.async('string');
+ assert.doesNotMatch(xml,/>ABSTRACT<|>Keywords:|PAPARAN DATA, TEMUAN PENELITIAN DAN PEMBAHASAN/);
+ assert.match(xml,/Berdasarkan hasil penelitian/);
+ assert.match(xml,/w:footnoteReference[^>]+w:id="1"/);
+});

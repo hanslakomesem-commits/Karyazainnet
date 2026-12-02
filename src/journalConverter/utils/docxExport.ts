@@ -1,4 +1,4 @@
-import { assertArticleBodyStructure } from '../../lib/articleStructureGuard';
+import { assertArticleBodyStructure, cleanArticleResults } from '../../lib/articleStructureGuard';
 import {markedParagraphParts,validateLocalMarkers} from '../../lib/hybridArticle';
 import {
   Document,
@@ -34,6 +34,7 @@ function sanitizeXmlText(str: string | undefined | null): string {
  * Standard: Times New Roman 12pt, 1.5 Line Spacing, 3cm Margins, Native Page Footnotes.
  */
 export async function buildJournalDocx(article: JournalArticle, options:{allowMissingEnglish?:boolean}={}): Promise<Blob> {
+  article=cleanArticleResults(article);
   assertArticleBodyStructure(article);
   const {
     metadata,
@@ -46,7 +47,7 @@ export async function buildJournalDocx(article: JournalArticle, options:{allowMi
     daftarPustaka,
     footnotes,
   } = article;
-  if(article.extractive){if(!options.allowMissingEnglish&&!abstract?.abstrakEnglish?.trim())throw Error('Abstract Inggris belum tersedia. Lengkapi melalui penerjemah cadangan atau Edit Abstract (EN) sebelum ekspor.');validateLocalMarkers({pendahuluan,metode,hasil,pembahasan,kesimpulan},footnotes||[]);}
+  if(article.extractive){validateLocalMarkers({pendahuluan,metode,hasil,pembahasan,kesimpulan},footnotes||[]);}
 
   // Helper to convert footnote text with *Judul Buku* into TextRun[] with proper italics
   const buildFootnoteTextRuns = (text: string): TextRun[] => {
@@ -413,7 +414,7 @@ export async function buildJournalDocx(article: JournalArticle, options:{allowMi
     ? abstract.keywordsEnglish.map(sanitizeXmlText).join(', ')
     : sanitizeXmlText(abstract?.keywordsEnglish || '');
 
-  if (abstrakEnglishClean) {
+  if (abstrakEnglishClean.trim()) {
     docChildren.push(
       new Paragraph({
         children: [

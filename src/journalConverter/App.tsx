@@ -1,4 +1,5 @@
-import { repairGeneratedBody, assertArticleBodyStructure } from '../lib/articleStructureGuard';
+import {validateAbstractTranslation} from './utils/localAbstractTranslation';
+import { repairGeneratedBody, assertArticleBodyStructure, cleanArticleResults } from '../lib/articleStructureGuard';
 import {recoverZip} from './utils/zipRecovery';
 import {isProviderFailure} from '../lib/hybridArticle';
 import {buildLink7LocalFallback} from './utils/link7LocalFallback';
@@ -309,9 +310,6 @@ export default function App({ onGenerationStarted, onArticleComplete, onDownload
   const prepareAndDownloadZip = async (readyArticle: JournalArticle, originalWord: File | null): Promise<boolean> => {
     if (zipBusy.current) return false;
     if(reviewRequired&&!reviewAccepted){setWordPairPhase('error');setWordPairMessage('Periksa referensi dan catatan kaki terlebih dahulu, lalu konfirmasi pemeriksaan.');return false;}
-    if(readyArticle.extractive&&!readyArticle.abstract.abstrakEnglish?.trim()&&!(articleMode==='template'&&findJournalMaster(selectedJournalId)?.abstractLanguage==='id-only')){
-      setWordPairPhase('error');setWordPairMessage('Abstract Inggris belum tersedia. Gunakan Edit Abstract (EN) di pratinjau jika penerjemah cadangan tidak tersedia; tidak perlu pembelian ulang.');return false;
-    }
     if (!originalWord) {
       setWordPairPhase('error');
       setWordPairMessage('ZIP otomatis membutuhkan skripsi Word .docx asli. Unggah Word pada panel paket lalu pilih Unduh Ulang ZIP; proses penyusunan tidak perlu diulang.');
@@ -505,7 +503,17 @@ export default function App({ onGenerationStarted, onArticleComplete, onDownload
         },
         'Tahap 1 (Pendahuluan & Metode)'
       );
-      if(!stage1Data?.abstract||!stage1Data?.metadata||!['pendahuluan','metode'].every(k=>typeof stage1Data[k]==='string'&&stage1Data[k].trim().length>=100)||!['abstrakIndo','abstrakEnglish'].every(k=>typeof stage1Data.abstract[k]==='string'&&stage1Data.abstract[k].trim().length>=30)){delete cached.stage1;delete cached.stage2;delete cached.stage3;throw Error('Tahap 1 belum lengkap. Ulangi tahap 1.');}
+      if(!stage1Data?.abstract||!stage1Data?.metadata||!['pendahuluan','metode'].every(k=>typeof stage1Data[k]==='string'&&stage1Data[k].trim().length>=100)||!(typeof stage1Data.abstract.abstrakIndo==='string'&&stage1Data.abstract.abstrakIndo.trim().length>=30)){delete cached.stage1;delete cached.stage2;delete cached.stage3;throw Error('Tahap 1 belum lengkap. Ulangi tahap 1.');}
+      if(!stage1Data.abstract.abstrakEnglish?.trim()){
+        stage1Data.abstract.abstrakEnglish='';stage1Data.abstract.keywordsEnglish=[];
+        if(!(articleMode==='template'&&findJournalMaster(selectedJournalId)?.abstractLanguage==='id-only')){
+          try{
+            const a=stage1Data.abstract;
+            const translated=await safeFetchJson('/api/journal7/translate-abstract-local',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({abstractId:a.abstrakIndo,keywordsId:a.keywordsIndo||[]})},'Penerjemah cadangan');
+            validateAbstractTranslation(a,translated);a.abstrakEnglish=translated.abstractEn;a.keywordsEnglish=translated.keywordsEn;
+          }catch{/* Optional translation must not block the Indonesian article. */}
+        }
+      }
       cached.stage1 = stage1Data;
       console.info(`[Link7] Tahap 1 selesai/dipulihkan pada detik ${Math.round((Date.now() - totalStartedAt) / 1000)}.`);
 
@@ -534,7 +542,7 @@ export default function App({ onGenerationStarted, onArticleComplete, onDownload
       );
       if(!['hasil','pembahasan'].every(k=>typeof stage2Data?.[k]==='string'&&stage2Data[k].trim().length>=100)){delete cached.stage2;delete cached.stage3;throw Error('Tahap 2 belum lengkap. Ulangi tahap 2.');}
       // Also validate cached responses and responses from an older backend before stage 3.
-      try { stage2Data.hasil=repairGeneratedBody(stage2Data.hasil,'Hasil'); stage2Data.pembahasan=repairGeneratedBody(stage2Data.pembahasan,'Pembahasan'); if(stage2Data.hasil.trim().length<100||stage2Data.pembahasan.trim().length<100)throw Error('Tahap 2 belum lengkap setelah validasi.'); } catch(error) { delete cached.stage2;delete cached.stage3;throw error; }
+      try { stage2Data.hasil=repairGeneratedBody(stage2Data.hasil,'Hasil'); stage2Data.pembahasan=repairGeneratedBody(stage2Data.pembahasan,'Pembahasan'); Object.assign(stage2Data,cleanArticleResults(stage2Data)); if(stage2Data.hasil.trim().length<100||stage2Data.pembahasan.trim().length<100)throw Error('Tahap 2 belum lengkap setelah validasi.'); } catch(error) { delete cached.stage2;delete cached.stage3;throw error; }
       cached.stage2 = stage2Data;
       console.info(`[Link7] Tahap 2 selesai/dipulihkan pada detik ${Math.round((Date.now() - totalStartedAt) / 1000)}.`);
 
@@ -604,6 +612,7 @@ export default function App({ onGenerationStarted, onArticleComplete, onDownload
       if (!fullArticle.pendahuluan || !fullArticle.hasil || !fullArticle.kesimpulan) {
         throw new Error('Hasil belum lengkap. Silakan ulangi proses; sesi belum dianggap selesai.');
       }
+      Object.assign(fullArticle,cleanArticleResults(fullArticle));
       assertArticleBodyStructure(fullArticle);
       setArticle(fullArticle);
       setActiveTab('preview');
@@ -665,7 +674,9 @@ export default function App({ onGenerationStarted, onArticleComplete, onDownload
       const formatted=await getArticleWord(article);
       if(revision!==articleRevision.current)throw Error('Artikel berubah saat ekspor; unduh ulang.');
       const selected=articleMode==='template'?findJournalMaster(selectedJournalId):null;
-      const filename=selected
+      const filename=selected&&selected.abstractLanguage!=='id-only'&&(!article.abstract.abstrakEnglish?.trim()||!article.abstract.keywordsEnglish?.length)
+        ? 'Draf_Artikel_Standar_'+makeSafeWordFileName(article.metadata.nama)+'.docx'
+        : selected
         ? 'Artikel_'+selected.name.replace(/[^a-zA-Z0-9_-]+/g,'_')+'_'+makeSafeWordFileName(article.metadata.nama)+'.docx'
         : 'Artikel_'+makeSafeWordFileName(article.metadata.nama)+'.docx';
       await requestDownload(formatted,filename);

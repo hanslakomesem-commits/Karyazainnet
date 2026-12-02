@@ -1,3 +1,4 @@
+import {cleanThesisResultsHeading} from '../../lib/articleStructureGuard';
 import {markedParagraphParts} from '../../lib/hybridArticle';
 import React, { useState } from 'react';
 import { Download, Edit3, Sparkles, Copy, Check, FileText, HelpCircle, Layers, BookOpen, Quote, AlertCircle, RefreshCw } from 'lucide-react';
@@ -76,7 +77,8 @@ export const JournalPreview: React.FC<JournalPreviewProps> = ({
   const renderParagraphWithFootnotes = (textBlock: string, sectionId: string) => {
     if (!textBlock) return null;
 
-    const cleanedBlock = article.extractive?textBlock:cleanSectionContent(textBlock);
+    const sourceText=cleanThesisResultsHeading(textBlock);
+    const cleanedBlock = article.extractive?sourceText:cleanSectionContent(sourceText);
     const paragraphs = cleanedBlock
       .split(/\n+/)
       .map((p) => p.trim())
@@ -270,9 +272,9 @@ export const JournalPreview: React.FC<JournalPreviewProps> = ({
               </p>
             </div>
 
+            {/* Abstract English is optional for a downloadable draft. */}
+            {abstract.abstrakEnglish?.trim() ? <>
             <hr className="border-slate-300 my-3" />
-
-            {/* Abstract English */}
             <div>
               <h3 className="text-center font-bold text-sm uppercase mb-2 text-slate-900">ABSTRACT</h3>
               <p className="text-xs text-justify italic leading-relaxed text-slate-800">
@@ -288,6 +290,7 @@ export const JournalPreview: React.FC<JournalPreviewProps> = ({
               </p>
             </div>
 
+            </> : <p className="text-xs text-amber-700 font-sans">Abstract Inggris belum tersedia. Artikel dapat diunduh tanpa bagian Inggris; lengkapi jika diperlukan jurnal.</p>}
             <div className="flex justify-end gap-3 pt-2 font-sans">
               <button
                 id="edit-abstrak-indo-btn"

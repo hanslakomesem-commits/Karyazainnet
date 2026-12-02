@@ -1,3 +1,4 @@
+import {isThesisResultsHeading,cleanArticleResults} from '../../lib/articleStructureGuard';
 import {isFrontMatterEnd,fallbackBodyBudget,cleanLocalAbstract} from '../../lib/articleFallbackGuards';
 import {resolveLink6Notes,unresolvedNoteText} from '../../lib/link6Quality';
 import type { FootnoteItem, JournalArticle, JournalMetadata, SkripsiInput } from '../types/journal';
@@ -139,6 +140,7 @@ export function buildExtractiveArticle(input: SkripsiInput, options: ExtractiveO
       continue;
     }
     if (isAbstract(h) && !sawBodyChapter) { active = /^abstract\s*:?$/i.test(h) ? 'abstrakEnglish' : 'abstrakIndo'; sawAbstract = true; continue; }
+    if(chapter===4&&isThesisResultsHeading(text)){active='hasil';continue;}
     const section = h.length < 115 ? sectionHeader(h) : null;
     if (section && sawBodyChapter) {
       // A title like "latar belakang" in a bibliography is not a new article section.
@@ -210,8 +212,9 @@ export function buildExtractiveArticle(input: SkripsiInput, options: ExtractiveO
       keywordsIndo: cleanIndo.keywords, keywordsEnglish: cleanEnglish.keywords },
     ...sections, daftarPustaka: references, footnotes,
   };
-  assertArticleFromSource(article, raw, sourceFootnotes);
-  return { article, warnings };
+  const cleaned=cleanArticleResults(article);
+  assertArticleFromSource(cleaned, raw, sourceFootnotes);
+  return { article:cleaned, warnings };
 }
 
 export function assertArticleFromSource(article: JournalArticle, rawText: string, sourceFootnotes: Record<string, string> = {}): string[] {

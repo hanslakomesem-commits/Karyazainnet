@@ -42,3 +42,19 @@ test('translation cannot silently change numerical data or lose keywords',()=>{
  assert.throws(()=>validateAbstractTranslation(original,{abstractEn:'The study involves 31 third grade students.',keywordsEn:['students']}));
  assert.doesNotThrow(()=>validateAbstractTranslation(original,{abstractEn:'The study involves 30 students in grade 3.',keywordsEn:['students']}));
 });
+
+import {cleanLocalAbstract} from '../src/lib/articleFallbackGuards';
+test('Ela-style thesis citation is excluded from local abstract, including merged Word paragraphs',()=>{
+ const identity='Nama Penulis, 2026. Strategi Guru Dalam Mengatasi Kebosanan Belajar Siswa Kelas 3. Skripsi, Program Studi Pendidikan Guru Madrasah Ibtidaiyah, Fakultas Tarbiyah, Universitas Islam Negeri Madura. Dosen Pembimbing: A. Fawaid, M.Pd.I.';
+ const paragraph='Penelitian ini dilatarbelakangi oleh pentingnya strategi guru dalam mengatasi kebosanan belajar siswa kelas 3.';
+ const method='Penelitian ini menggunakan pendekatan kualitatif dengan jenis penelitian deskriptif.';
+ const keywords='Kata kunci : Strategi Guru, Kebosanan Belajar, Siswa Sekolah Dasar';
+ const expected={body:paragraph+'\n\n'+method,keywords:['Strategi Guru','Kebosanan Belajar','Siswa Sekolah Dasar']};
+ assert.deepEqual(cleanLocalAbstract([identity,keywords,paragraph,method],'Nama Penulis'),expected);
+ assert.deepEqual(cleanLocalAbstract([identity+' '+keywords+' '+paragraph,method],'Nama Penulis'),expected);
+ assert.deepEqual(cleanLocalAbstract([identity+' '+paragraph,keywords,method],'Nama Penulis'),expected);
+});
+test('do not delete research data merely because it mentions a university or year',()=>{
+ const paragraph='Penelitian ini dilakukan di Universitas pada 2026 dengan 30 peserta.';
+ assert.equal(cleanLocalAbstract([paragraph],'Nama Penulis').body,paragraph);
+});

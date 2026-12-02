@@ -1,4 +1,4 @@
-import {isFrontMatterEnd,fallbackBodyBudget} from '../../lib/articleFallbackGuards';
+import {isFrontMatterEnd,fallbackBodyBudget,cleanLocalAbstract} from '../../lib/articleFallbackGuards';
 import {resolveLink6Notes,unresolvedNoteText} from '../../lib/link6Quality';
 import type { FootnoteItem, JournalArticle, JournalMetadata, SkripsiInput } from '../types/journal';
 
@@ -170,13 +170,8 @@ export function buildExtractiveArticle(input: SkripsiInput, options: ExtractiveO
   }
   if (!sawDiscussion) warnings.push('Heading PEMBAHASAN tidak ditemukan; tidak membuat pembahasan rekaan.');
   if (!sawAbstract) warnings.push('Abstrak asli tidak ditemukan.');
-  const abstractText = (label: Label) => available(label)
-    .filter(b => !/^(?:kata\s*kunci|key\s*words?)\s*:/i.test(b.text))
-    .filter(b => !/^(?:.{2,100},\s*(?:19|20)\d{2}[.,])[\s\S]*\b(?:skripsi|thesis)\b[\s\S]*\b(?:pembimbing|supervisor|program studi)\b/i.test(b.text))
-    .map(b => b.text).join('\n\n');
-  const keywords = (label: Label) => byLabel(label)
-    .map(b => b.text.match(/^(?:kata\s*kunci|key\s*words?)\s*:\s*(.*)/i)).find(Boolean)?.[1]
-    ?.split(/[,;]/).map(x => x.trim()).filter(Boolean) || [];
+  const cleanIndo=cleanLocalAbstract(byLabel('abstrakIndo').map(b=>b.text),input.metadata.nama);
+  const cleanEnglish=cleanLocalAbstract(byLabel('abstrakEnglish').map(b=>b.text),input.metadata.nama);
   const referenceParts:string[]=[];
   for(const b of byLabel('daftarPustaka')){
    const t=b.text.trim();if(t.length<=6)continue;
@@ -211,8 +206,8 @@ export function buildExtractiveArticle(input: SkripsiInput, options: ExtractiveO
   }
   const article: JournalArticle = {
     id: `extractive_${Date.now()}`, createdAt: new Date().toISOString(), metadata, extractive: true,
-    abstract: { abstrakIndo: abstractText('abstrakIndo'), abstrakEnglish: abstractText('abstrakEnglish'),
-      keywordsIndo: keywords('abstrakIndo'), keywordsEnglish: keywords('abstrakEnglish') },
+    abstract: { abstrakIndo: cleanIndo.body, abstrakEnglish: cleanEnglish.body,
+      keywordsIndo: cleanIndo.keywords, keywordsEnglish: cleanEnglish.keywords },
     ...sections, daftarPustaka: references, footnotes,
   };
   assertArticleFromSource(article, raw, sourceFootnotes);

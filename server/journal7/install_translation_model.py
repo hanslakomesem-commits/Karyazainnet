@@ -7,13 +7,24 @@ import tempfile
 import urllib.request
 import zipfile
 
-URL = "https://argos-net.com/v1/translate-id_en-1_9.argosmodel"
+URLS = ("https://data.argosopentech.com/argospm/v1/translate-id_en-1_9.argosmodel",
+        "https://argos-net.com/v1/translate-id_en-1_9.argosmodel")
 root = pathlib.Path(os.environ.get("ZAIN_TRANSLATE_MODEL", "/opt/zain-translate/model-id-en"))
 root.mkdir(parents=True, exist_ok=True)
 with tempfile.TemporaryDirectory() as tmp:
     archive = pathlib.Path(tmp) / "model.argosmodel"
-    with urllib.request.urlopen(URL, timeout=120) as response, archive.open("wb") as out:
-        shutil.copyfileobj(response, out)
+    for url in URLS:
+        try:
+            request = urllib.request.Request(url, headers={"User-Agent": "ZAINNET-model-installer/1.0"})
+            with urllib.request.urlopen(request, timeout=120) as response, archive.open("wb") as out:
+                shutil.copyfileobj(response, out)
+            if not zipfile.is_zipfile(archive):
+                raise ValueError("Downloaded file is not an Argos package")
+            break
+        except (OSError, ValueError) as error:
+            print(f"Official model host unavailable: {type(error).__name__}")
+    else:
+        raise RuntimeError("Both official model hosts unavailable")
     with zipfile.ZipFile(archive) as z:
         metadata = [n for n in z.namelist() if pathlib.PurePosixPath(n).name == "metadata.json"]
         assert len(metadata) == 1, "Unexpected package metadata"

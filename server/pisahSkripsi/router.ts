@@ -1,17 +1,17 @@
 import express from 'express';
-import { GoogleGenAI, Type } from '@google/genai';
+import { Type } from '@google/genai';
+import {createManagedGemini,hasGeminiCredentials} from '../gemini/keyManager.mjs';
+type GoogleGenAI = ReturnType<typeof createManagedGemini>;
 
 export const pisahSkripsiRouter = express.Router();
 
 let aiClient: GoogleGenAI | null = null;
 function getAI(): GoogleGenAI | null {
-  const key = process.env.GEMINI_API_KEY;
-  if (!key || key === 'MY_GEMINI_API_KEY' || key.trim() === '') {
+  if (!hasGeminiCredentials()) {
     return null;
   }
   if (!aiClient) {
-    aiClient = new GoogleGenAI({
-      apiKey: key,
+    aiClient = createManagedGemini({
       httpOptions: {
         timeout: 30000,
         headers: {

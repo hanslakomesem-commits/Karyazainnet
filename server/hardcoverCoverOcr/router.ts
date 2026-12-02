@@ -1,6 +1,6 @@
 /** Menu 12 Link 2: OCR gambar cover. API key hanya digunakan di Render. */
 import { Router, type Request, type Response } from 'express';
-import { GoogleGenAI } from '@google/genai';
+import {createManagedGemini,hasGeminiCredentials} from '../gemini/keyManager.mjs';
 import { createClient } from '@supabase/supabase-js';
 
 export const hardcoverCoverOcrRouter = Router();
@@ -212,8 +212,7 @@ hardcoverCoverOcrRouter.post('/read', async (req: Request, res: Response) => {
   // Browser hanya mengirim foto asli; semua perangkat dinormalisasi dengan proses server yang sama.
   const full = getImage(req.body?.imageBase64, req.body?.mimeType, 35_000_000);
   if (!full) return res.status(400).json({ error: 'Foto asli tidak valid atau melebihi batas 25 MB. Gunakan JPG/PNG/WebP.' });
-  const apiKey = process.env.GEMINI_API_KEY;
-  if (!apiKey || apiKey === 'MY_GEMINI_API_KEY') return res.status(503).json({ error: 'Layanan Gemini belum dikonfigurasi di Render.' });
+  if (!hasGeminiCredentials()) return res.status(503).json({ error: 'Layanan Gemini belum dikonfigurasi di Render.' });
   const now = Date.now();
   const counter = recent.get(userId) || { count: 0, resetAt: now + 15 * 60_000, active: 0 };
   if (now > counter.resetAt) { counter.count = 0; counter.resetAt = now + 15 * 60_000; }
@@ -242,7 +241,7 @@ PRIORITAS TINGGI:
 
 Kembalikan HANYA JSON, tanpa markdown, dengan struktur {"judul":"...","title_lines":["baris 1","baris 2"],"title_segments":[{"text":"...","italic":false}],"nama":"...","nim":"...","prodi":"...","fakultas":"...","universitas":"...","kota":"...","kota_baris_bawah":"","kota_tercetak_di_bawah":false,"jenis_dokumen":"...","bulan_tahun":"...","program_jenjang":"...","nama_garis_bawah":false,"uncertain_characters":[]}.`;
   try {
-    const client = new GoogleGenAI({ apiKey, httpOptions: { timeout: 58_000 } });
+    const client = createManagedGemini({ httpOptions: { timeout: 58_000 } });
   const prepared = await prepareGeminiImages(full);
   const imageParts: GeminiImagePart[] = [
     prepared.full,
@@ -285,8 +284,9 @@ Kembalikan HANYA JSON, tanpa markdown, dengan struktur {"judul":"...","title_lin
   } catch (e: any) {
     const msg = String(e?.message || e);
     const status = /429|RESOURCE_EXHAUSTED/i.test(msg) ? 429 : /timeout|504|503|UNAVAILABLE/i.test(msg) ? 503 : 502;
+    const diagnostic=e?.geminiKind;
     console.warn('[cover-ocr] Gemini error:', msg.slice(0, 180));
-    return res.status(status).json({ error: status === 429 ? 'Kuota atau batas permintaan Gemini tercapai; gunakan OCR lokal.' : 'Pembacaan Gemini tidak tersedia. OCR lokal tetap bisa digunakan.' });
+    return res.status(status).json({ error: diagnostic==='location'?'Lokasi akses Gemini tidak didukung Google; gunakan OCR lokal.':diagnostic==='credential'?'Kredensial Gemini perlu diperiksa admin; gunakan OCR lokal.':diagnostic==='access'||diagnostic==='billing'?'Akses atau billing proyek Gemini perlu diperiksa admin; gunakan OCR lokal.':status === 429 ? 'Kuota atau batas permintaan Gemini tercapai; gunakan OCR lokal.' : 'Pembacaan Gemini tidak tersedia. OCR lokal tetap bisa digunakan.',code:diagnostic||'provider_error' });
   } finally {
     counter.active = Math.max(0, counter.active - 1);
   }

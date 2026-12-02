@@ -11,7 +11,9 @@ import os from 'node:os';
 import fsPromises from 'node:fs/promises';
 import multer from 'multer';
 import mammoth from 'mammoth';
-import { GoogleGenAI, Type } from '@google/genai';
+import { Type } from '@google/genai';
+import {createManagedGemini,hasGeminiCredentials} from '../gemini/keyManager.mjs';
+type GoogleGenAI = ReturnType<typeof createManagedGemini>;
 import { journalPageCountRouter } from './pageCount.ts';
 import { extractStage3Sources, matchStage3Footnotes } from './stage3Sources.js';
 import { findJournalMaster, journalTemplateInstruction } from '../../src/journalConverter/data/journalTemplatesCatalog.ts';
@@ -36,8 +38,7 @@ router.use(express.json({ limit: '100mb' }));
 router.use(express.urlencoded({ extended: true, limit: '100mb' }));
 
 // Initialize Gemini client server-side ONLY
-const ai = new GoogleGenAI({
-  apiKey: process.env.GEMINI_API_KEY,
+const ai = createManagedGemini({
   httpOptions: {
     headers: {
       'User-Agent': 'aistudio-build',

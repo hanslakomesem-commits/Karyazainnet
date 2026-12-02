@@ -1,4 +1,4 @@
-import { GoogleGenAI } from '@google/genai';
+import {createManagedGemini,hasGeminiCredentials} from '../gemini/keyManager.mjs';
 import { categorize } from './cover-classifier.mjs';
 
 const PRIMARY_MODEL = process.env.GEMINI_MODEL || 'gemini-3.1-flash-lite';
@@ -64,13 +64,12 @@ async function fallbackLocalOcr(photoBuffer) {
 }
 
 export async function readCover(photoBuffer, mimeType = 'image/jpeg') {
-  if (!process.env.GEMINI_API_KEY) {
+  if (!hasGeminiCredentials()) {
     return await fallbackLocalOcr(photoBuffer);
   }
 
   const { buffer: readyBuffer, mimeType: readyMime } = await optimizeImage(photoBuffer, mimeType);
-  const ai = new GoogleGenAI({
-    apiKey: process.env.GEMINI_API_KEY,
+  const ai = createManagedGemini({
     httpOptions: {
       headers: {
         'User-Agent': 'aistudio-build',

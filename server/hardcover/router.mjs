@@ -7,6 +7,7 @@ import { PDFDocument } from 'pdf-lib';
 import fs from 'node:fs/promises';
 import { generatePDF, thicknesses, calibration, PDFPreflightError, coverTypes, printSizes } from './pdf-engine.mjs';
 import { readCover } from './ocr.mjs';
+import {hasGeminiCredentials} from '../gemini/keyManager.mjs';
 import { extractPdfFirstPage, extractDocxFirstPage, pdfFileSignature, docxFileSignature } from './document-reader.mjs';
 import { validateOrderItems, pdfOrderFileName, makeBatchReportCSV, MAX_BATCH_ORDERS } from './batch-utils.mjs';
 
@@ -57,7 +58,7 @@ function getStatusPayload() {
     model: process.env.GEMINI_MODEL || 'gemini-3.1-flash-lite',
     page_mm: printSizes,
     cover_types: coverTypes,
-    gemini_configured: !!process.env.GEMINI_API_KEY,
+    gemini_configured: hasGeminiCredentials(),
     original_font_match: !!(process.env.ZAIN_BOLD_FONT && process.env.ZAIN_ITALIC_FONT),
     bold_font: process.env.ZAIN_BOLD_FONT ? 'Font berlisensi pengguna' : 'Tinos Bold (npm)',
     italic_font: process.env.ZAIN_ITALIC_FONT ? 'Font berlisensi pengguna' : 'Tinos Bold Italic (npm)',

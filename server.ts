@@ -19,7 +19,9 @@ import crypto from 'crypto';
 import { createRequire } from 'module';
 import JSZip from 'jszip';
 import { createServer as createViteServer } from 'vite';
-import { GoogleGenAI, Type } from '@google/genai';
+import { Type } from '@google/genai';
+import {createManagedGemini,hasGeminiCredentials} from './server/gemini/keyManager.mjs';
+type GoogleGenAI = ReturnType<typeof createManagedGemini>;
 import { createClient } from '@supabase/supabase-js';
 import { configureStorageClient } from './src/storage/client';
 import { db as academicDb, doc, getDoc, collection, getDocs, deleteDoc } from './src/storage/documents';
@@ -758,13 +760,11 @@ app.get('/api/export-code', async (_req, res) => {
 // Lazy Gemini AI initialization
 let aiClient: GoogleGenAI | null = null;
 function getAI(): GoogleGenAI | null {
-  const key = process.env.GEMINI_API_KEY;
-  if (!key || key === 'MY_GEMINI_API_KEY' || key.trim() === '') {
+  if (!hasGeminiCredentials()) {
     return null;
   }
   if (!aiClient) {
-    aiClient = new GoogleGenAI({
-      apiKey: key,
+    aiClient = createManagedGemini({
       httpOptions: {
         timeout: 30000,
         headers: {

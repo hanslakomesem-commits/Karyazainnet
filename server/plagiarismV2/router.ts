@@ -1,6 +1,8 @@
 // ZAINNET_MENU5_LINK2_PARAPHRASE_V2_20261113
 import express from 'express';
-import { GoogleGenAI, Type } from '@google/genai';
+import { Type } from '@google/genai';
+import {createManagedGemini,hasGeminiCredentials} from '../gemini/keyManager.mjs';
+type GoogleGenAI = ReturnType<typeof createManagedGemini>;
 import { createClient } from '@supabase/supabase-js';
 export const plagiarismV2Router = express.Router();
 const router = plagiarismV2Router;
@@ -9,12 +11,10 @@ const router = plagiarismV2Router;
 let aiClient: GoogleGenAI | null = null;
 function getAI(): GoogleGenAI {
   if (!aiClient) {
-    const key = process.env.GEMINI_API_KEY;
-    if (!key) {
+    if (!hasGeminiCredentials()) {
       throw new Error('GEMINI_API_KEY environment variable is not configured');
     }
-    aiClient = new GoogleGenAI({
-      apiKey: key,
+    aiClient = createManagedGemini({
       httpOptions: {
         headers: {
           'User-Agent': 'aistudio-build',

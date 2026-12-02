@@ -7,7 +7,13 @@ export function configuredGeminiKeys(env=process.env){
  for(let i=1;i<=8;i++)values.push(env['GEMINI_API_KEY_BACKUP_'+i]);
  return [...new Set(values.map(v=>String(v||'').trim()).filter(v=>v&&v!=='MY_GEMINI_API_KEY'&&!/^YOUR_/i.test(v)))].slice(0,9);
 }
-export function hasGeminiCredentials(){return configuredGeminiKeys().length>0;}
+// Temporary controlled comparison with the December 1 single-key transport.
+// Keep backups stored; never silently substitute them when testing the primary.
+export function geminiConnectionMode(env=process.env){return env.GEMINI_CONNECTION_MODE==='managed'?'managed':'legacy-dec01';}
+export function selectedGeminiKeys(env=process.env){
+ return geminiConnectionMode(env)==='managed'?configuredGeminiKeys(env):configuredGeminiKeys({GEMINI_API_KEY:env.GEMINI_API_KEY});
+}
+export function hasGeminiCredentials(){return selectedGeminiKeys().length>0;}
 export function classifyGeminiFailure(err){
  const raw=String(err?.message||err||'');
  let body={};
@@ -35,14 +41,14 @@ export function classifyGeminiFailure(err){
 function safeError(info){
  return Object.assign(new Error(info.message),{status:info.status,code:info.status,geminiKind:info.kind});
 }
-export function makeGeminiKeyManager({keys=()=>configuredGeminiKeys(),createClient=(key,options)=>new GoogleGenAI({...options,apiKey:key}),now=()=>Date.now(),logger=(message)=>console.warn(message)}={}){
+export function makeGeminiKeyManager({mode='managed',keys=()=>configuredGeminiKeys(),createClient=(key,options)=>new GoogleGenAI({...options,apiKey:key}),now=()=>Date.now(),logger=(message)=>console.warn(message)}={}){
  let currentKeys=[],disabled=new Set(),preferred=0,gate=null;
  let evidence=new Map(),probeBusy=false,lastProbeAt=null;
  const probeModel='gemini-3.1-flash-lite';
  const record=(slot,kind,model,started,source,httpStatus)=>evidence.set(slot,{kind,model:String(model||'').slice(0,100),checkedAt:new Date(now()).toISOString(),latencyMs:Math.max(0,now()-started),source,httpStatus});
  const counters={requests:0,success:0,credentialFailures:0,failovers:0};
  function sync(){
-  const next=keys();
+  const next=mode==='legacy-dec01'?keys().slice(0,1):keys();
   if(next.length!==currentKeys.length||next.some((k,i)=>k!==currentKeys[i])){
    currentKeys=[...next];disabled=new Set();preferred=0;gate=null;evidence=new Map();
   }
@@ -57,7 +63,7 @@ export function makeGeminiKeyManager({keys=()=>configuredGeminiKeys(),createClie
  }
  function health(){
   const state=status();
-  return {...state,version:'V2',model:probeModel,probeBusy,probeCooldownMs:lastProbeAt===null?0:Math.max(0,60000-(now()-lastProbeAt)),slots:currentKeys.map((_,i)=>({slot:i+1,preferred:i===preferred&&!disabled.has(i),disabled:disabled.has(i),last:evidence.get(i)||null}))};
+  return {...state,version:'V2',connectionMode:mode,model:probeModel,probeBusy,probeCooldownMs:lastProbeAt===null?0:Math.max(0,60000-(now()-lastProbeAt)),slots:currentKeys.map((_,i)=>({slot:i+1,preferred:i===preferred&&!disabled.has(i),disabled:disabled.has(i),last:evidence.get(i)||null}))};
  }
  // Fixed synthetic prompt only; never accept customer text or a model override.
  // Do not probe other keys during a provider restriction/cooldown.
@@ -87,6 +93,7 @@ export function makeGeminiKeyManager({keys=()=>configuredGeminiKeys(),createClie
  function create(options={}){
   // Avoid passing keys through options, even if a legacy caller accidentally does so.
   const {apiKey:_ignored,...safeOptions}=options;
+  let legacyClient=null,legacyKey=null;
   return {models:{async generateContent(params){
    sync();
    if(!currentKeys.length)throw safeError({kind:'configuration',status:503,message:'503: GEMINI_API_KEY belum dikonfigurasi.'});
@@ -104,8 +111,19 @@ export function makeGeminiKeyManager({keys=()=>configuredGeminiKeys(),createClie
     counters.requests++;
     const started=now();
     try{
-     const client=createClient(currentKeys[slot],safeOptions);
-     const result=await client.models.generateContent({...params,config:{...(params.config||{}),httpOptions:{...(safeOptions.httpOptions||{}),...(params.config?.httpOptions||{}),retryOptions:{attempts:1}}}});
+     let result;
+     if(mode==='legacy-dec01'){
+      // Same single-key SDK construction and original caller payload as Dec 1.
+      // Retain bounded SDK retries, sanitized error reporting and provider gate.
+      if(!legacyClient||legacyKey!==currentKeys[slot]){
+       legacyKey=currentKeys[slot];
+       legacyClient=createClient(legacyKey,{...safeOptions,httpOptions:{...safeOptions.httpOptions,retryOptions:{attempts:1}}});
+      }
+      result=await legacyClient.models.generateContent(params);
+     }else{
+      const client=createClient(currentKeys[slot],safeOptions);
+      result=await client.models.generateContent({...params,config:{...(params.config||{}),httpOptions:{...(safeOptions.httpOptions||{}),...(params.config?.httpOptions||{}),retryOptions:{attempts:1}}}});
+     }
      preferred=slot;counters.success++;record(slot,'ok',params.model,started,'request',200);return result;
     }catch(error){
      const info=classifyGeminiFailure(error);last=info;record(slot,info.kind,params.model,started,'request',info.status);
@@ -130,7 +148,7 @@ export function makeGeminiKeyManager({keys=()=>configuredGeminiKeys(),createClie
  }
  return {create,status,health,probe};
 }
-const manager=makeGeminiKeyManager();
+const manager=makeGeminiKeyManager({mode:geminiConnectionMode(),keys:()=>selectedGeminiKeys()});
 export const createManagedGemini=options=>manager.create(options);
 export const getGeminiManagerStatus=()=>manager.status();
 

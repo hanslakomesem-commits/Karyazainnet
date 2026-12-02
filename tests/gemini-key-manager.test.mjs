@@ -74,3 +74,35 @@ test('normal requests populate health and rejected slots are not probed again',a
  await assert.rejects(manager.probe(1),e=>e.geminiKind==='credential');
  assert.equal(calls.length,2);
 });
+
+import {geminiConnectionMode,selectedGeminiKeys} from '../server/gemini/keyManager.mjs';
+test('legacy mode selects only explicit main key, never silently substitutes backups',()=>{
+ const env={GEMINI_API_KEY:'one',GEMINI_API_KEY_BACKUP_1:'two'};
+ assert.equal(geminiConnectionMode(env),'legacy-dec01');
+ assert.deepEqual(selectedGeminiKeys(env),['one']);
+ assert.deepEqual(selectedGeminiKeys({GEMINI_API_KEY_BACKUP_1:'two'}),[]);
+ assert.deepEqual(selectedGeminiKeys({...env,GEMINI_CONNECTION_MODE:'managed'}),['one','two']);
+});
+test('legacy connection preserves caller prompt and request config and reuses SDK client',async()=>{
+ const calls=[],clients=[];
+ const manager=makeGeminiKeyManager({mode:'legacy-dec01',keys:()=>['primary','backup'],logger:()=>{},createClient:(key,options)=>{clients.push({key,options});return {models:{async generateContent(params){calls.push(params);return {text:'OK'};}}};}});
+ const ai=manager.create({httpOptions:{headers:{'User-Agent':'aistudio-build'}}});
+ const payload={model:'gemini-3.1-flash-lite',contents:'Original prompt',config:{temperature:.2,responseMimeType:'application/json'}};
+ await ai.models.generateContent(payload);
+ await ai.models.generateContent(payload);
+ assert.equal(clients.length,1);assert.equal(clients[0].key,'primary');
+ assert.equal(clients[0].options.httpOptions.retryOptions.attempts,1);
+ assert.equal(calls[0],payload);assert.equal(calls[1],payload);
+ assert.equal(manager.health().connectionMode,'legacy-dec01');
+ assert.equal(manager.health().slots.length,1);
+});
+test('legacy connection respects location/quota blocks and never tries backup even for invalid key',async()=>{
+ for(const error of ['400 User location is not supported for the API use.','429 RESOURCE_EXHAUSTED','400 API_KEY_INVALID']){
+  const calls=[];
+  const manager=makeGeminiKeyManager({mode:'legacy-dec01',keys:()=>['primary','backup'],logger:()=>{},createClient:key=>({models:{async generateContent(){calls.push(key);throw Error(error);}}})});
+  const ai=manager.create();
+  await assert.rejects(ai.models.generateContent({model:'gemini-3.1-flash-lite',contents:'test'}));
+  await assert.rejects(ai.models.generateContent({model:'gemini-3.1-flash-lite',contents:'test'}));
+  assert.deepEqual(calls,['primary']);
+ }
+});

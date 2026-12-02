@@ -80,3 +80,27 @@ test('English abstract unavailable: standard Word exports without blank English 
  assert.match(xml,/Berdasarkan hasil penelitian/);
  assert.match(xml,/w:footnoteReference[^>]+w:id="1"/);
 });
+
+
+import {localAbstractHeading,recoverLocalAbstract,sourceExcerptAbstract} from '../src/lib/articleFallbackGuards';
+test('local abstract: spaced heading, bilingual labels, inline text and TOC exclusion',()=>{
+ assert.deepEqual(localAbstractHeading('A B S T R A K'),{language:'abstrakIndo',rest:''});
+ assert.deepEqual(localAbstractHeading('**ABSTRAK (Bahasa Indonesia)**'),{language:'abstrakIndo',rest:''});
+ assert.deepEqual(localAbstractHeading('ABSTRACT (English)'),{language:'abstrakEnglish',rest:''});
+ assert.deepEqual(localAbstractHeading('ABSTRAK: Penelitian ini menguji data.'),{language:'abstrakIndo',rest:'Penelitian ini menguji data.'});
+ assert.equal(localAbstractHeading('ABSTRAK .......... iv'),null);
+ assert.equal(localAbstractHeading('Abstrak penelitian terdahulu'),null);
+});
+test('local abstract recovery preserves research and stops at acknowledgements',()=>{
+ const prose='Tujuan penelitian ini adalah menguji keputusan penggunaan layanan dengan data yang tercatat dalam naskah asli serta membahas hasil pengujian berdasarkan metode penelitian yang digunakan.';
+ const raw=['ABSTRAK (Bahasa Indonesia)','Penulis, 2026. Judul penelitian. Skripsi, Program Studi Perbankan Syariah, Fakultas Ekonomi.','Kata Kunci: layanan, keputusan',prose,'KATA PENGANTAR','Ucapan terima kasih kepada keluarga dan teman.','DAFTAR ISI','ABSTRAK ........ iv','BAB I','PENDAHULUAN'].join('\n\n');
+ assert.deepEqual(recoverLocalAbstract(raw,'Penulis','abstrakIndo'),{body:prose,keywords:['layanan','keputusan']});
+});
+test('source excerpt draft is verbatim, excludes cited text, never invents keywords',()=>{
+ const intro='Latar belakang penelitian ini membahas layanan yang digunakan oleh masyarakat berdasarkan masalah yang ditemukan di lokasi penelitian.';
+ const method='Penelitian ini menggunakan metode kuantitatif dengan instrumen yang telah disiapkan untuk mengumpulkan data dari responden yang sesuai.';
+ const result='Berdasarkan hasil penelitian, data yang diperoleh menunjukkan hubungan variabel sesuai pengujian yang telah dilakukan dalam penelitian tersebut.';
+ const conclusion='Kesimpulan penelitian ini disusun berdasarkan hasil pengujian dan pembahasan yang telah dijelaskan pada bagian sebelumnya dalam naskah.';
+ assert.equal(sourceExcerptAbstract({pendahuluan:intro,metode:method,hasil:result,kesimpulan:conclusion}),[intro,method,result,conclusion].join('\n\n'));
+ assert.equal(sourceExcerptAbstract({pendahuluan:intro,metode:method,hasil:result+'[^1]'}),'');
+});

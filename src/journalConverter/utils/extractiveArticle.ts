@@ -1,5 +1,5 @@
 import {isThesisResultsHeading,cleanArticleResults} from '../../lib/articleStructureGuard';
-import {isFrontMatterEnd,fallbackBodyBudget,cleanLocalAbstract} from '../../lib/articleFallbackGuards';
+import {isFrontMatterEnd,fallbackBodyBudget,cleanLocalAbstract,localAbstractHeading,recoverLocalAbstract,sourceExcerptAbstract} from '../../lib/articleFallbackGuards';
 import {resolveLink6Notes,unresolvedNoteText} from '../../lib/link6Quality';
 import type { FootnoteItem, JournalArticle, JournalMetadata, SkripsiInput } from '../types/journal';
 
@@ -18,7 +18,7 @@ const headingText = (s: string) => s.replace(/^#+\s*/, '').replace(/^(?:\d+(?:\.
 const isTOC = (s: string) => /^daftar\s+(?:isi|tabel|gambar|lampiran|bagan)\b/i.test(s);
 const isAppendix = (s: string) => /^(?:pernyataan\s+keaslian\s+(?:tulisan|skripsi|karya(?:\s+ilmiah)?)|surat\s+keaslian\s+tulisan|pedoman\s+(?:wawancara|observasi|dokumentasi)|dokumentasi\s+penelitian)\s*[:.]?$/i.test(s) || /^(?:lampiran(?:-lampiran)?|appendix)(?:\s*(?:ke-?)?\s*\d+)?(?:\s*[:.\-–]?\s*.*)?$/i.test(s) || /^(?:daftar riwayat hidup|riwayat hidup|biodata penulis|curriculum vitae)\b/i.test(s);
 const isBibliography = (s: string) => /^(?:daftar pustaka|daftar rujukan|referensi|bibliografi)(?:\s*[:.])?$/i.test(s);
-const isAbstract = (s: string) => /^(?:abstrak|abstract)\s*:?$/i.test(s);
+const isAbstract = (s: string) => !!localAbstractHeading(s);
 const sectionHeader = (s: string): Section | null => {
   if (/^(?:pendahuluan|latar belakang|konteks penelitian)$/i.test(s)) return 'pendahuluan';
   if (/^(?:metode(?: penelitian)?|metodologi(?: penelitian)?|pendekatan dan jenis penelitian)$/i.test(s)) return 'metode';
@@ -43,6 +43,8 @@ function splitBlocks(raw: string): string[] {
       const str = line.trim();
       if (!str) { flush(); continue; }
       const h = headingText(str);
+      const abstractHeading=localAbstractHeading(h);
+      if(abstractHeading){flush();blocks.push(abstractHeading.language==='abstrakEnglish'?'ABSTRACT':'ABSTRAK');if(abstractHeading.rest)blocks.push(abstractHeading.rest);continue;}
       if (getChapter(str) || isTOC(h) || isBibliography(h) || isAppendix(h) || isAbstract(h) || isFrontMatterEnd(h) ||
           (h.length < 115 && sectionHeader(h))) { flush(); blocks.push(str); }
       else pending.push(str);
@@ -139,7 +141,7 @@ export function buildExtractiveArticle(input: SkripsiInput, options: ExtractiveO
       active = 'daftarPustaka';
       continue;
     }
-    if (isAbstract(h) && !sawBodyChapter) { active = /^abstract\s*:?$/i.test(h) ? 'abstrakEnglish' : 'abstrakIndo'; sawAbstract = true; continue; }
+    if (isAbstract(h)) { if(!sawBodyChapter){active=localAbstractHeading(h)!.language;sawAbstract=true;}else active='ignore'; continue; }
     if(chapter===4&&isThesisResultsHeading(text)){active='hasil';continue;}
     const section = h.length < 115 ? sectionHeader(h) : null;
     if (section && sawBodyChapter) {
@@ -172,8 +174,20 @@ export function buildExtractiveArticle(input: SkripsiInput, options: ExtractiveO
   }
   if (!sawDiscussion) warnings.push('Heading PEMBAHASAN tidak ditemukan; tidak membuat pembahasan rekaan.');
   if (!sawAbstract) warnings.push('Abstrak asli tidak ditemukan.');
-  const cleanIndo=cleanLocalAbstract(byLabel('abstrakIndo').map(b=>b.text),input.metadata.nama);
-  const cleanEnglish=cleanLocalAbstract(byLabel('abstrakEnglish').map(b=>b.text),input.metadata.nama);
+  let cleanIndo=cleanLocalAbstract(byLabel('abstrakIndo').map(b=>b.text),input.metadata.nama);
+  let cleanEnglish=cleanLocalAbstract(byLabel('abstrakEnglish').map(b=>b.text),input.metadata.nama);
+  if(cleanIndo.body.trim().split(/\s+/).length<20){
+   const recovered=recoverLocalAbstract(raw,input.metadata.nama,'abstrakIndo');
+   if(recovered.body){cleanIndo=recovered;warnings.push('Abstrak Indonesia dipulihkan dari bagian awal naskah asli.');}
+  }
+  if(!cleanEnglish.body.trim()){
+   const recovered=recoverLocalAbstract(raw,input.metadata.nama,'abstrakEnglish');
+   if(recovered.body)cleanEnglish=recovered;
+  }
+  if(!cleanIndo.body.trim()){
+   const draft=sourceExcerptAbstract(sections);
+   if(draft){cleanIndo={body:draft,keywords:cleanIndo.keywords};warnings.push('DRAF ABSTRAK INDONESIA — abstrak asli belum dikenali; isi disusun dari paragraf asli pendahuluan, metode, hasil, dan/atau kesimpulan tanpa fakta baru. Wajib periksa dan sunting sebelum publikasi.');}
+  }
   const referenceParts:string[]=[];
   for(const b of byLabel('daftarPustaka')){
    const t=b.text.trim();if(t.length<=6)continue;

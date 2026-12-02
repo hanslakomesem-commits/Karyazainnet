@@ -1,4 +1,4 @@
-import {nextMeasuredBudgetScale} from '../../lib/articleFallbackGuards';
+import {nextMeasuredBudgetScale,recoverLocalAbstract} from '../../lib/articleFallbackGuards';
 import {translateInBrowser,validateAbstractTranslation,type TranslationResult} from './localAbstractTranslation';
 import type {JournalArticle,JournalAbstract} from '../types/journal';
 import { readDocx } from '../../lib/docx-engine';
@@ -36,9 +36,22 @@ export async function buildLink7LocalFallback(input:SkripsiInput,options:{transl
   }catch(err){warnings.push('Pemetaan Link 6 tidak dapat digunakan; mesin seleksi teks asli Link 7 digunakan. '+String((err as Error)?.message||err));}
  }else warnings.push('Sumber bukan DOCX asli. Posisi footnote asli pada PDF/TXT belum dapat dijamin; unggah Word asli untuk verifikasi dan ZIP.');
  let scale=1;
- let result=buildExtractiveArticle(source,{selectionScale:scale,preferredParagraphs});
+ const restoreUploadedAbstract=(candidate:ReturnType<typeof buildExtractiveArticle>)=>{
+  if(!candidate.article.abstract.abstrakIndo.trim()||candidate.warnings.some(w=>w.startsWith('DRAF ABSTRAK INDONESIA'))){
+   const recovered=recoverLocalAbstract(input.rawText||'',input.metadata.nama,'abstrakIndo');
+   // Only use raw upload extraction for abstract, never to overwrite native note anchors.
+   if(recovered.body&&!/\[\^\d+\]/.test(recovered.body)){
+    candidate.article.abstract.abstrakIndo=recovered.body;
+    candidate.article.abstract.keywordsIndo=recovered.keywords;
+    candidate.warnings=candidate.warnings.filter(w=>!w.startsWith('DRAF ABSTRAK INDONESIA'));
+    candidate.warnings.push('Abstrak Indonesia dipulihkan dari hasil pembacaan awal berkas.');
+   }
+  }
+  return candidate;
+ };
+ let result=restoreUploadedAbstract(buildExtractiveArticle(source,{selectionScale:scale,preferredParagraphs}));
  let translation:TranslationResult|undefined;
- if(!result.article.abstract.abstrakEnglish?.trim()&&!options.allowMissingEnglish){
+ if(result.article.abstract.abstrakIndo?.trim()&&!result.article.abstract.abstrakEnglish?.trim()&&!options.allowMissingEnglish){
   options.status?.('Mencoba penerjemah cadangan untuk abstrak dan kata kunci...');
   try{
    try{translation=await translateInBrowser(result.article.abstract);validateAbstractTranslation(result.article.abstract,translation);}
@@ -65,7 +78,7 @@ export async function buildLink7LocalFallback(input:SkripsiInput,options:{transl
     const next=nextMeasuredBudgetScale(scale,target,pages);
     if(Math.abs(next-scale)<.025)break;
     scale=next;
-    const candidate=buildExtractiveArticle(source,{selectionScale:scale,preferredParagraphs});
+    const candidate=restoreUploadedAbstract(buildExtractiveArticle(source,{selectionScale:scale,preferredParagraphs}));
     applyTranslation(candidate.article);
     if(['pendahuluan','metode','hasil','pembahasan','kesimpulan'].some(k=>!String((candidate.article as any)[k]||'').trim()))break;
     result=candidate;
@@ -77,7 +90,7 @@ export async function buildLink7LocalFallback(input:SkripsiInput,options:{transl
  article.selectedModel='local-link6-fallback';
  const body={pendahuluan:article.pendahuluan,metode:article.metode,hasil:article.hasil,pembahasan:article.pembahasan,kesimpulan:article.kesimpulan};
  const missing=Object.entries(body).filter(([,v])=>!v.trim()).map(([k])=>k);
- if(!article.abstract.abstrakIndo?.trim())missing.push('abstrak Indonesia');
+ if(!article.abstract.abstrakIndo?.trim())warnings.push('Abstrak Indonesia belum dapat dipulihkan dari sumber. Draf artikel tetap tersedia; isi abstrak asli melalui editor sebelum publikasi.');
  if(!article.daftarPustaka.length)missing.push('daftar pustaka');
  if(missing.length)throw Error('Bagian sumber belum lengkap: '+missing.join(', ')+'. Mesin lokal tidak membuat isi rekaan.');
  if(!article.abstract.abstrakEnglish?.trim()&&!options.allowMissingEnglish){article.abstract.abstrakEnglish='';article.abstract.keywordsEnglish=[];warnings.push('Penerjemah cadangan belum menghasilkan Abstract Inggris. Artikel tetap dapat diunduh tanpa Abstract dan Keywords Inggris. Lengkapi sebelum publikasi jika diwajibkan jurnal.');}

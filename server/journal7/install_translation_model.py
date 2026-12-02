@@ -38,12 +38,14 @@ with tempfile.TemporaryDirectory() as tmp:
             rel = pathlib.PurePosixPath(n[len(prefix):])
             if rel.is_absolute() or ".." in rel.parts:
                 raise ValueError("Unsafe archive path")
-            if str(rel) not in ("sentencepiece.model", "metadata.json") and (not rel.parts or rel.parts[0] != "model"):
+            if str(rel) not in ("sentencepiece.model", "bpe.model", "metadata.json") and (not rel.parts or rel.parts[0] != "model"):
                 continue
             dest = root.joinpath(*rel.parts)
             dest.parent.mkdir(parents=True, exist_ok=True)
             with z.open(n) as src, dest.open("wb") as out:
                 shutil.copyfileobj(src, out)
 assert (root / "model" / "model.bin").is_file()
-assert (root / "sentencepiece.model").is_file()
-print("Installed Argos Indonesian-English model 1.9")
+tokenizers = [name for name in ("sentencepiece.model", "bpe.model") if (root / name).is_file()]
+if not tokenizers:
+    raise RuntimeError("No supported tokenizer found in Argos package")
+print("Installed Argos Indonesian-English model 1.9; tokenizer: " + ", ".join(tokenizers))

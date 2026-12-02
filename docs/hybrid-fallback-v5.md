@@ -6,3 +6,6 @@ Standard fallback targets the requested page count using at most three actual DO
 
 ## Built-in translation (V5.1)
 Docker now installs the official Argos ID→EN 1.9 model at build time and smoke-tests CPU inference. Runtime uses CTranslate2 int8 with one thread and one translation job per process; no API key or external transfer of document text. `/api/journal7/translation-status` reports installation (not translation quality). Optional `LOCAL_TRANSLATE_URL` remains a secondary private service. If the build or memory constraints prevent installation, retain the draft and report the problem. The offline model is not a generative academic writer; review translations. Numeric verification remains mandatory. Deploy the Docker image before testing on production.
+
+## V5.3 tokenizer compatibility
+Argos packages may use either SentencePiece or Moses/BPE. Both are supported using the corresponding tokenizer pipeline. CI still fails if actual model inference fails; the production Docker build instead keeps other services available and marks offline translation unavailable if model installation or smoke test fails. A `.smoke-ok` marker is required before the status endpoint reports the local model installed. No customer text is used for smoke tests.

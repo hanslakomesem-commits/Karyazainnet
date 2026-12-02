@@ -3,7 +3,13 @@ import path from 'node:path';
 import fs from 'node:fs';
 
 let busy=false;
-export const offlineTranslationInstalled=()=>fs.existsSync(process.env.ZAIN_TRANSLATE_PYTHON||'/opt/zain-translate/venv/bin/python')&&fs.existsSync(path.join(process.env.ZAIN_TRANSLATE_MODEL||'/opt/zain-translate/model-id-en','model','model.bin'));
+export const offlineTranslationInstalled=()=>{
+ const root=process.env.ZAIN_TRANSLATE_MODEL||'/opt/zain-translate/model-id-en';
+ return fs.existsSync(process.env.ZAIN_TRANSLATE_PYTHON||'/opt/zain-translate/venv/bin/python')&&
+ fs.existsSync(path.join(root,'model','model.bin'))&&
+ fs.existsSync(path.join(root,'.smoke-ok'))&&
+ ['sentencepiece.model','bpe.model'].some(name=>fs.existsSync(path.join(root,name)));
+};
 export async function translateOffline(abstractId:string,keywordsId:string[]):Promise<{abstractEn:string;keywordsEn:string[]}>{
  if(!offlineTranslationInstalled())throw Error('Model penerjemah lokal belum terpasang.');
  if(busy)throw Object.assign(Error('Penerjemah lokal sedang memproses artikel lain.'),{status:503});

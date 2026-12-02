@@ -121,7 +121,7 @@ test('V3 compares same slot and records independent SDK and REST evidence',async
  time+=60000;await manager.probe(1,'rest');
  assert.equal(calls.length,2);assert.ok(calls.every(x=>x.key==='primary'));
  assert.equal(calls[0].options.apiVersion,'v1beta');
- const h=manager.health();assert.equal(h.version,'V3');assert.equal(h.slots[0].diagnostics.sdk.kind,'ok');assert.equal(h.slots[0].diagnostics.rest.providerHttpStatus,200);
+ const h=manager.health();assert.equal(h.version,'V3.1');assert.equal(h.slots[0].diagnostics.sdk.kind,'ok');assert.equal(h.slots[0].diagnostics.rest.providerHttpStatus,200);
  assert.ok(!JSON.stringify(h).includes('primary'));
 });
 test('V3 does not send REST after provider location rejection',async()=>{

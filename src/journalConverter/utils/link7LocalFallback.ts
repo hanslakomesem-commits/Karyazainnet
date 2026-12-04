@@ -6,16 +6,19 @@ import { analyzeThesis, generatePlan } from '../../lib/article-ai';
 import { buildExtractiveArticle } from './extractiveArticle';
 import { extractDocxSource } from './extractDocxSource';
 import { validateLocalMarkers } from '../../lib/hybridArticle';
+import { assertArticleBodyStructure } from '../../lib/articleStructureGuard';
 import type { SkripsiInput } from '../types/journal';
 const norm=(v:string)=>v.replace(/\s+/g,' ').trim().toLocaleLowerCase('id-ID');
 export async function buildLink7LocalFallback(input:SkripsiInput,options:{translate?:(a:JournalAbstract)=>Promise<TranslationResult>;measure?:(a:JournalArticle)=>Promise<number>;allowMissingEnglish?:boolean;status?:(m:string)=>void}={}){
  let source=input;
  const warnings=['MODE LOKAL — tanpa Gemini. Seluruh artikel disusun ulang dari sumber, bukan menggabungkan potongan AI dengan nomor footnote berbeda. Tidak ada parafrase atau terjemahan rekaan.'];
  let preferredParagraphs:Record<string,Set<string>>|undefined;
+ let nativeItalics:JournalArticle['sourceItalicRanges'];
  if(input.originalFile?.name.toLowerCase().endsWith('.docx')){
   // Use actual native source and the Link6 analysis/selection, not its UI or checkout.
   const native=await extractDocxSource(input.originalFile);
-  source={...input,...native};
+  source={...input,rawText:native.rawText,sourceFootnotes:native.sourceFootnotes};
+  nativeItalics=native.sourceItalicRanges;
   try{
    const parsed=await readDocx(input.originalFile);
    const analysis=analyzeThesis(parsed),plan=generatePlan(parsed,analysis,{mode:'lengkap'});
@@ -61,12 +64,20 @@ export async function buildLink7LocalFallback(input:SkripsiInput,options:{transl
  }
  const applyTranslation=(a:JournalArticle)=>{
   if(translation){a.abstract.abstrakEnglish=translation.abstractEn;a.abstract.keywordsEnglish=translation.keywordsEn;}
+  if(nativeItalics){
+   const selected = [a.pendahuluan,a.metode,a.hasil,a.pembahasan,a.kesimpulan].flatMap(value=>value.split(/\n\s*\n/));
+   a.sourceItalicRanges = Object.fromEntries(selected.flatMap(value=>{
+    const key=value.replace(/\[\^\d+\]/g,'');
+    const ranges=nativeItalics?.[key];
+    return ranges ? [[key,ranges]] : [];
+   }));
+  }
   a.selectedModel='local-link6-fallback';
  };
  applyTranslation(result.article);
  let pageCount:number|null=null;
  const target=Math.max(8,Math.min(30,input.targetLengthPages||18));
- if(options.measure){
+ if(options.measure && !missingArticleSections(result.article).length){
   let best:{result:typeof result;pages:number}|undefined;
   for(let attempt=0;attempt<3;attempt++){
    try{
@@ -89,13 +100,29 @@ export async function buildLink7LocalFallback(input:SkripsiInput,options:{transl
  const article=result.article;
  article.selectedModel='local-link6-fallback';
  const body={pendahuluan:article.pendahuluan,metode:article.metode,hasil:article.hasil,pembahasan:article.pembahasan,kesimpulan:article.kesimpulan};
- const missing=Object.entries(body).filter(([,v])=>!v.trim()).map(([k])=>k);
+ const missing=missingArticleSections(article);
  if(!article.abstract.abstrakIndo?.trim())warnings.push('Abstrak Indonesia belum dapat dipulihkan dari sumber. Draf artikel tetap tersedia; isi abstrak asli melalui editor sebelum publikasi.');
- if(!article.daftarPustaka.length)missing.push('daftar pustaka');
- if(missing.length)throw Error('Bagian sumber belum lengkap: '+missing.join(', ')+'. Mesin lokal tidak membuat isi rekaan.');
+ if(missing.length)warnings.push('Bagian sumber belum lengkap: '+missing.join(', ')+'. Lengkapi dari skripsi asli di pratinjau sebelum mengunduh.');
  if(!article.abstract.abstrakEnglish?.trim()&&!options.allowMissingEnglish){article.abstract.abstrakEnglish='';article.abstract.keywordsEnglish=[];warnings.push('Penerjemah cadangan belum menghasilkan Abstract Inggris. Artikel tetap dapat diunduh tanpa Abstract dan Keywords Inggris. Lengkapi sebelum publikasi jika diwajibkan jurnal.');}
  if(!article.abstract.keywordsIndo?.length||(!!article.abstract.abstrakEnglish?.trim()&&!article.abstract.keywordsEnglish?.length))warnings.push('Kata kunci yang tidak tersedia pada sumber harus dilengkapi manual.');
  if(/\[\^\d+\]/.test([article.abstract.abstrakIndo,article.abstract.abstrakEnglish,...article.daftarPustaka].join('\n')))throw Error('Footnote pada abstrak/daftar pustaka memerlukan penanganan native Link 6; jangan ekspor dengan posisi yang hilang.');
  validateLocalMarkers(body,article.footnotes);
- return {article,pageCount,warnings:[...new Set([...warnings,...result.warnings])],sourceFootnotes:source.sourceFootnotes||{}};
+ assertArticleBodyStructure(body);
+ const sourceFootnotes=source.sourceFootnotes||{};
+ const requiresSourceReview=
+  missing.length>0 || !input.originalFile?.name.toLowerCase().endsWith('.docx') ||
+  Object.keys(sourceFootnotes).length>0 || article.footnotes.length>0 || input.footnoteStyle!=='apa' ||
+  !article.abstract.abstrakIndo?.trim() || !article.abstract.keywordsIndo?.length ||
+  (!options.allowMissingEnglish && (!article.abstract.abstrakEnglish?.trim() || !article.abstract.keywordsEnglish?.length)) ||
+  result.warnings.some(w=>/^(?:DRAF ABSTRAK|Hasil dan Pembahasan dipisahkan)/.test(w));
+ return {article,pageCount,requiresSourceReview,warnings:[...new Set([...warnings,...result.warnings])],sourceFootnotes};
+}
+
+export function missingArticleSections(article: JournalArticle): string[] {
+ const sections = {
+  pendahuluan: article.pendahuluan, metode: article.metode, hasil: article.hasil,
+  pembahasan: article.pembahasan, kesimpulan: article.kesimpulan,
+  'daftar pustaka': article.daftarPustaka.join(' '),
+ };
+ return Object.entries(sections).filter(([,text])=>!text.trim()).map(([name])=>name);
 }

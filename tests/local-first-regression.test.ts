@@ -1,6 +1,99 @@
 import test from 'node:test';import assert from 'node:assert/strict';import {isProviderFailure} from '../src/lib/hybridArticle';import {buildExtractiveArticle} from '../src/journalConverter/utils/extractiveArticle';import {validateLocalMarkers} from '../src/lib/hybridArticle';import {readFileSync} from 'node:fs';
+import { assertArticleFromSource } from '../src/journalConverter/utils/extractiveArticle';
+import { buildJournalDocx } from '../src/journalConverter/utils/docxExport';
+import { collectItalicRanges } from '../src/journalConverter/utils/extractDocxSource';
+import { buildLink7LocalFallback, missingArticleSections } from '../src/journalConverter/utils/link7LocalFallback';
+import { validateAbstractTranslation } from '../src/journalConverter/utils/localAbstractTranslation';
+import { tidyLink6Paragraph, validateTidyResponse } from '../src/lib/link6Quality';
+import JSZip from 'jszip';
 test('location rejection falls back, entitlement errors do not',()=>{assert.equal(isProviderFailure(Object.assign(Error('Gemini: lokasi akses tidak didukung'),{status:400}),true),true);assert.equal(isProviderFailure(Object.assign(Error('Kuota Link 7 habis'),{status:402}),true),false);});
+test('a rejected provider key can use local fallback while an expired customer session cannot', () => {
+  const provider = Object.assign(Error('Semua kredensial Gemini perlu diperiksa admin.'), {status: 500});
+  const customer = Object.assign(Error('Sesi Supabase tidak valid. Silakan login kembali.'), {status: 401});
+  assert.equal(isProviderFailure(provider, true), true);
+  assert.equal(isProviderFailure(customer, true), false);
+});
 test('native repeated source note gets distinct output IDs',()=>{const p='Penelitian ini menggunakan sumber asli untuk menjelaskan proses pembelajaran siswa dan hasil pengamatan secara sistematis dalam konteks pendidikan di sekolah.';const raw=['BAB I',p+'[^7]','BAB III',p,'BAB IV','HASIL PENELITIAN',p+'[^7]','PEMBAHASAN',p,'BAB V',p,'DAFTAR PUSTAKA','Penulis. Buku Penelitian. Kota: Penerbit, 2020.'].join('\n\n');const {article}=buildExtractiveArticle({rawText:raw,metadata:{judul:'Penelitian',nama:'Penulis',prodi:'PGMI',email:''},footnoteStyle:'custom_footnote',sourceFootnotes:{'7':'Penulis, Buku Penelitian (Kota: Penerbit, 2020), 10.'}} as any);assert.equal(article.footnotes.length,2);assert.equal(article.footnotes[0].text,article.footnotes[1].text);validateLocalMarkers({pendahuluan:article.pendahuluan,metode:article.metode,hasil:article.hasil,pembahasan:article.pembahasan,kesimpulan:article.kesimpulan},article.footnotes);});
 test('local first routes and authorization are wired',()=>{const read=(p:string)=>readFileSync(new URL('../'+p,import.meta.url),'utf8');assert.match(read('src/journalConverter/App.tsx'),/if\(engineMode==='local'\)\{await generateLocal\(\);return;\}/);assert.match(read('server/journal7/router.ts'),/router\.post\('\/authorize-local',authorizeJournal7/);assert.match(read('public/hardcover-link2/index.html'),/option value="local" selected/);});
 
 test('long original paragraph is not dropped when estimated budget is smaller',()=>{const p=('Penelitian ini menjelaskan hasil observasi dan data asli dengan metode penelitian yang sistematis. ').repeat(300).trim();const raw=['BAB I',p,'BAB III',p,'BAB IV','HASIL PENELITIAN',p,'PEMBAHASAN',p,'BAB V',p,'DAFTAR PUSTAKA','Penulis. Buku Penelitian. Kota: Penerbit, 2020.'].join('\n\n');const {article}=buildExtractiveArticle({rawText:raw,metadata:{judul:'Penelitian',nama:'Penulis',prodi:'PGMI',email:''},footnoteStyle:'custom_footnote',targetLengthPages:8} as any);assert.ok(article.metode.trim());assert.ok(article.hasil.trim());});
+
+const intro = 'Penelitian ini berangkat dari persoalan pembelajaran dalam kelas dan membahas partisipasi siswa selama kegiatan literasi harian.';
+const method = 'Observasi dan wawancara digunakan untuk mengumpulkan data dari 12 responden berdasarkan prosedur yang dijelaskan di dalam skripsi.';
+const result = 'Wawancara dengan 12 responden menunjukkan bahwa kegiatan literasi dilaksanakan sebelum pembelajaran dimulai di dalam kelas.';
+const discussion = 'Temuan penelitian ini sejalan dengan kajian sebelumnya mengenai hubungan kebiasaan membaca dan partisipasi siswa di kelas.';
+const conclusion = 'Kesimpulan penelitian mencatat bahwa kegiatan literasi dilakukan sebelum pembelajaran dan keterlibatan peserta diamati secara langsung.';
+const raw = ['ABSTRAK', intro, method, 'Kata Kunci: literasi; siswa', 'BAB IPENDAHULUAN', intro, 'BAB III METODE PENELITIAN', method,
+  'BAB IV HASIL DAN PEMBAHASAN', result + '[^7]', discussion, 'BAB V KESIMPULAN', conclusion,
+  'DAFTAR REFERENSI', 'Penulis. Buku Literasi.', 'Pamekasan: Penerbit, 2025.', 'RIWAYAT HIDUP', 'Nama dan informasi lain.'].join('\n\n');
+const input = {
+  rawText: raw, metadata: { judul: 'Kegiatan Literasi Siswa', nama: 'Penulis', prodi: 'PGMI', email: '' },
+  footnoteStyle: 'custom_footnote' as const, sourceFootnotes: { '7': 'Penulis, Buku Literasi (Pamekasan: Penerbit, 2025), 12.' },
+};
+
+test('combined BAB IV keeps results, discussion, original notes and wrapped references distinct', () => {
+  const { article, warnings } = buildExtractiveArticle(input);
+  assert.equal(article.hasil, result + '[^1]');
+  assert.equal(article.pembahasan, discussion);
+  assert.equal(article.footnotes[0].text, input.sourceFootnotes['7']);
+  assert.deepEqual(article.daftarPustaka, ['Penulis. Buku Literasi. Pamekasan: Penerbit, 2025.']);
+  assert.ok(warnings.some(w => w.startsWith('Hasil dan Pembahasan dipisahkan')));
+  assert.throws(() => assertArticleFromSource({ ...article, hasil: 'Temuan baru yang tidak ada pada sumber.' }, raw, input.sourceFootnotes), /tidak dapat diverifikasi/);
+});
+
+test('Link 7 DOCX preserves paragraph boundaries and creates a real Word footnote', async () => {
+  const { article } = buildExtractiveArticle(input);
+  const english = ['This study examines reading habits in school.', 'Twelve participants were interviewed.'];
+  article.abstract.abstrakEnglish = english.join('\n\n');
+  article.abstract.keywordsEnglish = ['literacy', 'students'];
+  const italicWord = 'literasi';
+  const offset = result.indexOf(italicWord);
+  article.sourceItalicRanges = { [result]: [[offset, offset + italicWord.length]] };
+  const blob = await buildJournalDocx(article);
+  const zip = await JSZip.loadAsync(await blob.arrayBuffer());
+  const document = await zip.file('word/document.xml')!.async('string');
+  const footnotes = await zip.file('word/footnotes.xml')!.async('string');
+  const paragraphs = document.match(/<w:p(?:\s[^>]*)?>.*?<\/w:p>/g) || [];
+  for (const text of [intro, method, ...english]) assert.ok(paragraphs.some(p => p.includes(text)));
+  assert.ok(!paragraphs.some(p => p.includes(english[0]) && p.includes(english[1])));
+  assert.match(document, /<w:footnoteReference w:id="1"/);
+  assert.match(document, /<w:i\s*\/>[^<]*(?:<[^>]+>)*?literasi<\/w:t>/);
+  assert.match(footnotes, /Penulis, Buku Literasi/);
+});
+
+test('native italic offsets survive whitespace normalization across several Word runs', () => {
+  const mapped = collectItalicRanges([
+    { text: '  Partisipasi\t siswa ', italic: false },
+    { text: 'di', italic: true },
+    { text: '  madrasah', italic: true },
+    { text: '. ', italic: false },
+  ]);
+  assert.equal(mapped.text, 'Partisipasi siswa di madrasah.');
+  assert.deepEqual(mapped.ranges.map(([start, end]) => mapped.text.slice(start, end)), ['di madrasah']);
+});
+
+test('unrecognized discussion remains editable and skips PDF measurement until complete', async () => {
+  const draft = await buildLink7LocalFallback({ ...input, rawText: raw.replace(discussion, '') }, {
+    allowMissingEnglish: true,
+    measure: async () => { throw new Error('should not convert an incomplete draft'); },
+  });
+  assert.deepEqual(missingArticleSections(draft.article), ['pembahasan']);
+  assert.equal(draft.requiresSourceReview, true);
+  assert.equal(draft.pageCount, null);
+  assert.ok(draft.warnings.some(message => message.includes('di pratinjau sebelum mengunduh')));
+  assert.ok(!draft.warnings.some(message => message.includes('should not convert')));
+});
+
+test('Link 6 local tidying changes only recognized wording and retains academic numbers', () => {
+  const original = 'Dalam skripsi ini digunakan  12 responden dengan tingkat kesalahan 1,5%.';
+  const tidied = tidyLink6Paragraph(original);
+  assert.equal(tidied, 'Dalam penelitian ini digunakan 12 responden dengan tingkat kesalahan 1,5%.');
+  assert.deepEqual(validateTidyResponse([original], [tidied]), [tidied]);
+  assert.equal(tidyLink6Paragraph('Judul buku Dalam skripsi ini tetap dicantumkan.'), 'Judul buku Dalam skripsi ini tetap dicantumkan.');
+});
+
+test('local translation validates decimal values across Indonesian and English conventions', () => {
+  const source = { abstrakIndo: 'Hasil penelitian memiliki 1.200 siswa dan kenaikan 1,5 persen.', keywordsIndo: ['siswa'] };
+  assert.doesNotThrow(() => validateAbstractTranslation(source, { abstractEn: 'The study included 1,200 students and an increase of 1.5 percent.', keywordsEn: ['students'] }));
+  assert.throws(() => validateAbstractTranslation(source, { abstractEn: 'The study included 1,200 students and an increase of 15 percent.', keywordsEn: ['students'] }), /Angka/);
+});

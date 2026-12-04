@@ -1,6 +1,6 @@
 import {isThesisResultsHeading,cleanArticleResults} from '../../lib/articleStructureGuard';
 import {isFrontMatterEnd,fallbackBodyBudget,cleanLocalAbstract,localAbstractHeading,recoverLocalAbstract,sourceExcerptAbstract} from '../../lib/articleFallbackGuards';
-import {resolveLink6Notes,unresolvedNoteText} from '../../lib/link6Quality';
+import {bibliographyHeading,joinBibliographyParts,normalizeChapterHeading,resolveLink6Notes,unresolvedNoteText} from '../../lib/link6Quality';
 import type { FootnoteItem, JournalArticle, JournalMetadata, SkripsiInput } from '../types/journal';
 
 /**
@@ -17,8 +17,12 @@ const words = (s: string) => s.split(/\s+/).filter(Boolean).length;
 const headingText = (s: string) => s.replace(/^#+\s*/, '').replace(/^(?:\d+(?:\.\d+)*[.)]?|[A-E][.)])\s+/, '').trim();
 const isTOC = (s: string) => /^daftar\s+(?:isi|tabel|gambar|lampiran|bagan)\b/i.test(s);
 const isAppendix = (s: string) => /^(?:pernyataan\s+keaslian\s+(?:tulisan|skripsi|karya(?:\s+ilmiah)?)|surat\s+keaslian\s+tulisan|pedoman\s+(?:wawancara|observasi|dokumentasi)|dokumentasi\s+penelitian)\s*[:.]?$/i.test(s) || /^(?:lampiran(?:-lampiran)?|appendix)(?:\s*(?:ke-?)?\s*\d+)?(?:\s*[:.\-–]?\s*.*)?$/i.test(s) || /^(?:daftar riwayat hidup|riwayat hidup|biodata penulis|curriculum vitae)\b/i.test(s);
-const isBibliography = (s: string) => /^(?:daftar pustaka|daftar rujukan|referensi|bibliografi)(?:\s*[:.])?$/i.test(s);
+const isBibliography = bibliographyHeading;
 const isAbstract = (s: string) => !!localAbstractHeading(s);
+const isCombinedResults = (s: string) => isThesisResultsHeading(s) ||
+  /^(?:hasil(?:\s+penelitian)?|temuan(?:\s+penelitian)?)\s+(?:dan|&)\s+pembahasan\s*[:.]?$/i.test(s);
+const beginsDiscussion = (s: string) =>
+  /^(?:pada (?:bagian )?pembahasan\b|pembahasan (?:ini|berikut)\b|(?:hasil|temuan)(?:\s+penelitian)?\s+ini\s+(?:sejalan|selaras|konsisten|berbeda|bertentangan)\s+dengan\b)/i.test(s);
 const sectionHeader = (s: string): Section | null => {
   if (/^(?:pendahuluan|latar belakang|konteks penelitian)$/i.test(s)) return 'pendahuluan';
   if (/^(?:metode(?: penelitian)?|metodologi(?: penelitian)?|pendekatan dan jenis penelitian)$/i.test(s)) return 'metode';
@@ -30,7 +34,7 @@ const sectionHeader = (s: string): Section | null => {
 function getChapter(s: string): number {
   // Reject TOC entries, normally ending in the printed page number.
   if (/\t\s*(?:\d+|[ivxlcdm]+)\s*$/i.test(s) || /\.{3,}\s*(?:\d+|[ivxlcdm]+)\s*$/i.test(s)) return 0;
-  const m = s.match(/^BAB\s+(VIII|VII|VI|IV|III|II|V|I|[1-8])\b(?:\s*[.:\-–]?\s*[^\t]*)?$/i);
+  const m = normalizeChapterHeading(s).match(/^BAB\s+(VIII|VII|VI|IV|III|II|V|I|[1-8])\b(?:\s*[.:\-–]?\s*[^\t]*)?$/i);
   if (!m || s.length > 115) return 0;
   return roman[m[1].toUpperCase()] || Number(m[1]);
 }
@@ -45,7 +49,7 @@ function splitBlocks(raw: string): string[] {
       const h = headingText(str);
       const abstractHeading=localAbstractHeading(h);
       if(abstractHeading){flush();blocks.push(abstractHeading.language==='abstrakEnglish'?'ABSTRACT':'ABSTRAK');if(abstractHeading.rest)blocks.push(abstractHeading.rest);continue;}
-      if (getChapter(str) || isTOC(h) || isBibliography(h) || isAppendix(h) || isAbstract(h) || isFrontMatterEnd(h) ||
+      if (getChapter(str) || isTOC(h) || isBibliography(h) || isAppendix(h) || isAbstract(h) || isFrontMatterEnd(h) || isCombinedResults(h) ||
           (h.length < 115 && sectionHeader(h))) { flush(); blocks.push(str); }
       else pending.push(str);
     }
@@ -113,6 +117,7 @@ export function buildExtractiveArticle(input: SkripsiInput, options: ExtractiveO
   let bibliographyFinished = false;
   let sawBodyChapter = false;
   let sawDiscussion = false;
+  let combinedResults = false;
   let sawAbstract = false;
   const chapterSection = (number: number): Label => number === 1 || number === 2 ? 'pendahuluan' : number === 3 ? 'metode' : number === 4 ? 'hasil' : number === 5 ? 'kesimpulan' : 'ignore';
 
@@ -140,6 +145,7 @@ export function buildExtractiveArticle(input: SkripsiInput, options: ExtractiveO
       sawBodyChapter = true;
       chapter = number;
       active = chapterSection(chapter);
+      combinedResults = chapter === 4 && isCombinedResults(normalizeChapterHeading(text).replace(/^BAB\s+(?:IV|4)\s*[:.\-–—]?\s*/i, ''));
       continue;
     }
     if (insideTOC) continue;
@@ -151,16 +157,21 @@ export function buildExtractiveArticle(input: SkripsiInput, options: ExtractiveO
       continue;
     }
     if (isAbstract(h)) { if(!sawBodyChapter){active=localAbstractHeading(h)!.language;sawAbstract=true;}else active='ignore'; continue; }
-    if(chapter===4&&isThesisResultsHeading(text)){active='hasil';continue;}
+    if(chapter===4&&isCombinedResults(h)){active='hasil';combinedResults=true;continue;}
     const section = h.length < 115 ? sectionHeader(h) : null;
     if (section && sawBodyChapter) {
       // A title like "latar belakang" in a bibliography is not a new article section.
-      if (active !== 'daftarPustaka' && ((section === 'pendahuluan' && chapter <= 2) || (section === 'metode' && chapter === 3) || ((section === 'hasil' || section === 'pembahasan') && chapter === 4) || (section === 'kesimpulan' && chapter === 5))) { active = section; if (section === 'pembahasan') sawDiscussion = true; }
+      if ((section === 'pendahuluan' && chapter <= 2) || (section === 'metode' && chapter === 3) || ((section === 'hasil' || section === 'pembahasan') && chapter === 4) || (section === 'kesimpulan' && chapter === 5)) { active = section; if (section === 'pembahasan') sawDiscussion = true; }
       continue;
     }
     if (active === 'ignore') continue;
     if (/^(?:daftar\s+(?:tabel|gambar|isi)|halaman\s+\d+|nomor\s+halaman)\b/i.test(h)) continue;
     if (/\.{3,}\s*(?:\d+|[ivxlcdm]+)\s*$/i.test(text)) continue;
+    if (combinedResults && active === 'hasil' && beginsDiscussion(text) && tagged.some(b => b.chapter === 4 && b.section === 'hasil' && words(b.text) >= 6)) {
+      active = 'pembahasan';
+      sawDiscussion = true;
+      warnings.push('Hasil dan Pembahasan dipisahkan berdasarkan kalimat pembuka analisis pada BAB IV. Periksa batas kedua bagian.');
+    }
     tagged.push({ text, sourceIndex: index, chapter, section: active });
   }
   if (!sawBodyChapter) throw new Error('BAB skripsi sebenarnya tidak terdeteksi. Periksa struktur heading BAB I–V.');
@@ -197,13 +208,8 @@ export function buildExtractiveArticle(input: SkripsiInput, options: ExtractiveO
    const draft=sourceExcerptAbstract(sections);
    if(draft){cleanIndo={body:draft,keywords:cleanIndo.keywords};warnings.push('DRAF ABSTRAK INDONESIA — abstrak asli belum dikenali; isi disusun dari paragraf asli pendahuluan, metode, hasil, dan/atau kesimpulan tanpa fakta baru. Wajib periksa dan sunting sebelum publikasi.');}
   }
-  const referenceParts:string[]=[];
-  for(const b of byLabel('daftarPustaka')){
-   const t=b.text.trim();if(t.length<=6)continue;
-   if(referenceParts.length&&/^(?:https?:\/\/|www\.|doi\s*:|diakses\b)/i.test(t))referenceParts[referenceParts.length-1]+=' '+t;
-   else referenceParts.push(t);
-  }
-  const references=[...new Map(referenceParts.map(t=>[norm(t),t])).values()];
+  const referenceParts=joinBibliographyParts(byLabel('daftarPustaka').map(b=>({i:b.sourceIndex,text:b.text})));
+  const references=[...new Map(referenceParts.filter(entry=>entry.text.length>6).map(({text})=>[norm(text),text])).values()];
   if (!references.length) warnings.push('Daftar pustaka asli tidak ditemukan; tidak dibuat rujukan rekaan.');
   const sourceFootnotes: Record<string, string> = { ...(input.sourceFootnotes || {}) };
   for (const match of raw.matchAll(/^\[\^(\d+)\]:\s*(.+)$/gm)) if (!sourceFootnotes[match[1]]) sourceFootnotes[match[1]] = match[2];
@@ -242,14 +248,13 @@ export function buildExtractiveArticle(input: SkripsiInput, options: ExtractiveO
 export function assertArticleFromSource(article: JournalArticle, rawText: string, sourceFootnotes: Record<string, string> = {}): string[] {
   const warnings: string[] = [];
   if (!rawText || !article) return warnings;
-  const source = norm(rawText).replace(/\[\^\d+\]/g, '');
-  const parts = [...sectionNames.map(k => article[k]), article.abstract?.abstrakIndo, article.abstract?.abstrakEnglish, ...(Array.isArray(article.daftarPustaka) ? article.daftarPustaka : [])];
-  for (const part of parts) {
-    if (!part) continue;
-    for (const p of String(part).split(/\n\s*\n/).filter(Boolean)) {
-      const cleaned = norm(p.replace(/\[\^\d+\]/g, ''));
-      if (cleaned.length > 60 && !source.includes(cleaned)) {
-        // Tolerates AI synthesis, summarization, and whitespace formatting differences
+  const withoutMarkers = (text: string) => norm(text.replace(/\[\^\d+\]/g, ''));
+  const source = withoutMarkers(rawText);
+  for (const section of sectionNames) {
+    for (const paragraph of String(article[section] || '').split(/\n\s*\n/)) {
+      const expected = withoutMarkers(paragraph);
+      if (expected && !source.includes(expected)) {
+        throw new Error('Paragraf '+section+' tidak dapat diverifikasi terhadap naskah sumber.');
       }
     }
   }

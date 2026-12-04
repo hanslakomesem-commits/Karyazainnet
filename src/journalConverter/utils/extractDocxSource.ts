@@ -1,9 +1,34 @@
 import JSZip from 'jszip';
 
+export function collectItalicRanges(parts: Array<{ text: string; italic: boolean }>) {
+  let text = '';
+  let pendingSpace = false;
+  const ranges: Array<[number, number]> = [];
+  for (const part of parts) {
+    for (const token of part.text.split(/(\s+)/).filter(Boolean)) {
+      if (/^\s+$/.test(token)) {
+        pendingSpace = text.length > 0;
+        continue;
+      }
+      if (pendingSpace) text += ' ';
+      pendingSpace = false;
+      const start = text.length;
+      text += token;
+      if (part.italic) {
+        const last = ranges[ranges.length - 1];
+        if (last && /^\s*$/.test(text.slice(last[1], start))) last[1] = text.length;
+        else ranges.push([start, text.length]);
+      }
+    }
+  }
+  return { text, ranges };
+}
+
 /** Reads the DOCX body and real OOXML footnote IDs without asking an AI to reconstruct citations. */
 export async function extractDocxSource(file: File): Promise<{
   rawText: string;
   sourceFootnotes: Record<string, string>;
+  sourceItalicRanges: Record<string, Array<[number, number]>>;
 }> {
   const zip = await JSZip.loadAsync(await file.arrayBuffer());
   const documentEntry = zip.file('word/document.xml');
@@ -16,33 +41,55 @@ export async function extractDocxSource(file: File): Promise<{
     return xml;
   };
   const doc = await parseXml(documentEntry);
-  const paragraphText = (p: Element, withMarkers: boolean) => {
+  const paragraphText = (p: Element, withMarkers: boolean, onText?: (text: string, italic: boolean) => void) => {
     const chunks: string[] = [];
-    const walk = (node: Node) => {
+    const append = (text: string, italic = false) => {
+      chunks.push(text);
+      onText?.(text, italic);
+    };
+    const walk = (node: Node, inheritedItalic = false) => {
       if (node.nodeType !== Node.ELEMENT_NODE) return;
       const el = node as Element;
+      let italic = inheritedItalic;
       if (el.namespaceURI === NS) {
-        if (el.localName === 't' || el.localName === 'delText') {
-          if (el.localName === 't') chunks.push(el.textContent || '');
+        if (['rPr', 'pPr', 'del', 'delText', 'moveFrom'].includes(el.localName)) return;
+        if (el.localName === 'r' && onText) {
+          const props = Array.from(el.children).find(child => child.namespaceURI === NS && child.localName === 'rPr');
+          italic = !!props && Array.from(props.children).some(child => {
+            const value = child.getAttributeNS(NS, 'val');
+            return child.namespaceURI === NS && child.localName === 'i' && !/^(?:false|0|off)$/i.test(value || '');
+          });
+        }
+        if (el.localName === 't') {
+          append(el.textContent || '', italic);
           return;
         }
-        if (el.localName === 'tab') { chunks.push('\t'); return; }
-        if (el.localName === 'br' || el.localName === 'cr') { chunks.push('\n'); return; }
+        if (el.localName === 'tab') { append('\t'); return; }
+        if (el.localName === 'br' || el.localName === 'cr') { append('\n'); return; }
         if (withMarkers && el.localName === 'footnoteReference') {
           const id = el.getAttributeNS(NS, 'id') || el.getAttribute('w:id');
           if (id && Number(id) > 0) chunks.push(`[^${id}]`);
           return;
         }
       }
-      Array.from(node.childNodes).forEach(walk);
+      Array.from(node.childNodes).forEach(child => walk(child, italic));
     };
     walk(p);
     return chunks.join('').trim();
   };
   const body = doc.getElementsByTagNameNS(NS, 'body')[0];
   if (!body) throw new Error('Body dokumen Word tidak ditemukan.');
-  const paragraphs = Array.from(body.getElementsByTagNameNS(NS, 'p'))
-    .map(p => paragraphText(p, true)).filter(Boolean);
+  const seen = new Map<string, Array<[number, number]> | null>();
+  const paragraphs = Array.from(body.getElementsByTagNameNS(NS, 'p')).map(p => {
+    const parts: Array<{ text: string; italic: boolean }> = [];
+    const withNotes = paragraphText(p, true, (text, italic) => parts.push({ text, italic }));
+    const { text, ranges } = collectItalicRanges(parts);
+    if (text) {
+      if (!seen.has(text)) seen.set(text, ranges);
+      else if (JSON.stringify(seen.get(text)) !== JSON.stringify(ranges)) seen.set(text, null);
+    }
+    return withNotes;
+  }).filter(Boolean);
   if (!paragraphs.length) throw new Error('Dokumen Word tidak memuat teks yang bisa dibaca.');
 
   const sourceFootnotes: Record<string, string> = {};
@@ -58,5 +105,6 @@ export async function extractDocxSource(file: File): Promise<{
       if (lines.length) sourceFootnotes[id] = lines.join('\n');
     }
   }
-  return { rawText: paragraphs.join('\n\n'), sourceFootnotes };
+  const sourceItalicRanges = Object.fromEntries([...seen].filter((entry): entry is [string, Array<[number, number]>] => !!entry[1]?.length));
+  return { rawText: paragraphs.join('\n\n'), sourceFootnotes, sourceItalicRanges };
 }

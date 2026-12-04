@@ -7,7 +7,7 @@ export function isProviderFailure(err:unknown, link7=false):boolean {
  const location=/lokasi akses|user location is not supported|location.*not supported|FAILED_PRECONDITION/i.test(message);
  if(location&&/gemini|google|FAILED_PRECONDITION/i.test(message)&&[400,500,502,503,504].includes(status||0))return true;
  const provider=/gemini|google ai studio|resource_exhausted|monthly spending cap|max_tokens|batas pengeluaran bulanan|layanan AI sedang mengalami kendala/i.test(message);
- const failure=/429|503|504|resource_exhausted|quota|kuota|rate.limit|limit|timeout|sibuk|overload|kendala|api.key|pengeluaran|tidak lengkap|max_tokens|unavailable|batas waktu/i.test(message);
+ const failure=/429|503|504|resource_exhausted|quota|kuota|rate.limit|limit|timeout|sibuk|overload|kendala|api.key|kredensial|permission_denied|pengeluaran|tidak lengkap|max_tokens|unavailable|batas waktu/i.test(message);
  if(link7)return provider&&failure&&(status===500||status===429||status===503||status===504||status===502);
  return (provider&&failure)||status===429||[502,503,504].includes(status||0)||e?.name==='AbortError'||/failed to fetch|networkerror|fetch failed/i.test(message);
 }

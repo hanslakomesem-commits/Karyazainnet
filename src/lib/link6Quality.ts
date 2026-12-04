@@ -44,6 +44,13 @@ export function validateTidyResponse(input:string[], output:unknown):string[]{
  if(input.some((s,i)=>digits(s)!==digits(output[i])))throw Error('Angka atau urutan data berubah saat perapian. Draf tidak diubah.');
  return output;
 }
+
+export function tidyLink6Paragraph(text: string): string {
+ return text.replace(/^[ \t]+|[ \t]+$/g, '')
+  .replace(/[ \t]{2,}/g, ' ')
+  .replace(/^Dalam skripsi ini(?=[\s,.:]|$)/i, match => match.startsWith('D') ? 'Dalam penelitian ini' : 'dalam penelitian ini')
+  .replace(/^Pada penelitian skripsi ini(?=[\s,.:]|$)/i, match => match.startsWith('P') ? 'Pada penelitian ini' : 'pada penelitian ini');
+}
 export function assertSameNotes(before:string[],after:string[]){
  const canon=(s:string)=>s.replace(/\s+/g,' ').trim();
  if(before.length!==after.length||before.some((s,i)=>canon(s)!==canon(after[i])))throw Error('Template mengubah atau menghilangkan footnote asli. Ekspor dihentikan.');

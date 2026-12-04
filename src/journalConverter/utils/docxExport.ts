@@ -140,8 +140,30 @@ export async function buildJournalDocx(article: JournalArticle, options:{allowMi
     if(article.extractive){
       return rawLines.map(line=>{
         const children:(TextRun|FootnoteReferenceRun)[]=[];
-        for(const part of markedParagraphParts(line)){
-          if('text' in part){if(part.text)children.push(new TextRun({text:part.text,font:'Times New Roman',size:24}));}
+        const parts = markedParagraphParts(line);
+        const original = parts.map(part => 'text' in part ? part.text : '').join('');
+        const ranges = article.sourceItalicRanges && Object.hasOwn(article.sourceItalicRanges, original)
+          ? article.sourceItalicRanges[original] : [];
+        let offset = 0;
+        for(const part of parts){
+          if('text' in part){
+            const end = offset + part.text.length;
+            let cursor = offset;
+            const append = (from: number, to: number, italics = false) => {
+              if (to > from) children.push(new TextRun({text:part.text.slice(from-offset,to-offset),font:'Times New Roman',size:24,italics}));
+            };
+            for (const [start, stop] of ranges) {
+              if (stop <= offset) continue;
+              if (start >= end) break;
+              const italicStart = Math.max(cursor, start);
+              const italicEnd = Math.min(end, stop);
+              append(cursor, italicStart);
+              append(italicStart, italicEnd, true);
+              cursor = italicEnd;
+            }
+            append(cursor, end);
+            offset = end;
+          }
           else{const note=validFootnotes.find(n=>n.number===part.note&&n.sectionId===sectionKey);if(!note||attachedFootnoteNumbers.has(part.note))throw Error('Footnote lokal tidak cocok dengan posisi asli: '+part.note);children.push(new FootnoteReferenceRun(part.note));attachedFootnoteNumbers.add(part.note);}
         }
         return new Paragraph({children,alignment:AlignmentType.JUSTIFIED,spacing:{line:360,after:120,lineRule:LineRuleType.AUTO}});
@@ -376,17 +398,17 @@ export async function buildJournalDocx(article: JournalArticle, options:{allowMi
       alignment: AlignmentType.CENTER,
       spacing: { before: 140, after: 120, line: 360, lineRule: LineRuleType.AUTO },
     }),
-    new Paragraph({
+    ...abstrakIndoClean.split(/\n\s*\n/).map(paragraph => new Paragraph({
       children: [
         new TextRun({
-          text: abstrakIndoClean,
+          text: paragraph,
           font: 'Times New Roman',
           size: 22, // 11pt for abstract
         }),
       ],
       alignment: AlignmentType.JUSTIFIED,
       spacing: { after: 120, line: 288, lineRule: LineRuleType.AUTO }, // 1.15 line spacing for abstract
-    }),
+    })),
     new Paragraph({
       children: [
         new TextRun({
@@ -428,10 +450,10 @@ export async function buildJournalDocx(article: JournalArticle, options:{allowMi
         alignment: AlignmentType.CENTER,
         spacing: { before: 140, after: 120, line: 360, lineRule: LineRuleType.AUTO },
       }),
-      new Paragraph({
+      ...abstrakEnglishClean.split(/\n\s*\n/).map(paragraph => new Paragraph({
         children: [
           new TextRun({
-            text: abstrakEnglishClean,
+            text: paragraph,
             font: 'Times New Roman',
             size: 22,
             italics: true,
@@ -439,7 +461,7 @@ export async function buildJournalDocx(article: JournalArticle, options:{allowMi
         ],
         alignment: AlignmentType.JUSTIFIED,
         spacing: { after: 120, line: 288, lineRule: LineRuleType.AUTO },
-      }),
+      })),
       new Paragraph({
         children: [
           new TextRun({

@@ -27,6 +27,7 @@ export interface JournalAbstract {
 
 export interface JournalArticle {
   extractive?: boolean;
+  sourceItalicRanges?: Record<string, Array<[start: number, end: number]>>;
   id: string;
   createdAt: string;
   metadata: JournalMetadata;

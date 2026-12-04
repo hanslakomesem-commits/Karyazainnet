@@ -293,7 +293,7 @@ export const JournalPreview: React.FC<JournalPreviewProps> = ({
             </div>
 
             </> : <p className="text-xs text-amber-700 font-sans">Abstract Inggris belum tersedia. Artikel dapat diunduh tanpa bagian Inggris; lengkapi jika diperlukan jurnal.</p>}
-            <div className="flex justify-end gap-3 pt-2 font-sans">
+            <div className="flex flex-wrap justify-end gap-3 pt-2 font-sans">
               <button
                 id="edit-abstrak-indo-btn"
                 onClick={() =>
@@ -321,6 +321,20 @@ export const JournalPreview: React.FC<JournalPreviewProps> = ({
               >
                 <Edit3 className="w-3.5 h-3.5" />
                 <span>Edit Abstract (EN)</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => onEditSection('keywordsIndo', 'Kata Kunci (Indonesia)', Array.isArray(abstract.keywordsIndo) ? abstract.keywordsIndo.join('; ') : abstract.keywordsIndo || '')}
+                className="text-xs font-semibold text-blue-600 hover:text-blue-800"
+              >
+                Edit Kata Kunci
+              </button>
+              <button
+                type="button"
+                onClick={() => onEditSection('keywordsEnglish', 'Keywords (English)', Array.isArray(abstract.keywordsEnglish) ? abstract.keywordsEnglish.join('; ') : abstract.keywordsEnglish || '')}
+                className="text-xs font-semibold text-blue-600 hover:text-blue-800"
+              >
+                Edit Keywords
               </button>
             </div>
           </div>

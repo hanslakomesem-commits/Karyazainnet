@@ -1,11 +1,11 @@
 import { link6NoteWarnings } from '../lib/link6Quality';
 import { assertNoMisplacedAbstract } from '../lib/articleStructureGuard';
-import {isProviderFailure,localTidyResult} from '../lib/hybridArticle';
 import React, { useState, useRef, useMemo } from 'react';
 import { JOURNAL_MASTER_CATALOG } from '../journalConverter/data/journalTemplatesCatalog';
 import { JournalFacultyPicker } from '../journalConverter/JournalFacultyPicker';
 import { applyJournalMasterToWord } from '../journalConverter/utils/journalTemplateService';
 import { validateAbstractTranslation } from '../journalConverter/utils/localAbstractTranslation';
+import { recoverLocalAbstract } from '../lib/articleFallbackGuards';
 import {
   FileText,
   Upload,
@@ -35,9 +35,8 @@ import {
   ArticlePlan,
   PlanItem,
 } from '../lib/article-ai';
-import {validateTidyResponse,validateLink6Plan} from '../lib/link6Quality';
+import {tidyLink6Paragraph,validateTidyResponse,validateLink6Plan} from '../lib/link6Quality';
 import {
-  tidySectionWithGemini,
   translateAbstractWithGemini,
   type TranslateAbstractResult,
 } from '../lib/gemini-service';
@@ -88,8 +87,6 @@ export function ArtikelGeminiView({ onBackToHome, onExportComplete, isStandalone
   const [requestedDownload,setRequestedDownload]=useState('');
   const [confirmingDownload,setConfirmingDownload]=useState(false);
   const [pageReport,setPageReport]=useState('');
-  const localOnlyRef=useRef(true);
-  const tidyWithDeadline=async (...args: [string,string,string[],string]) => {if(localOnlyRef.current)return localTidyResult(args[0],args[2],'Mode lokal aktif; struktur dan teks asli dipertahankan.');const controller=new AbortController(); const timer=setTimeout(()=>controller.abort(),90000); try { const result=await tidySectionWithGemini(...args,controller.signal);try{validateTidyResponse(args[2],result.paragraphs);}catch{localOnlyRef.current=true;return localTidyResult(args[0],args[2],'Hasil Gemini tidak lolos validasi.');}return result; } catch(err){if(!isProviderFailure(err))throw err;localOnlyRef.current=true;return localTidyResult(args[0],args[2],'Batas penggunaan atau gangguan layanan Gemini.');}finally { clearTimeout(timer); } };
   const [journalId, setJournalId] = useState('');
   const [journalTitleEn,setJournalTitleEn]=useState('');
   const journal = JOURNAL_MASTER_CATALOG.find(t => t.id === journalId);
@@ -121,11 +118,6 @@ export function ArtikelGeminiView({ onBackToHome, onExportComplete, isStandalone
   const [englishParagraphCount, setEnglishParagraphCount] = useState(0);
   const [isTidying, setIsTidying] = useState<boolean>(false);
   const [isTidyingAll, setIsTidyingAll] = useState<boolean>(false);
-  const [tidyAllProgress, setTidyAllProgress] = useState<{ current: number; total: number; title: string }>({
-    current: 0,
-    total: 0,
-    title: '',
-  });
   const [tidiedSections, setTidiedSections] = useState<Record<string, boolean>>({});
 
   // UI status and progress
@@ -193,7 +185,7 @@ export function ArtikelGeminiView({ onBackToHome, onExportComplete, isStandalone
       setMsg({ text: 'Mohon pilih file Word berekstensi .DOCX.', type: 'warn' });
       return;
     }
-    setRequestedDownload('');confirmedDownload.current=false;localOnlyRef.current=true;
+    setRequestedDownload('');confirmedDownload.current=false;
     setFile(f);
     setAuthor('');setProdi('');setUniv('');setJournalTitleEn('');setMapping({intro:'auto',method:'auto',discussion:'auto',conclusion:'auto'});
     setDoc(null);
@@ -229,7 +221,6 @@ export function ArtikelGeminiView({ onBackToHome, onExportComplete, isStandalone
       return newBlob;
     } catch (e: any) {
       console.error('Rebuild DOCX error:', e);
-      setBlob(null);
       throw e;
     }
   };
@@ -253,6 +244,18 @@ export function ArtikelGeminiView({ onBackToHome, onExportComplete, isStandalone
       if (translationCache.current?.source === source) {
         english = translationCache.current.result;
       } else {
+        const originalEnglish = recoverLocalAbstract(
+          d.items.map(item => item.text).join('\n\n'), author || a.meta?.author || '', 'abstrakEnglish',
+        );
+        if (originalEnglish.body && originalEnglish.keywords.length) {
+          const paragraphs = originalEnglish.body.split(/\n\s*\n/);
+          english = {
+            success: true, model: 'source-docx', body: originalEnglish.body, paragraphs,
+            keywords: originalEnglish.keywords.join('; '), paragraphCount: paragraphs.length,
+          };
+        }
+      }
+      if (!english) {
         const controller = new AbortController();
         const timer = setTimeout(() => controller.abort(), 75000);
         try {
@@ -351,138 +354,60 @@ export function ArtikelGeminiView({ onBackToHome, onExportComplete, isStandalone
   // Re-generate plan when mapping or mode changes
   const applyNewPlan = async (customMapping = mapping) => {
     if (operationLock.current || !doc || !analysis) return;
-    operationLock.current=true;setRequestedDownload('');setBlob(null);
+    operationLock.current=true;
     try { const newPlan = generatePlan(doc, analysis, { mode, mapping: customMapping });
-      validateLink6Plan(newPlan); await updateBlob(doc, analysis, newPlan);setPlan(newPlan);setMsg({text:'Pemetaan baru berhasil dibuat.',type:'ok'}); } catch(e:any) { setMsg({text:'Gagal membuat ulang Word: '+e.message,type:'warn'}); } finally {operationLock.current=false;}
+      validateLink6Plan(newPlan); await updateBlob(doc, analysis, newPlan);setPlan(newPlan);setRequestedDownload('');setPageReport('');setMsg({text:'Pemetaan baru berhasil dibuat.',type:'ok'}); } catch(e:any) { setMsg({text:'Gagal membuat ulang Word: '+e.message,type:'warn'}); } finally {operationLock.current=false;}
   };
 
-  // Tidying a single section using Layanan Akademik ZAIN.NET (preserves all footnoteIds!)
-  const tidySingleSection = async (secId: string, secTitle: string) => {
-    if (operationLock.current || !doc || !plan || !analysis) return;
-    if(localOnlyRef.current){setMsg({text:'Mode lokal: artikel sudah disusun dari teks asli. Gunakan pemetaan bab untuk menyusun ulang; tidak ada parafrase otomatis.',type:'info'});return;}
-    const targetSection = plan.sections.find(s => s.id === secId);
-    if (!targetSection) return;
-
-    operationLock.current=true;setRequestedDownload('');
-    setIsTidying(true);
-    setMsg({ text: `Layanan Akademik ZAIN.NET sedang merapikan bagian ${secTitle} tanpa menghilangkan footnote...`, type: 'info' });
-
+  const tidySections = async (sectionId?: string) => {
+    if (operationLock.current || confirmedDownload.current || !doc || !plan || !analysis) return;
+    operationLock.current = true;
+    const setBusy = sectionId ? setIsTidying : setIsTidyingAll;
+    setBusy(true);
+    setMsg({ text: 'Merapikan paragraf dengan mesin lokal…', type: 'info' });
     try {
-      const editable=targetSection.items.filter(it=>it.index!=null&&doc.items[it.index]?.type==='p'&&!itemFootnoteIds(doc,it).length&&itemText(doc,it).trim()&&!/[\u0600-\u06ff]/.test(itemText(doc,it))&&!/<w:i(?:\s|\/|>)/.test(doc.items[it.index].xml));
-      if(!editable.length)throw Error('Tidak ada paragraf aman untuk perapian otomatis.');
-      const rawParagraphs=editable.map(x=>itemText(doc,x));
-      const res = await tidyWithDeadline(secId, secTitle, rawParagraphs, analysis.meta?.title || 'Artikel Ilmiah');
-
-      // Update section items with customText, while strictly PRESERVING all footnoteIds!
-      if(res.localFallback){setMsg({text:res.note+' Word hasil mesin lokal tetap tersedia untuk diunduh.',type:'info'});return;}
-      const polished=validateTidyResponse(rawParagraphs,res.paragraphs);
-      const newPlan = {
+      let changeCount = 0;
+      const changedSections: Record<string, boolean> = {};
+      const nextPlan = {
         ...plan,
-        sections: plan.sections.map(s => {
-          if (s.id !== secId) return s;
+        sections: plan.sections.map(section => {
+          if ((sectionId && section.id !== sectionId) || ['abstract', 'biblio'].includes(section.id)) return section;
           return {
-            ...s,
-            items: s.items.map((it, idx) => ({
-              ...it,
-              customText: editable.includes(it)?polished[editable.indexOf(it)]:it.customText,
-              footnoteIds: itemFootnoteIds(doc, it),
-            })),
+            ...section,
+            items: section.items.map(item => {
+              const source = item.index == null ? null : doc.items[item.index];
+              const original = itemText(doc, item);
+              const complexRun = /<(?:[\w.-]+:)?(?:i|iCs|b|bCs|u|strike|vertAlign|hyperlink|tab|br|drawing|fldSimple|fldChar|instrText|footnoteReference|endnoteReference|ins|del)(?:[\s/>])/i;
+              if (source?.type !== 'p' || item.virtual || item.role === 'subheading' || item.role === 'numbered' ||
+                  !original.trim() || itemFootnoteIds(doc, item).length ||
+                  /[\u0600-\u06ff\u0750-\u077f\u08a0-\u08ff]/u.test(original) || complexRun.test(source.xml)) return item;
+              const polished = tidyLink6Paragraph(original);
+              if (polished === original) return item;
+              validateTidyResponse([original], [polished]);
+              changeCount++;
+              changedSections[section.id] = true;
+              return { ...item, customText: polished };
+            }),
           };
         }),
       };
-
-      await updateBlob(doc, analysis, newPlan);
-      setPlan(newPlan);
-      setTidiedSections(prev => ({ ...prev, [secId]: true }));
-      setMsg({ text: `Bagian ${secTitle} berhasil dirapikan: ${res.note}`, type: 'ok' });
-    } catch (e: any) {
-      setMsg({ text: `Gagal merapikan bagian: ${e.message || String(e)}`, type: 'warn' });
-    } finally {
-      setIsTidying(false);operationLock.current=false;
-    }
-  };
-
-  // Batch Tidying: Polishes all eligible sections sequentially with Layanan Akademik ZAIN.NET
-  const tidyAllSectionsWithGemini = async () => {
-    if (operationLock.current || confirmedDownload.current || !doc || !plan || !analysis) return;
-
-    if(localOnlyRef.current){setMsg({text:'Mode lokal: draf dan footnote asli dipertahankan. Gunakan Terapkan Pemetaan Baru untuk menyusun ulang bagian artikel.',type:'info'});return;}
-    const eligibleSections = plan.sections.filter(s => s.id !== 'abstract' && s.id !== 'biblio');
-    if (eligibleSections.length === 0) return;
-
-    operationLock.current=true;setRequestedDownload('');
-    setIsTidyingAll(true);
-    setMsg({
-      text: `⚡ Menyiapkan perapian ${eligibleSections.length} bab artikel sekaligus dengan Layanan Akademik ZAIN.NET...`,
-      type: 'info',
-    });
-
-    try {
-      let currentWorkingPlan = { ...plan };
-      const articleTitle = analysis.meta?.title || 'Artikel Ilmiah';
-      const newlyTidied: Record<string, boolean> = { ...tidiedSections };let usedLocal=false;
-
-      for (let i = 0; i < eligibleSections.length; i++) {
-        const sec = eligibleSections[i];
-        setTidyAllProgress({ current: i + 1, total: eligibleSections.length, title: sec.title });
-        setMsg({
-          text: `⚡ [${i + 1}/${eligibleSections.length}] Merapikan bab <b>${sec.title}</b> dengan Layanan Akademik ZAIN.NET...`,
-          type: 'info',
-        });
-
-        // Extract paragraphs excluding raw tables
-        const textItems = sec.items.filter(it=>it.index!=null&&doc.items[it.index]?.type==='p'&&!itemFootnoteIds(doc,it).length&&itemText(doc,it).trim()&&!/[\u0600-\u06ff]/.test(itemText(doc,it))&&!/<w:i(?:\s|\/|>)/.test(doc.items[it.index].xml));
-        const rawParagraphs = textItems.map(x => itemText(doc, x)).filter(Boolean);
-
-        if (rawParagraphs.length > 0) {
-          const res = await tidyWithDeadline(sec.id, sec.title, rawParagraphs, articleTitle);
-
-          if(res.localFallback){usedLocal=true;continue;}
-          const polishedParagraphs=validateTidyResponse(rawParagraphs,res.paragraphs);
-          let pIdx = 0;
-          currentWorkingPlan = {
-            ...currentWorkingPlan,
-            sections: currentWorkingPlan.sections.map(s => {
-              if (s.id !== sec.id) return s;
-              return {
-                ...s,
-                items: s.items.map(it => {
-                  const isTable = it.index != null && doc.items[it.index]?.type === 'table';
-                  if (isTable||!textItems.includes(it)) return it;
-                  const polished = polishedParagraphs[pIdx++];
-                  return {
-                    ...it,
-                    customText: polished || it.customText,
-                    footnoteIds: itemFootnoteIds(doc, it),
-                  };
-                }),
-              };
-            }),
-          };
-          newlyTidied[sec.id] = true;
-        }
+      if (changeCount === 0) {
+        setMsg({ text: 'Paragraf yang dapat dirapikan sudah bersih. Isi Word tetap tersedia.', type: 'info' });
+        return;
       }
-
-      await updateBlob(doc, analysis, currentWorkingPlan);
-      setPlan(currentWorkingPlan);
-      setTidiedSections(newlyTidied);
-
-      setMsg({
-        text: usedLocal?'Gemini mencapai batas atau gagal validasi. Bagian yang sudah dirapikan dipertahankan, sisanya memakai draf lokal asli; tidak ada parafrase tambahan. Word siap diunduh.':'Perapian paragraf yang memenuhi pemeriksaan selesai. Paragraf dengan catatan kaki, teks Arab, atau italic eksplisit dipertahankan.',
-        type: 'ok',
-      });
-    } catch (err: any) {
-      console.error('Tidy all error:', err);
-      setMsg({
-        text: `Terjadi kendala saat merapikan seluruh bab: ${err.message || String(err)}`,
-        type: 'warn',
-      });
+      await updateBlob(doc, analysis, nextPlan);
+      setPlan(nextPlan);
+      setRequestedDownload('');
+      setPageReport('');
+      setTidiedSections(previous => ({ ...previous, ...changedSections }));
+      setMsg({ text: `${changeCount} paragraf dirapikan. Paragraf dengan format khusus dan catatan kaki dipertahankan.`, type: 'ok' });
+    } catch (error) {
+      setMsg({ text: 'Perapian belum berhasil: ' + (error as Error).message, type: 'warn' });
     } finally {
-      setIsTidyingAll(false);operationLock.current=false;
-      setTidyAllProgress({ current: 0, total: 0, title: '' });
+      operationLock.current = false;
+      setBusy(false);
     }
   };
-
 
   // Save report .TXT
   const downloadReport = () => {
@@ -847,19 +772,19 @@ export function ArtikelGeminiView({ onBackToHome, onExportComplete, isStandalone
                 <button
                   type="button"
                   disabled={!plan || isTidyingAll || isAnalyzing}
-                  onClick={tidyAllSectionsWithGemini}
+                  onClick={() => void tidySections()}
                   className="px-3.5 py-1.5 rounded-lg bg-gradient-to-r from-amber-400 via-amber-500 to-yellow-400 hover:brightness-110 text-slate-950 text-xs font-bold flex items-center gap-1.5 shadow-md shadow-amber-500/25 disabled:opacity-40 disabled:cursor-not-allowed transition cursor-pointer"
-                  title="Rapikan seluruh bab artikel (Pendahuluan, Metode, Pembahasan, Kesimpulan) menjadi standar jurnal ilmiah bereputasi sekaligus"
+                  title="Rapikan spasi dan frasa pengantar skripsi di seluruh bagian isi"
                 >
                   {isTidyingAll ? (
                     <>
                       <RefreshCw className="w-3.5 h-3.5 animate-spin text-slate-950" />
-                      <span>Merapikan {tidyAllProgress.title} ({tidyAllProgress.current}/{tidyAllProgress.total})...</span>
+                      <span>Merapikan paragraf…</span>
                     </>
                   ) : (
                     <>
                       <Zap className="w-3.5 h-3.5 text-slate-950 fill-slate-950" />
-                      <span>Periksa Mode Lokal</span>
+                      <span>Rapikan Semua Bagian</span>
                     </>
                   )}
                 </button>
@@ -905,21 +830,9 @@ export function ArtikelGeminiView({ onBackToHome, onExportComplete, isStandalone
             {requestedDownload && <div className="mb-4 p-3 rounded-xl bg-emerald-950 border border-emerald-600 text-sm text-emerald-100"><p>Pastikan file {requestedDownload} sudah tersimpan dan dapat dibuka. Jika belum, tekan Download .DOCX lagi.</p>{onExportComplete && <button type="button" disabled={confirmingDownload||isAnalyzing||isTidying||isTidyingAll||templateBusy} className="mt-2 bg-emerald-500 text-slate-950 rounded-lg px-3 py-2 font-bold" onClick={async()=>{if(confirmedDownload.current||operationLock.current)return;operationLock.current=true;setConfirmingDownload(true);try{const ok=await onExportComplete(requestedDownload);if(ok){confirmedDownload.current=true;setRequestedDownload('');}else setMsg({text:'Transaksi belum tersimpan. Tekan konfirmasi lagi untuk mencoba sesi yang sama.',type:'warn'});}catch(e:any){setMsg({text:'Konfirmasi gagal: '+e.message,type:'warn'});}finally{operationLock.current=false;setConfirmingDownload(false);}}}>{confirmingDownload?'Menyimpan transaksi...':'File sudah tersimpan — selesaikan transaksi'}</button>}</div>}
             {/* Active Batch Tidying Status Banner */}
             {isTidyingAll && (
-              <div className="mb-4 p-3 rounded-xl bg-amber-950/70 border border-amber-500/60 text-amber-200 text-xs flex items-center justify-between gap-3 shadow-lg animate-pulse">
-                <div className="flex items-center gap-2">
-                  <RefreshCw className="w-4 h-4 text-amber-400 animate-spin shrink-0" />
-                  <div>
-                    <b className="text-white block">
-                      Layanan Akademik ZAIN.NET sedang merapikan bab: {tidyAllProgress.title} ({tidyAllProgress.current} dari {tidyAllProgress.total})
-                    </b>
-                    <span className="text-[11px] text-amber-300/80">
-                      Mengubah gaya bahasa skripsi menjadi jurnal ilmiah dan menjaga seluruh rujukan catatan kaki (footnote).
-                    </span>
-                  </div>
-                </div>
-                <span className="px-2.5 py-1 rounded-md bg-amber-900 text-amber-100 font-mono text-[11px] font-bold shrink-0">
-                  {Math.round((tidyAllProgress.current / Math.max(1, tidyAllProgress.total)) * 100)}%
-                </span>
+              <div role="status" className="mb-4 flex items-center gap-2 rounded-xl border border-amber-500/60 bg-amber-950/70 p-3 text-xs text-amber-200">
+                <RefreshCw className="w-4 h-4 shrink-0 animate-spin" aria-hidden="true" />
+                Memperbarui draf Word dengan perapian lokal…
               </div>
             )}
 
@@ -1186,7 +1099,7 @@ export function ArtikelGeminiView({ onBackToHome, onExportComplete, isStandalone
                               <button
                                 type="button"
                                 disabled={isTidying}
-                                onClick={() => tidySingleSection(sec.id, sec.title)}
+                                onClick={() => void tidySections(sec.id)}
                                 className="px-2.5 py-1 rounded-lg bg-sky-500/10 hover:bg-sky-500/20 text-sky-300 border border-sky-500/30 text-[11px] font-semibold flex items-center gap-1 transition"
                               >
                                 <Wand2 className="w-3 h-3" />
@@ -1316,7 +1229,7 @@ export function ArtikelGeminiView({ onBackToHome, onExportComplete, isStandalone
                       Template yang memerlukan abstrak Inggris memakai penerjemah lokal. Periksa terjemahan sebelum mengirim artikel ke jurnal.
                     </li>
                     <li>
-                      <b className="text-white">Perapian Kalimat Akademis:</b> Tombol "Rapikan Paragraf" membersihkan frasa khas skripsi (seperti "pada bab selanjutnya", "tujuan penulisan skripsi") tanpa menghapus nomor atau rujukan footnote.
+                      <b className="text-white">Perapian Kalimat Akademis:</b> Tombol “Rapikan Paragraf” membetulkan spasi dan beberapa frasa pengantar. Teks dengan catatan kaki, format khusus, dan teks Arab dipertahankan.
                     </li>
                   </ul>
                 </div>

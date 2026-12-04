@@ -261,6 +261,20 @@ function setFont(r,rule,heading=false){
  let szcs=first(rpr,'szCs');if(!szcs){szcs=make(doc,'szCs');rpr.appendChild(szcs)}attr(szcs,'val',Math.round((heading?(rule.headingSize||rule.bodySize):rule.bodySize)*2));
  if(heading&&!first(rpr,'b'))rpr.appendChild(make(doc,'b'));
 }
+// Explicit false overrides inherited Word paragraph styles.
+function flowParagraph(p,heading=false){
+ const d=p.ownerDocument,pp=first(p,'pPr')||make(d,'pPr');
+ if(!pp.parentNode)p.insertBefore(pp,p.firstChild);
+ for(const [key,val] of [['pageBreakBefore','0'],['keepLines','0'],['keepNext',heading?'1':'0']]){
+  const existing=children(pp,key),n=existing.shift()||make(d,key);
+  for(const dup of existing)dup.remove();
+  if(!n.parentNode)pp.appendChild(n);attr(n,'val',val);
+ }
+ let breaks=0;
+ for(const n of get(p,'br'))if(aval(n,'type')==='page'){n.remove();breaks++;}
+ for(const n of get(p,'lastRenderedPageBreak'))n.remove();
+ return breaks;
+}
 function applyParaFormatting(p,kind,rule,proto){
  const doc=p.ownerDocument,old=first(p,'pPr');
  if(old)for(const v of children(old,'sectPr'))old.removeChild(v);
@@ -275,9 +289,8 @@ function applyParaFormatting(p,kind,rule,proto){
  const sp=first(ppr,'spacing')||make(doc,'spacing');if(!sp.parentNode)ppr.appendChild(sp);
  if(rule.exactLinePt){attr(sp,'line',Math.round(rule.exactLinePt*20));attr(sp,'lineRule','exact');}
  else if(rule.line){attr(sp,'line',Math.round(rule.line*240));attr(sp,'lineRule','auto');}
- if(kind==='heading'){
-  const k=first(ppr,'keepNext')||make(doc,'keepNext');if(!k.parentNode)ppr.appendChild(k);
- }else if(kind==='body' && rule.indentTwips){
+ flowParagraph(p,kind==='heading');
+ if(kind==='body' && rule.indentTwips){
   const ind=first(ppr,'ind')||make(doc,'ind');if(!ind.parentNode)ppr.appendChild(ind);
   if(!ind.hasAttributeNS(NS.w,'firstLine')&&!ind.hasAttributeNS(NS.w,'hanging'))attr(ind,'firstLine',rule.indentTwips);
  }
@@ -392,6 +405,60 @@ function compactIqtishadiaAbstract(tDoc,rule,warnings){
  if(heights||blankParagraphs)warnings.push('IQTISHADIA: tinggi minimum baris abstrak dan paragraf kosong akhir sel dibersihkan tanpa mengubah isi.');
  return {heights,blankParagraphs};
 }
+// All masters: reflow only mapped abstract rows and abstract/keyword text.
+// Preserve logo, header rows, shapes, section layout and original masters.
+function compactJournalAbstractFlow(tDoc,rule,warnings){
+ const abstractSlot=s=>typeof s==='string'&&/^abstract(?:En|Id)/.test(s);
+ const textSlot=s=>abstractSlot(s)||(typeof s==='string'&&/^keywords(?:En|Id)/.test(s));
+ const empty=p=>!textOf(p)&&!['drawing','pict','object','fldSimple','fldChar','instrText','footnoteReference','endnoteReference','sym','bookmarkStart','bookmarkEnd','commentRangeStart','commentRangeEnd','commentReference','sectPr','br','tab','sdt','hyperlink'].some(k=>get(p,k).length);
+ const rows=new Set();
+ for(const [bi,ri,ci,pi,slot] of rule.table||[]){
+  if(!abstractSlot(slot))continue;
+  const table=bodyEls(tDoc)[Number(bi)];
+  const row=table?.localName==='tbl'?children(table,'tr')[Number(ri)]:null;
+  if(row)rows.add(row);
+ }
+ if(rule.id==='rabbani'&&rule.compatMaster==='word2010'){
+  const table=bodyEls(tDoc)[9];
+  if(table?.localName==='tbl'){const row=children(table,'tr')[0];if(row)rows.add(row);}
+ }
+ let heights=0,splitRows=0,blankParagraphs=0,breaks=0;
+ for(const row of rows){
+  const rp=first(row,'trPr')||make(tDoc,'trPr');if(!rp.parentNode)row.insertBefore(rp,row.firstChild);
+  for(const n of children(rp,'trHeight')){n.remove();heights++;}
+  const split=first(rp,'cantSplit')||make(tDoc,'cantSplit');if(!split.parentNode)rp.appendChild(split);
+  if(aval(split,'val')!=='0'&&aval(split,'val')!=='false')splitRows++;
+  attr(split,'val','0');
+  for(const cell of children(row,'tc')){
+   const ps=children(cell,'p');
+   for(let i=ps.length-1;i>0&&empty(ps[i])&&ps[i].parentNode===cell;i--){
+    const before=Array.from(cell.childNodes).filter(n=>n.nodeType===1);
+    const idx=before.indexOf(ps[i]);if(idx<1||before[idx-1].localName!=='p')break;
+    ps[i].remove();blankParagraphs++;
+   }
+   for(const p of children(cell,'p'))if(!['drawing','pict','object','sectPr'].some(k=>get(p,k).length))breaks+=flowParagraph(p,false);
+  }
+ }
+ for(const [idx,slot] of Object.entries(rule.fields||{})){
+  if(!textSlot(slot))continue;
+  const p=locateP(tDoc,idx);
+  if(p&&!['drawing','pict','object','sectPr'].some(k=>get(p,k).length))breaks+=flowParagraph(p,false);
+ }
+ // Clear explicit page breaks in plain empty master spacers, without
+ // removing or reindexing top-level elements.
+ for(const p of bodyEls(tDoc).slice(0,Number(rule.cut))){
+  if(p.localName!=='p'||textOf(p)||['drawing','pict','object','sectPr','fldChar','fldSimple','instrText','bookmarkStart','bookmarkEnd','footnoteReference','endnoteReference','sym','tab','sdt','hyperlink'].some(k=>get(p,k).length))continue;
+  const pp=first(p,'pPr'),pb=pp&&first(pp,'pageBreakBefore');
+  const forced=get(p,'br').some(n=>aval(n,'type')==='page')||(pb&&!['0','false','off'].includes(aval(pb,'val')));
+  if(!forced)continue;
+  breaks+=flowParagraph(p,false);
+  const pr=first(p,'pPr'),sp=first(pr,'spacing')||make(tDoc,'spacing');if(!sp.parentNode)pr.appendChild(sp);
+  for(const k of ['beforeLines','afterLines','beforeAutospacing','afterAutospacing'])sp.removeAttributeNS(NS.w,k);
+  attr(sp,'before',0);attr(sp,'after',0);attr(sp,'line',20);attr(sp,'lineRule','exact');
+ }
+ if(heights||splitRows||blankParagraphs||breaks)warnings.push('Aliran tabel/abstrak '+String(rule.id).toUpperCase()+' disesuaikan agar tidak menyisakan ruang kosong bawaan master.');
+ return {heights,splitRows,blankParagraphs,breaks};
+}
 function compactTemplateBoundary(tDoc,rule,warnings){
  const cut=Number(rule.cut),els=bodyEls(tDoc);
  if(!Number.isInteger(cut)||cut<=0||cut>els.length)return {breaks:0,paragraphs:0};
@@ -411,10 +478,8 @@ function compactTemplateBoundary(tDoc,rule,warnings){
   }
   const ppr=oldPpr||make(tDoc,'pPr');
   if(!ppr.parentNode)p.insertBefore(ppr,p.firstChild);
-  for(const elem of [...children(ppr,'pageBreakBefore'),...children(ppr,'keepNext'),
-      ...children(ppr,'keepLines'),...children(ppr,'snapToGrid')]){
-   if(elem.parentNode)elem.parentNode.removeChild(elem);
-  }
+  for(const elem of children(ppr,'snapToGrid'))elem.remove();
+  flowParagraph(p,false);
   // Make any surplus blank separator negligible (1 point), not a full line that
   // can overflow a full-page table onto its own near-empty page.
   let sp=first(ppr,'spacing');
@@ -1041,6 +1106,7 @@ async function build(articleBuffer,templateBuffer,rule,metadata={}){
  safeEditorDates(tplZip,tplDoc,rule,metadata);
  // This must run BEFORE appendMain, while template prefix indices are stable.
  const abstractFlowFixes=compactIqtishadiaAbstract(tplDoc,rule,warnings);
+ const journalFlowFixes=compactJournalAbstractFlow(tplDoc,rule,warnings);
  const boundaryFixes=compactTemplateBoundary(tplDoc,rule,warnings);
  const imported=appendMain(tplDoc,actualRule,extracted.content,prototype,warnings);
  const body=bodyEls(tplDoc);
@@ -1078,7 +1144,7 @@ async function build(articleBuffer,templateBuffer,rule,metadata={}){
  if(rule.release==='six-20261130')warnings.push('Template tambahan: verifikasi bahasa naskah, sitasi '+(rule.citation||'sesuai pedoman')+', serta layout sebelum pengiriman. Referensi asli tidak diubah menjadi sumber fiktif.');
  warnings.push('Volume/nomor/tahun/DOI contoh dari template mungkin belum diterbitkan; editor wajib memverifikasi dan melengkapinya sebelum pengiriman.');
  if(headers<Object.keys(rule.header||{}).length)warnings.push('Sebagian running header tidak terpetakan secara otomatis; cek semua halaman di Word.');
- return {blob,details:{journal:rule.id,templateBased:true,frontFields:frontCount,contentBlocks:imported,sourceTables:extracted.tables,sourceFootnotes:extracted.hasNotes,sourceAssets:deps.assets,sourceRelationships:deps.relationships,packageErrors:guard.errors.length,packageWarnings:guard.warnings.length,headersModified:headers,footerFixes,propertyOrderFixes,otherPartOrderFixes,compatFixes,boundaryFixes,abstractFlowFixes,warnings:[...new Set(warnings)],extracted:{title:info.title,author:info.author,affiliation:info.affiliation,email:info.email,abstractEnWords:absEnWords,abstractIdWords:absIdWords}}};
+ return {blob,details:{journal:rule.id,templateBased:true,frontFields:frontCount,contentBlocks:imported,sourceTables:extracted.tables,sourceFootnotes:extracted.hasNotes,sourceAssets:deps.assets,sourceRelationships:deps.relationships,packageErrors:guard.errors.length,packageWarnings:guard.warnings.length,headersModified:headers,footerFixes,propertyOrderFixes,otherPartOrderFixes,compatFixes,boundaryFixes,abstractFlowFixes,journalFlowFixes,warnings:[...new Set(warnings)],extracted:{title:info.title,author:info.author,affiliation:info.affiliation,email:info.email,abstractEnWords:absEnWords,abstractIdWords:absIdWords}}};
 }
 global.ZainDocxEngine={build};
 })(typeof window!=='undefined'?window:globalThis);

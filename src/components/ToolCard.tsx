@@ -92,6 +92,8 @@ export const ToolCard: React.FC<ToolCardProps> = ({
     }
     if (hasAccess) {
       onOpen(tool);
+    } else if (tool.id === 'art-6') {
+      onUnlockRequest(tool, effectivePrice);
     }
   };
 
@@ -104,7 +106,7 @@ export const ToolCard: React.FC<ToolCardProps> = ({
           ? 'bg-[#12111d] border-rose-900/40 hover:border-rose-700/60 cursor-pointer'
           : isUnderMaintenance && !isAdmin
           ? 'bg-[#150d18] border-amber-500/40 hover:border-amber-400/60 cursor-pointer'
-          : hasAccess
+          : hasAccess || tool.id === 'art-6'
           ? 'bg-[#0b101d] border-gray-800/80 hover:border-blue-500/50 hover:bg-[#0e162a] cursor-pointer'
           : 'bg-[#0b101d] border-gray-800/80 hover:border-gray-700'
       }`}

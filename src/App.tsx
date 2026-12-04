@@ -81,7 +81,6 @@ import { AuthBridgeView } from './components/AuthBridgeView';
 const NotaJilidView = lazy(() => import('./components/NotaJilidView').then(m => ({ default: m.NotaJilidView })));
 const SewaTogaView = lazy(() => import('./components/SewaTogaView').then(m => ({ default: m.SewaTogaView })));
 const GabungFileApp = lazy(() => import('./gabungFile/App'));
-const ArtikelGeminiView = lazy(() => import('./components/ArtikelGeminiView').then(m => ({ default: m.ArtikelGeminiView })));
 const HardCoverView = lazy(() => import('./components/HardCoverView').then(m => ({ default: m.HardCoverView })));
 const JournalConverterApp = lazy(() => import('./journalConverter/App'));
 const PisahSkripsiApp = lazy(() => import('./pisahSkripsi/App'));
@@ -1396,6 +1395,23 @@ function AcademicHubMainApp({ onNavigateToPath, initialToolId }: { onNavigateToP
     else setCheckoutTarget({ type: 'tool', id: tool.id, title: tool.title, priceRp: tool.priceRp || 0 } as CheckoutTarget);
   }, [initialToolId, authLoading, user?.uid, userRole, userQuotas]);
 
+  const openLink6 = (tool: ToolItem) => {
+    if (!user) {
+      setIsGuest(false);
+      return;
+    }
+    if (getToolQuota(tool) > 0) {
+      setActiveTool(tool);
+    } else {
+      setCheckoutTarget({
+        type: 'tool',
+        id: tool.id,
+        title: tool.title,
+        priceRp: tool.priceRp,
+      });
+    }
+  };
+
   // Consume 1 creation quota when session finishes (Admin has unlimited free sessions)
   const handleConsumeQuota = async (tool: ToolItem, details?: string) => {
     // ZAINNET_LINK7_DOWNLOAD_SYNC_FIX_20261112: Supabase RPC is atomic and
@@ -2157,13 +2173,8 @@ function AcademicHubMainApp({ onNavigateToPath, initialToolId }: { onNavigateToP
                     }
                     return;
                   }
-                  if (tool.id === 'art-6' || tool.url === '/artikel-gemini' || tool.url === 'internal://artikel-gemini') {
-                    if (onNavigateToPath) {
-                      onNavigateToPath('/artikel-gemini');
-                    } else {
-                      window.history.pushState(null, '', '/artikel-gemini');
-                      window.dispatchEvent(new PopStateEvent('popstate'));
-                    }
+                  if (tool.id === 'art-6') {
+                    openLink6(tool);
                     return;
                   }
                   if (tool.id === 'cover-1' || tool.url === 'https://hanslakomesem-commits.github.io/Edit-Hard-Cover/' || tool.url === '/edit-hard-cover' || tool.url === 'internal://edit-hard-cover') {
@@ -2236,7 +2247,11 @@ function AcademicHubMainApp({ onNavigateToPath, initialToolId }: { onNavigateToP
       <WhatsAppSupportWidget user={user} />
 
       {/* Fullscreen In-App Viewer Modal */}
-      {activeTool && <Suspense fallback={null}><ToolViewerModal
+      {activeTool && <Suspense fallback={activeTool.id === 'art-6' ? (
+        <div role="status" className="fixed inset-0 z-50 grid place-items-center bg-slate-950 text-white">
+          Memuat Generator Artikel Link 6…
+        </div>
+      ) : null}><ToolViewerModal
         tool={activeTool}
         quota={activeTool ? getToolQuota(activeTool) : 0}
         userRole={userRole}
@@ -2526,13 +2541,8 @@ function AcademicHubMainApp({ onNavigateToPath, initialToolId }: { onNavigateToP
           for (const cat of categories) {
             const found = cat.tools.find(t => t.id === toolId);
             if (found) {
-              if (found.id === 'art-6' || found.url === '/artikel-gemini' || found.url === 'internal://artikel-gemini') {
-                if (onNavigateToPath) {
-                  onNavigateToPath('/artikel-gemini');
-                } else {
-                  window.history.pushState(null, '', '/artikel-gemini');
-                  window.dispatchEvent(new PopStateEvent('popstate'));
-                }
+              if (found.id === 'art-6') {
+                openLink6(found);
                 return;
               }
               setActiveTool(found);

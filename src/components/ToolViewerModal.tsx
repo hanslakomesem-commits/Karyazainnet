@@ -276,13 +276,7 @@ export const ToolViewerModal: React.FC<ToolViewerModalProps> = ({tool,userRole='
         ) : tool.id === 'art-6' || tool.url === '/artikel-gemini' || tool.url === 'internal://artikel-gemini' ? (
           <div key={iframeKey} className="w-full h-full overflow-y-auto bg-[#07111f]">
             <ArtikelGeminiView
-              onBackToHome={() => {
-                if (typeof window !== 'undefined') {
-                  window.history.pushState(null, '', '/');
-                  window.dispatchEvent(new PopStateEvent('popstate'));
-                }
-                onClose();
-              }}
+              onBackToHome={handleCloseTool}
               onExportComplete={handleLink6Confirmed}
             />
           </div>

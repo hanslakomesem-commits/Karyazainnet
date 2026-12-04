@@ -5,6 +5,7 @@ import React, { useState, useRef, useMemo } from 'react';
 import { JOURNAL_MASTER_CATALOG } from '../journalConverter/data/journalTemplatesCatalog';
 import { JournalFacultyPicker } from '../journalConverter/JournalFacultyPicker';
 import { applyJournalMasterToWord } from '../journalConverter/utils/journalTemplateService';
+import { validateAbstractTranslation } from '../journalConverter/utils/localAbstractTranslation';
 import {
   FileText,
   Upload,
@@ -37,6 +38,8 @@ import {
 import {validateTidyResponse,validateLink6Plan} from '../lib/link6Quality';
 import {
   tidySectionWithGemini,
+  translateAbstractWithGemini,
+  type TranslateAbstractResult,
 } from '../lib/gemini-service';
 
 function academicCase(s: string) {
@@ -89,7 +92,8 @@ export function ArtikelGeminiView({ onBackToHome, onExportComplete, isStandalone
   const tidyWithDeadline=async (...args: [string,string,string[],string]) => {if(localOnlyRef.current)return localTidyResult(args[0],args[2],'Mode lokal aktif; struktur dan teks asli dipertahankan.');const controller=new AbortController(); const timer=setTimeout(()=>controller.abort(),90000); try { const result=await tidySectionWithGemini(...args,controller.signal);try{validateTidyResponse(args[2],result.paragraphs);}catch{localOnlyRef.current=true;return localTidyResult(args[0],args[2],'Hasil Gemini tidak lolos validasi.');}return result; } catch(err){if(!isProviderFailure(err))throw err;localOnlyRef.current=true;return localTidyResult(args[0],args[2],'Batas penggunaan atau gangguan layanan Gemini.');}finally { clearTimeout(timer); } };
   const [journalId, setJournalId] = useState('');
   const [journalTitleEn,setJournalTitleEn]=useState('');
-  const needsEnglishTitle=!!JOURNAL_MASTER_CATALOG.find(t=>t.id===journalId)?.requiresEnglishTitle;
+  const journal = JOURNAL_MASTER_CATALOG.find(t => t.id === journalId);
+  const needsEnglishTitle = !!journal?.requiresEnglishTitle;
   const [journalFaculty,setJournalFaculty]=useState('');
   const [templateBusy, setTemplateBusy] = useState(false);
 
@@ -98,8 +102,6 @@ export function ArtikelGeminiView({ onBackToHome, onExportComplete, isStandalone
   const [author, setAuthor] = useState<string>('');
   const [prodi, setProdi] = useState<string>('');
   const [univ, setUniv] = useState<string>('');
-  const [useEnglish, setUseEnglish] = useState<boolean>(false);
-  const [autoTidyWithGemini, setAutoTidyWithGemini] = useState<boolean>(false);
 
   // Mapping state
   const [mapping, setMapping] = useState<{
@@ -115,9 +117,8 @@ export function ArtikelGeminiView({ onBackToHome, onExportComplete, isStandalone
   });
 
   // English abstract state
-  const [englishAbstract, setEnglishAbstract] = useState<string>('');
-  const [englishKeywords, setEnglishKeywords] = useState<string>('');
-  const [isTranslating, setIsTranslating] = useState<boolean>(false);
+  const translationCache = useRef<{ source: string; result: TranslateAbstractResult } | null>(null);
+  const [englishParagraphCount, setEnglishParagraphCount] = useState(0);
   const [isTidying, setIsTidying] = useState<boolean>(false);
   const [isTidyingAll, setIsTidyingAll] = useState<boolean>(false);
   const [tidyAllProgress, setTidyAllProgress] = useState<{ current: number; total: number; title: string }>({
@@ -183,23 +184,6 @@ export function ArtikelGeminiView({ onBackToHome, onExportComplete, isStandalone
     return map;
   }, [usedFootnotes]);
 
-  // Check paragraph match between ID and EN
-  const paragraphMatchStatus = useMemo(() => {
-    if (!doc || !plan || !useEnglish) return { match: true, idCount: 0, enCount: 0 };
-    const src = extractAbstractSource(doc, plan);
-    const idCount = src.paragraphs.length;
-    const enParagraphs = englishAbstract
-      .split(/\n\s*\n/)
-      .map(x => x.replace(/\s+/g, ' ').trim())
-      .filter(Boolean);
-    const enCount = enParagraphs.length;
-    return {
-      match: idCount === 0 || enCount === idCount,
-      idCount,
-      enCount,
-    };
-  }, [doc, plan, useEnglish, englishAbstract]);
-
   // Handle file select
   const handleFile = (f: File) => {
     if(confirmedDownload.current)return;
@@ -216,8 +200,8 @@ export function ArtikelGeminiView({ onBackToHome, onExportComplete, isStandalone
     setAnalysis(null);
     setPlan(null);
     setBlob(null);
-    setEnglishAbstract('');
-    setEnglishKeywords('');
+    translationCache.current = null;
+    setEnglishParagraphCount(0);
     setTidiedSections({});
     setMsg({ text: `File "${f.name}" siap dianalisis dengan Layanan Akademik ZAIN.NET.`, type: 'ok' });
   };
@@ -260,16 +244,44 @@ export function ArtikelGeminiView({ onBackToHome, onExportComplete, isStandalone
   const exportWithMaster = async (word: Blob, d: ParsedDoc, a: any, p: ArticlePlan) => {
     validateLink6Plan(p);
     for(const sec of p.sections)if(sec.id!=='abstract'&&sec.id!=='biblio')assertNoMisplacedAbstract(sec.items.map(it=>itemText(d,it)).join('\n'),sec.title);
-    if (!journalId) return word;
+    setEnglishParagraphCount(0);
+    if (!journal) return { word, templateId: '', warnings: [] };
     const abs = extractAbstractSource(d, p);
-    const result = await applyJournalMasterToWord(word, journalId, {
+    let english: TranslateAbstractResult | undefined;
+    if (journal.abstractLanguage !== 'id-only') {
+      const source = JSON.stringify(abs);
+      if (translationCache.current?.source === source) {
+        english = translationCache.current.result;
+      } else {
+        const controller = new AbortController();
+        const timer = setTimeout(() => controller.abort(), 75000);
+        try {
+          const keywords = abs.keywords.split(/[,;]/).map(word => word.trim()).filter(Boolean);
+          if (!abs.paragraphs.length || !keywords.length) throw new Error('Abstrak atau kata kunci sumber belum tersedia.');
+          setMsg({ text: 'Menerjemahkan abstrak dengan model lokal…', type: 'info' });
+          const translated = await translateAbstractWithGemini(abs.paragraphs, abs.keywords, { engine: 'local', signal: controller.signal });
+          if (translated.paragraphs.length !== abs.paragraphs.length) throw new Error('Jumlah paragraf terjemahan berbeda.');
+          validateAbstractTranslation(
+            { abstrakIndo: abs.body, keywordsIndo: keywords },
+            { abstractEn: translated.body, keywordsEn: translated.keywords.split(';').map(word => word.trim()).filter(Boolean) },
+          );
+          english = translated;
+          translationCache.current = { source, result: translated };
+        } catch {
+          return { word, templateId: '', warnings: [`Draf Word standar diunduh karena abstrak Inggris untuk ${journal.name} belum tersedia atau belum lolos pemeriksaan.`] };
+        } finally {
+          clearTimeout(timer);
+        }
+      }
+    }
+    const result = await applyJournalMasterToWord(word, journal.id, {
       titleEn:journalTitleEn.trim(), title: a.meta?.title || '', author: author || a.meta?.author || '',
       affiliation: [academicCase(prodi || a.meta?.prodi), academicCase(univ || a.meta?.univ)].filter(Boolean).join(', '),
-      email: '', abstractId: abs.paragraphs.join('\n\n'), abstractEn: englishAbstract,
-      keywordsId: (p.sections.find(s=>s.id==='abstract')?.items.filter(it=>it.role==='keywords').map(it=>itemText(d,it)).join(' ') || '').replace(/^(?:kata kunci|keywords)\s*:\s*/i,''), keywordsEn: englishKeywords,
+      email: '', abstractId: abs.body, abstractEn: english?.body || '',
+      keywordsId: abs.keywords, keywordsEn: english?.keywords || '',
     });
-    if (result.warnings.length) setMsg({text: 'Catatan template: '+result.warnings.join('; '), type:'warn'});
-    return normalizeLink6JournalFootnotes(result.blob,await link6NoteSnapshot(word));
+    setEnglishParagraphCount(english?.paragraphCount || 0);
+    return { word: await normalizeLink6JournalFootnotes(result.blob, await link6NoteSnapshot(word)), templateId: journal.id, warnings: result.warnings };
   };
 
   // Main pipeline: Read DOCX -> Universal Detector -> Footnote Preservation -> Auto Download
@@ -309,21 +321,21 @@ export function ArtikelGeminiView({ onBackToHome, onExportComplete, isStandalone
       const draft = await updateBlob(parsed, evaluated, currentPlan);
       if (!draft) throw new Error('Draft Word gagal dibuat.');
       if (journalId) setMsg({text:'Menerapkan master jurnal dan normalisasi Word...',type:'info'});
-      const finalBlob = await exportWithMaster(draft, parsed, evaluated, currentPlan);
-      await measureFinalPages(finalBlob);
+      const output = await exportWithMaster(draft, parsed, evaluated, currentPlan);
+      await measureFinalPages(output.word);
 
       setProgress(100);
       const readyAuthor = shortAuthor(author || evaluated.meta.author);
-      const downloadName = `Artikel_${readyAuthor}${journalId ? '_'+journalId : ''}.docx`;
+      const downloadName = `Artikel_${readyAuthor}${output.templateId ? '_'+output.templateId : ''}.docx`;
 
       setMsg({
-        text: `Draf artikel dibuat. Unduhan <b>${downloadName}</b> dimulai; periksa folder unduhan.`,
-        type: 'ok',
+        text: [`Unduhan <b>${downloadName}</b> dimulai.`, ...output.warnings].join(' '),
+        type: output.warnings.length ? 'warn' : 'ok',
       });
 
       // Auto download as requested
-      if (finalBlob) {
-        saveBlob(finalBlob, downloadName);setRequestedDownload(downloadName);
+      if (output.word) {
+        saveBlob(output.word, downloadName);setRequestedDownload(downloadName);
         // Browser tidak memberi konfirmasi penyimpanan fisik. Jangan kembali otomatis sebelum pengguna dapat mengulang unduhan.
       }
     } catch (err: any) {
@@ -491,7 +503,7 @@ export function ArtikelGeminiView({ onBackToHome, onExportComplete, isStandalone
     txt += `Footnote yang Tersinkron: ${fns.length}\n`;
     txt += `Referensi Daftar Pustaka Terpilih: ${refs}\n`;
     txt += `Paragraf Abstrak Indonesia: ${abs.paragraphs.length}\n`;
-    txt += `Paragraf Abstract English: ${paragraphMatchStatus.enCount}\n`;
+    txt += `Paragraf Abstract English: ${englishParagraphCount}\n`;
     txt += `Layanan Pengolahan Dokumen: ZAIN.NET Akademik\n\n`;
     txt += `DAFTAR CATATAN KAKI (FOOTNOTES) TERPAKAI:\n`;
     usedFootnotes.forEach(f => {
@@ -859,14 +871,14 @@ export function ArtikelGeminiView({ onBackToHome, onExportComplete, isStandalone
                     if (!operationLock.current && blob && doc && plan) {
                       operationLock.current=true;setRequestedDownload('');setTemplateBusy(true);
                       try {
-                      const dlName = `Artikel_${shortAuthor(author || analysis?.meta?.author)}${journalId ? '_'+journalId : ''}.docx`;
                       const fresh=await updateBlob(doc,analysis,plan);
                       const output = await exportWithMaster(fresh, doc, analysis, plan);
-                      await measureFinalPages(output);
-                      saveBlob(output, dlName);setRequestedDownload(dlName);
+                      const dlName = `Artikel_${shortAuthor(author || analysis?.meta?.author)}${output.templateId ? '_'+output.templateId : ''}.docx`;
+                      await measureFinalPages(output.word);
+                      saveBlob(output.word, dlName);setRequestedDownload(dlName);
                       setMsg({
-                        text: `Unduhan <b>${dlName}</b> dimulai. Periksa folder unduhan.`,
-                        type: 'ok',
+                        text: [`Unduhan <b>${dlName}</b> dimulai.`, ...output.warnings].join(' '),
+                        type: output.warnings.length ? 'warn' : 'ok',
                       });
                       // Jangan menganggap klik unduh sebagai konfirmasi penyimpanan.
                       } catch(e:any) { setMsg({text:'Gagal menerapkan template: '+(e.message||String(e)),type:'warn'}); } finally {setTemplateBusy(false);operationLock.current=false;}
@@ -1301,7 +1313,7 @@ export function ArtikelGeminiView({ onBackToHome, onExportComplete, isStandalone
                   <h4 className="font-bold text-sky-400 mb-2">Peran Layanan Akademik ZAIN.NET:</h4>
                   <ul className="list-disc pl-5 space-y-1.5 text-slate-300">
                     <li>
-                      <b className="text-white">Terjemahan Abstrak Kilat:</b> Menggantikan pemrosesan lokal sebelumnya, Gemini menerjemahkan Abstrak Indonesia ke Inggris secara otomatis dengan susunan paragraf yang 100% simetris.
+                      Template yang memerlukan abstrak Inggris memakai penerjemah lokal. Periksa terjemahan sebelum mengirim artikel ke jurnal.
                     </li>
                     <li>
                       <b className="text-white">Perapian Kalimat Akademis:</b> Tombol "Rapikan Paragraf" membersihkan frasa khas skripsi (seperti "pada bab selanjutnya", "tujuan penulisan skripsi") tanpa menghapus nomor atau rujukan footnote.

@@ -18,15 +18,17 @@ export interface TidySectionResult {
 
 export async function translateAbstractWithGemini(
   paragraphs: string[],
-  keywords: string
+  keywords: string,
+  options: { engine?: 'local'; signal?: AbortSignal } = {},
 ): Promise<TranslateAbstractResult> {
   const res = await fetch('/api/gemini/translate-abstract', {
     method: 'POST',
+    signal: options.signal,
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ paragraphs, keywords }),
+    body: JSON.stringify({ paragraphs, keywords, engine: options.engine }),
   });
 
-  const data = await res.json();
+  const data = await res.json().catch(() => ({}));
   if (!res.ok) {
     throw new Error(data.error || 'Layanan penerjemahan abstrak belum berhasil. Silakan coba kembali.');
   }

@@ -21,7 +21,7 @@ export async function translateInBrowser(abstract:JournalAbstract):Promise<Trans
   return {abstractEn,keywordsEn};
  }finally{clearTimeout(timer);translator?.destroy?.();}
 }
-export function validateAbstractTranslation(source:JournalAbstract,translated:TranslationResult):void{
+export function validateAbstractTranslation(source:Pick<JournalAbstract,'abstrakIndo'|'keywordsIndo'>,translated:TranslationResult):void{
  if(typeof translated?.abstractEn!=='string'||translated.abstractEn.trim().length<30||!Array.isArray(translated.keywordsEn)||translated.keywordsEn.length!==source.keywordsIndo.length||translated.keywordsEn.some(x=>typeof x!=='string'||!x.trim()))throw Error('Hasil penerjemahan tidak lengkap.');
  const nums=(t:string)=>(t.match(/\d+(?:[.,]\d+)*/g)||[]).map(v=>v.replace(/[.,]/g,'')).sort().join('|');
  if(nums(source.abstrakIndo)!==nums(translated.abstractEn))throw Error('Angka pada terjemahan berubah; perlu pemeriksaan manual.');

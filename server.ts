@@ -61,6 +61,7 @@ import { expandPostTo7000Words } from './src/utils/agcDeepArticleGenerator.ts';
 // @ts-ignore
 import { hardCoverRouter } from './server/hardcover/router.mjs';
 import { journal7Router } from './server/journal7/router.ts';
+import { translateOffline } from './server/journal7/offlineTranslation';
 import { pisahSkripsiRouter } from './server/pisahSkripsi/router.ts';
 import { plagiarismV2Router } from './server/plagiarismV2/router.ts';
 import { hardcoverCoverOcrRouter } from './server/hardcoverCoverOcr/router.ts';
@@ -1152,18 +1153,18 @@ Kembalikan HANYA format JSON valid berikut:
  * Gemini 3.1 Flash Lite Endpoints for Menu 1 Link 6 (Skripsi Jadi Artikel)
  */
 app.post('/api/gemini/translate-abstract', async (req, res) => {
-  try {
-    const { paragraphs, keywords } = req.body;
-    if (!Array.isArray(paragraphs) || paragraphs.length === 0) {
-      return res.status(400).json({ error: 'Paragraf abstrak tidak valid.' });
-    }
+  const { paragraphs, keywords = '', engine } = req.body || {};
+  if (!Array.isArray(paragraphs) || !paragraphs.length || paragraphs.length > 30 ||
+    paragraphs.some(p => typeof p !== 'string' || !p.trim()) ||
+    paragraphs.join('\n\n').length > 16000 || typeof keywords !== 'string' || keywords.length > 1000) {
+    return res.status(400).json({ error: 'Paragraf atau kata kunci abstrak tidak valid.' });
+  }
 
-    const ai = getAI();
-    if (!ai) {
-      return res.status(500).json({ error: 'GEMINI_API_KEY belum dikonfigurasi di server.' });
-    }
+  const ai = engine === 'local' ? null : getAI();
+  if (ai) {
+    try {
 
-    const prompt = `Anda adalah editor dan penerjemah jurnal ilmiah bereputasi internasional (Scopus/Sinta 1).
+      const prompt = `Anda adalah editor dan penerjemah jurnal ilmiah bereputasi internasional (Scopus/Sinta 1).
 Tugas Anda adalah menerjemahkan Abstrak Skripsi berbahasa Indonesia berikut ke dalam Bahasa Inggris Akademik (English Abstract) yang formal, elegan, dan presisi.
 
 ATURAN WAJIB (STRICT REQUIREMENTS):
@@ -1178,51 +1179,72 @@ ${paragraphs.map((p: string, idx: number) => `[Paragraf ${idx + 1}]:\n${p}`).joi
 KATA KUNCI SUMBER:
 ${keywords || '-'}`;
 
-    const response = await ai.models.generateContent({
-      model: 'gemini-3.1-flash-lite',
-      contents: prompt,
-      config: {
-        responseMimeType: 'application/json',
-        responseSchema: {
-          type: Type.OBJECT,
-          properties: {
-            paragraphs: {
-              type: Type.ARRAY,
-              items: {
-                type: Type.STRING,
+      const response = await ai.models.generateContent({
+        model: 'gemini-3.1-flash-lite',
+        contents: prompt,
+        config: {
+          responseMimeType: 'application/json',
+          responseSchema: {
+            type: Type.OBJECT,
+            properties: {
+              paragraphs: {
+                type: Type.ARRAY,
+                items: {
+                  type: Type.STRING,
+                },
+                description: `Array of exactly ${paragraphs.length} translated paragraphs in academic English.`,
               },
-              description: `Array of exactly ${paragraphs.length} translated paragraphs in academic English.`,
+              keywords: {
+                type: Type.STRING,
+                description: 'Translated keywords separated by semicolons',
+              },
             },
-            keywords: {
-              type: Type.STRING,
-              description: 'Translated keywords separated by semicolons',
-            },
+            required: ['paragraphs', 'keywords'],
           },
-          required: ['paragraphs', 'keywords'],
         },
-      },
-    });
+      });
 
-    const parsed = JSON.parse(response.text || '{}');
-    const translatedParagraphs = Array.isArray(parsed.paragraphs) ? parsed.paragraphs : [];
+      const parsed = JSON.parse(response.text || '{}');
+      const translatedParagraphs = Array.isArray(parsed.paragraphs) ? parsed.paragraphs : [];
 
-    if (translatedParagraphs.length === 0) {
-      throw new Error('Hasil terjemahan abstrak belum sesuai format. Silakan coba kembali.');
+      if (translatedParagraphs.length !== paragraphs.length ||
+        translatedParagraphs.some((p: unknown) => typeof p !== 'string' || !p.trim())) {
+        throw new Error('Hasil terjemahan abstrak belum sesuai format. Silakan coba kembali.');
+      }
+
+      return res.json({
+        success: true,
+        model: 'gemini-3.1-flash-lite',
+        paragraphs: translatedParagraphs,
+        body: translatedParagraphs.join('\n\n'),
+        keywords: parsed.keywords || keywords || '',
+        paragraphCount: translatedParagraphs.length,
+      });
+    } catch (error: any) {
+      console.warn('[Link 6] Gemini abstract translation failed:', error?.geminiKind || 'invalid_response');
     }
+  }
 
-    res.json({
+  const sourceKeywords = keywords.split(/[,;]/).map((word: string) => word.trim()).filter(Boolean);
+  if (sourceKeywords.length > 20 || sourceKeywords.some((word: string) => word.length > 200)) {
+    return res.status(400).json({ error: 'Kata kunci melebihi batas penerjemah lokal.' });
+  }
+  try {
+    const { abstractEn, keywordsEn } = await translateOffline(
+      paragraphs.map(p => p.replace(/\s+/g, ' ').trim()).join('\n\n'), sourceKeywords,
+    );
+    const translatedParagraphs = abstractEn.split(/\n\s*\n/).map(p => p.trim()).filter(Boolean);
+    if (translatedParagraphs.length !== paragraphs.length) throw new Error('Jumlah paragraf berubah.');
+    return res.json({
       success: true,
-      model: 'gemini-3.1-flash-lite',
+      model: 'local-id-en',
       paragraphs: translatedParagraphs,
       body: translatedParagraphs.join('\n\n'),
-      keywords: parsed.keywords || keywords || '',
+      keywords: keywordsEn.join('; '),
       paragraphCount: translatedParagraphs.length,
     });
-  } catch (error: any) {
-    console.error('Error translate-abstract:', error);
-    res.status(500).json({
-      error: 'Layanan penerjemahan abstrak belum berhasil. Silakan coba kembali.',
-    });
+  } catch {
+    return res.status(503).json({ error: 'Penerjemah abstrak lokal sedang tidak tersedia. Coba lagi atau unduh draf Word standar.' });
   }
 });
 

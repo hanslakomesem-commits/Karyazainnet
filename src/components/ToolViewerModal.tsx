@@ -93,32 +93,31 @@ export const ToolViewerModal: React.FC<ToolViewerModalProps> = ({tool,userRole='
     link7Saved.current = false;
     setCompleted(false);
     recordSessionInProgress(tool, effectiveUserId, [], 0, 0, 'Pembuatan artikel Link 7 baru dimulai.', link7HoldId ? 'sess-art-7-'+link7HoldId : undefined);
-    setStatus('Artikel sedang diproses. Transaksi selesai setelah unduhan artikel atau ZIP dikonfirmasi tersimpan.');
+    setStatus('Artikel sedang diproses. Unduhan dan transaksi berjalan otomatis setelah berkas siap.');
   };
   const handleLink7GenerationReady = async (fileName: string): Promise<boolean> => {
     if (!tool) return false;
     if (link7Saved.current) return true;
     if (link7Confirming.current) return false;
     link7Confirming.current = true;
-    setStatus('Mengonfirmasi unduhan dan transaksi ke Supabase...');
+    setStatus('Menyimpan transaksi otomatis ke Supabase...');
     try {
       if (!finishRef.current) throw new Error('Penyelesaian transaksi tidak tersedia.');
-      await finishRef.current(tool, 'Unduhan Link 7 dikonfirmasi pengguna: '+fileName);
+      await finishRef.current(tool, 'Berkas Link 7 siap; permintaan unduhan browser dikirim: '+fileName);
       link7Saved.current = true;
       done.current = true;
-      recordSessionCompleted(tool, effectiveUserId, {fileName,reason:'Pengguna mengonfirmasi file tersimpan; transaksi tercatat di Supabase'}, [], 0, true);
-      setStatus('Transaksi selesai di Supabase. Kembali otomatis ke menu utama...');
-      returnToHomeAfterZip(3500);
+      recordSessionCompleted(tool, effectiveUserId, {fileName,reason:'Berkas siap dan permintaan unduhan browser dikirim; transaksi tercatat di Supabase'}, [], 0, true);
+      setStatus('Transaksi selesai di Supabase. Unduh ulang tersedia tanpa pembelian baru selama sesi ini.');
       return true;
     } catch (err:any) {
-      setStatus('Konfirmasi transaksi belum berhasil: '+(err?.message||'Periksa koneksi.'));
+      setStatus('Transaksi otomatis belum berhasil: '+(err?.message||'Periksa koneksi.'));
       return false;
     } finally {
       link7Confirming.current = false;
     }
   };
   const handleLink7DownloadsConfirmed = () => {
-    if (link7Saved.current) returnToHomeAfterZip(150);
+    if (link7Saved.current) setStatus('Transaksi selesai. Periksa folder Download atau unduh ulang pada sesi ini.');
   };
   const handleLink6Confirmed = async (fileName:string):Promise<boolean> => {
     if(!tool||tool.id!=='art-6'||link6Confirming.current)return false;
@@ -139,7 +138,7 @@ export const ToolViewerModal: React.FC<ToolViewerModalProps> = ({tool,userRole='
     if(tool?.id==='art-6'&&link6Confirming.current)return;
     if(isLink7 && link7Confirming.current) return;
     if(isLink7 && !link7Saved.current && link7HoldId) {
-      if(!window.confirm('Batalkan pembuatan artikel? Jika belum mengonfirmasi unduhan, saldo tertahan akan dikembalikan.'))return;
+      if(!window.confirm('Batalkan sesi artikel yang transaksinya belum selesai? Saldo tertahan akan dikembalikan.'))return;
       onClose();
       void onCancelLink7?.();
       return;

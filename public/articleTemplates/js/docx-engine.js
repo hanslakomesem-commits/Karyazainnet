@@ -351,6 +351,47 @@ function normalizeArticleNode(node,rule,prototypes){
 // page after a long article-info/abstract table (confirmed in IQTISHADIA, p[11]).
 // Only touch trailing EMPTY top-level paragraphs immediately before rule.cut.
 // Never edit body prose, tables, drawings, notes, or section definitions.
+// IQTISHADIA master row 1 has a 7715-twip minimum height (~13.6 cm).
+// Remove it on the generated copy only; preserve table geometry and text.
+function compactIqtishadiaAbstract(tDoc,rule,warnings){
+ if(rule.id!=='iqtishadia')return {heights:0,blankParagraphs:0};
+ const table=bodyEls(tDoc)[10];
+ if(!table||table.localName!=='tbl')throw Error('Tabel abstrak IQTISHADIA tidak ditemukan pada master.');
+ const rows=children(table,'tr');
+ if(rows.length<2||!(/ARTICLE\s*INFO/i.test(textOf(rows[0]))&&/ABSTRACT/i.test(textOf(rows[0]))))throw Error('Struktur tabel abstrak IQTISHADIA berubah.');
+ const row=rows[1],cells=children(row,'tc');
+ if(cells.length!==3)throw Error('Kolom tabel abstrak IQTISHADIA berubah.');
+ let heights=0,blankParagraphs=0;
+ const rp=first(row,'trPr')||make(tDoc,'trPr');
+ if(!rp.parentNode)row.insertBefore(rp,row.firstChild);
+ for(const n of children(rp,'trHeight')){n.remove();heights++;}
+ let split=first(rp,'cantSplit');
+ if(!split){split=make(tDoc,'cantSplit');rp.appendChild(split);}
+ attr(split,'val','0');
+ const empty=p=>!textOf(p)&&!['drawing','pict','object','fldSimple','fldChar','instrText','footnoteReference','endnoteReference','sym','bookmarkStart','bookmarkEnd','commentRangeStart','commentRangeEnd','commentReference','sectPr','br','tab'].some(k=>get(p,k).length);
+ for(const cell of cells){
+  const cp=first(cell,'tcPr')||make(tDoc,'tcPr');
+  if(!cp.parentNode)cell.insertBefore(cp,cell.firstChild);
+  let va=first(cp,'vAlign');if(!va){va=make(tDoc,'vAlign');cp.appendChild(va);}attr(va,'val','top');
+  const ps=children(cell,'p');
+  // Preserve the mandatory last paragraph in an otherwise empty cell.
+  for(let i=ps.length-1;i>0&&empty(ps[i]);i--){ps[i].remove();blankParagraphs++;}
+  for(const p of children(cell,'p')){
+   const pp=first(p,'pPr')||make(tDoc,'pPr');if(!pp.parentNode)p.insertBefore(pp,p.firstChild);
+   for(const key of ['keepNext','keepLines','pageBreakBefore']){
+    let n=first(pp,key);if(!n){n=make(tDoc,key);pp.appendChild(n);}attr(n,'val','0');
+   }
+   for(const n of get(p,'lastRenderedPageBreak'))n.remove();
+   if(cell===cells[2]||cell===cells[1]){
+    const sp=first(pp,'spacing')||make(tDoc,'spacing');if(!sp.parentNode)pp.appendChild(sp);
+    for(const k of ['beforeLines','afterLines','beforeAutospacing','afterAutospacing'])sp.removeAttributeNS(NS.w,k);
+    attr(sp,'before',0);attr(sp,'after',0);
+   }
+  }
+ }
+ if(heights||blankParagraphs)warnings.push('IQTISHADIA: tinggi minimum baris abstrak dan paragraf kosong akhir sel dibersihkan tanpa mengubah isi.');
+ return {heights,blankParagraphs};
+}
 function compactTemplateBoundary(tDoc,rule,warnings){
  const cut=Number(rule.cut),els=bodyEls(tDoc);
  if(!Number.isInteger(cut)||cut<=0||cut>els.length)return {breaks:0,paragraphs:0};
@@ -999,6 +1040,7 @@ async function build(articleBuffer,templateBuffer,rule,metadata={}){
  if(rule.id==='nuansa')fitNuansaLongTitle(tplDoc,info,warnings);
  safeEditorDates(tplZip,tplDoc,rule,metadata);
  // This must run BEFORE appendMain, while template prefix indices are stable.
+ const abstractFlowFixes=compactIqtishadiaAbstract(tplDoc,rule,warnings);
  const boundaryFixes=compactTemplateBoundary(tplDoc,rule,warnings);
  const imported=appendMain(tplDoc,actualRule,extracted.content,prototype,warnings);
  const body=bodyEls(tplDoc);
@@ -1036,7 +1078,7 @@ async function build(articleBuffer,templateBuffer,rule,metadata={}){
  if(rule.release==='six-20261130')warnings.push('Template tambahan: verifikasi bahasa naskah, sitasi '+(rule.citation||'sesuai pedoman')+', serta layout sebelum pengiriman. Referensi asli tidak diubah menjadi sumber fiktif.');
  warnings.push('Volume/nomor/tahun/DOI contoh dari template mungkin belum diterbitkan; editor wajib memverifikasi dan melengkapinya sebelum pengiriman.');
  if(headers<Object.keys(rule.header||{}).length)warnings.push('Sebagian running header tidak terpetakan secara otomatis; cek semua halaman di Word.');
- return {blob,details:{journal:rule.id,templateBased:true,frontFields:frontCount,contentBlocks:imported,sourceTables:extracted.tables,sourceFootnotes:extracted.hasNotes,sourceAssets:deps.assets,sourceRelationships:deps.relationships,packageErrors:guard.errors.length,packageWarnings:guard.warnings.length,headersModified:headers,footerFixes,propertyOrderFixes,otherPartOrderFixes,compatFixes,boundaryFixes,warnings:[...new Set(warnings)],extracted:{title:info.title,author:info.author,affiliation:info.affiliation,email:info.email,abstractEnWords:absEnWords,abstractIdWords:absIdWords}}};
+ return {blob,details:{journal:rule.id,templateBased:true,frontFields:frontCount,contentBlocks:imported,sourceTables:extracted.tables,sourceFootnotes:extracted.hasNotes,sourceAssets:deps.assets,sourceRelationships:deps.relationships,packageErrors:guard.errors.length,packageWarnings:guard.warnings.length,headersModified:headers,footerFixes,propertyOrderFixes,otherPartOrderFixes,compatFixes,boundaryFixes,abstractFlowFixes,warnings:[...new Set(warnings)],extracted:{title:info.title,author:info.author,affiliation:info.affiliation,email:info.email,abstractEnWords:absEnWords,abstractIdWords:absIdWords}}};
 }
 global.ZainDocxEngine={build};
 })(typeof window!=='undefined'?window:globalThis);

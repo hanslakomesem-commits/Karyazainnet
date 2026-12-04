@@ -47,3 +47,34 @@ test('only IQTISHADIA content row flows; text and required cells remain',()=>{
  assert.equal(rp.getElementsByTagNameNS(W,'cantSplit')[0].getAttributeNS(W,'val'),'0');
  assert.equal(fn(doc,{id:'iqtishadia'},[]).blankParagraphs,0);
 });
+
+test('AL-MANHAJ master has a forced heading page break; catalog contains 22 masters',async()=>{
+ const bundle=await JSZip.loadAsync(readFileSync(new URL('../public/articleTemplates/masters-6-20261130.zip',import.meta.url)));
+ const master=await JSZip.loadAsync(await bundle.file('almanhaj/original.docx')!.async('uint8array'));
+ const xml=await master.file('word/document.xml')!.async('string');
+ assert.match(xml,/<w:pageBreakBefore\b[^>]*\/>/);
+ const rules=JSON.parse(readFileSync(new URL('../public/articleTemplates/rules.json',import.meta.url),'utf8'));
+ assert.equal(Object.keys(rules).length,22);
+});
+test('flow guard removes forced page breaks but retains inline breaks, footnotes and heading attachment',()=>{
+ const win:any={};runInNewContext(engine.replace('global.ZainDocxEngine={build};','global.ZainDocxEngine={build,flowParagraph,compactJournalAbstractFlow};'),{window:win});
+ const doc:any=new Node('document',null);doc.ownerDocument=doc;
+ doc.createElementNS=(_ns:string,q:string)=>new Node(q.split(':').pop()!,doc);
+ const n=(name:string,parent:Node,txt='')=>{const x=new Node(name,doc);x.textContent=txt;parent.appendChild(x);return x;};
+ const body=n('body',doc),p=n('p',body),pp=n('pPr',p);n('pageBreakBefore',pp);n('keepLines',pp);
+ const run=n('r',p),page=n('br',run),line=n('br',run);page.setAttributeNS(W,'w:type','page');line.setAttributeNS(W,'w:type','textWrapping');
+ const note=n('footnoteReference',run);n('t',run,'PENDAHULUAN');
+ const flow=win.ZainDocxEngine.flowParagraph;
+ assert.equal(flow(p,true),1);assert.equal(page.parentNode,null);assert.equal(line.parentNode,run);assert.equal(note.parentNode,run);
+ for(const [key,val] of [['pageBreakBefore','0'],['keepLines','0'],['keepNext','1']])assert.equal(pp.getElementsByTagNameNS(W,key)[0].getAttributeNS(W,'val'),val);
+ flow(p,false);assert.equal(pp.getElementsByTagNameNS(W,'keepNext')[0].getAttributeNS(W,'val'),'0');
+ const tbl=n('tbl',body),header=n('tr',tbl),headerHeight=n('trHeight',n('trPr',header));
+ const row=n('tr',tbl),rp=n('trPr',row),height=n('trHeight',rp);n('cantSplit',rp);
+ const cell=n('tc',row),text=n('p',cell);n('t',text,'Abstract intact.');n('p',cell);
+ const blank=n('p',body),br=n('br',n('r',blank));br.setAttributeNS(W,'w:type','page');
+ const logo=n('p',body),draw=n('drawing',n('r',logo)),logoBreak=n('br',n('r',logo));logoBreak.setAttributeNS(W,'w:type','page');
+ const result=win.ZainDocxEngine.compactJournalAbstractFlow(doc,{id:'synthetic',cut:4,table:[[1,1,0,0,'abstractEn']]},[]);
+ assert.equal(result.heights,1);assert.equal(result.blankParagraphs,1);assert.equal(headerHeight.parentNode?.localName,'trPr');
+ assert.equal(height.parentNode,null);assert.equal(br.parentNode,null);assert.equal(draw.parentNode?.localName,'r');assert.equal(logoBreak.parentNode?.localName,'r');
+ assert.equal(text.getElementsByTagNameNS(W,'t')[0].textContent,'Abstract intact.');
+});

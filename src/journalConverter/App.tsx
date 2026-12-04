@@ -1,10 +1,7 @@
 import {articleOutputPlan,matchesArticleOutput,type ArticleOutputMode} from './utils/outputMode';
-import {validateAbstractTranslation} from './utils/localAbstractTranslation';
-import { repairGeneratedBody, assertArticleBodyStructure, cleanArticleResults } from '../lib/articleStructureGuard';
 import {recoverZip} from './utils/zipRecovery';
-import {isProviderFailure} from '../lib/hybridArticle';
 import {buildLink7LocalFallback,missingArticleSections} from './utils/link7LocalFallback';
-import React, { useState, useRef, useEffect } from 'react'; // ZAINNET_LINK7_GEMINI_FAST_FALLBACK_20261112
+import React, { useState, useRef, useEffect } from 'react';
 import { Header } from './components/Header';
 import { SkripsiUploader } from './components/SkripsiUploader';
 import { JournalPreview } from './components/JournalPreview';
@@ -16,13 +13,12 @@ import { PDFDocument } from 'pdf-lib';
 import { triggerBundleDownload, downloadCoverCdOnly, buildFiveFileBundle, convertWordToPdf } from './utils/bundleExport';
 import { buildCoverCdDocx } from './utils/coverCdExport';
 import { database } from '../storage/client'; // ZAINNET_LINK7_QUOTA_SERVER_GUARD_20261112
-import { isSuspiciousFilenameTitle, isValidThesisTitle, extractMetadataFromSkripsiText } from './components/SkripsiUploader';
 import { AlertCircle, Loader2, FileText, Archive } from 'lucide-react';
 import { JOURNAL_MASTER_CATALOG, findJournalMaster } from './data/journalTemplatesCatalog';
 import { JournalFacultyPicker } from './JournalFacultyPicker';
 import { buildTemplateArticleWord } from './utils/journalTemplateService';
 import { sha256Hex } from './utils/sha256Compat';
-import {readNativeSourceNotes,sourceNoteReview} from './utils/sourceNotes';
+import {readNativeSourceNotes} from './utils/sourceNotes';
 
 interface JournalConverterAppProps {
   onGenerationStarted?: () => void;
@@ -86,7 +82,6 @@ export default function App({ onGenerationStarted, onArticleComplete, onDownload
   const [outputMode,setOutputMode]=useState<ArticleOutputMode|''>('');
   const outputModeRef=useRef<ArticleOutputMode|null>(null);
   const wordOnly=outputMode==='word';
-  const [engineMode,setEngineMode]=useState<'local'|'gemini'>('local');
   const wordBusy=useRef(false);
   const [articleMode, setArticleMode] = useState<'choose' | 'normal' | 'template'>('choose');
   const [selectedJournalId, setSelectedJournalId] = useState('');
@@ -135,17 +130,10 @@ export default function App({ onGenerationStarted, onArticleComplete, onDownload
     }
     setActiveTab(tab);
   };
-  // ZAINNET_LINK7_GEMINI_FAST_FALLBACK_20261112
-  // In-memory progress cache; never saved to localStorage or to a third-party service.
-  // Completed stages can be reused if the next stage fails and the same input is re-submitted.
-  const stageCache = useRef<{
-    rawText: string; settings: string; stage1?: any; stage2?: any; stage3?: any;
-  } | null>(null);
   const generationBusy = useRef(false);
   const lastGenerationInput=useRef<SkripsiInput|null>(null);
-  const [canResumeStage3,setCanResumeStage3]=useState(false);
   const [referenceWarnings,setReferenceWarnings]=useState<string[]>([]);
-  useEffect(()=>{setCanResumeStage3(false);lastGenerationInput.current=null;},[articleMode,selectedJournalId,journalTitleEn,reservationId]);
+  useEffect(()=>{lastGenerationInput.current=null;},[articleMode,selectedJournalId,journalTitleEn,reservationId]);
   const [elapsedSeconds, setElapsedSeconds] = useState(0);
   const [isLoading, setIsLoading] = useState(false);
   useEffect(() => {
@@ -205,24 +193,6 @@ export default function App({ onGenerationStarted, onArticleComplete, onDownload
     thesisPdfJob.current = { file, promise };
   };
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
-
-  // Selected Zainnet Model State (saved to localStorage so user choice persists)
-  const [selectedModel, setSelectedModel] = useState<string>(() => {
-    try {
-      return localStorage.getItem('zainnet_selected_model') || 'gemini-3.1-flash-lite';
-    } catch {
-      return 'gemini-3.1-flash-lite';
-    }
-  });
-
-  const handleSelectModel = (modelId: string) => {
-    setSelectedModel(modelId);
-    try {
-      localStorage.setItem('zainnet_selected_model', modelId);
-    } catch {
-      // ignore
-    }
-  };
 
   // Section Editor Modal state
   const [editorModal, setEditorModal] = useState<{
@@ -456,22 +426,11 @@ export default function App({ onGenerationStarted, onArticleComplete, onDownload
     const plan=articleOutputPlan(outputMode);
     generationBusy.current = true;
     lastGenerationInput.current=input;
-    setCanResumeStage3(false);
     setReferenceWarnings([]);
-    const settings = JSON.stringify({
-      metadata: input.metadata, footnoteStyle: input.footnoteStyle,
-      pages: input.targetLengthPages, model: input.selectedModel, engineMode,
-      methodology: input.methodologyType, templateId, journalTitleEn, reservationId, outputMode,
-      file: original ? [original.name, original.size, original.lastModified] : null,
-    });
-    if (!stageCache.current || stageCache.current.rawText !== input.rawText || stageCache.current.settings !== settings) {
-      stageCache.current = { rawText: input.rawText, settings };
-    }
-    const cached = stageCache.current;
     const totalStartedAt = Date.now();
     // Starting a genuinely new generation opens a new transaction. Merely
     // opening the module or retrying the existing ZIP does not.
-    if(!cached.stage1&&!cached.stage2&&!cached.stage3)onGenerationStarted?.();
+    onGenerationStarted?.();
     articleRevision.current++;requestedRevision.current=-1;setActualPages(null);readyDownload.current=null;setReviewRequired(false);setSourceNoteEvidence(input.sourceFootnotes||{});
     setSourceThesis({
       word: original?.name.toLowerCase().endsWith('.docx') ? original : null,
@@ -495,10 +454,8 @@ export default function App({ onGenerationStarted, onArticleComplete, onDownload
       setReviewRequired(needsReview);
       setGenerationStatus({ stage: 0, message: '', percent: 100 });
       const thesisWord = original?.name.toLowerCase().endsWith('.docx') ? original : null;
-      const requested = plan.zip
-        ? await prepareAndDownloadZip(readyArticle, thesisWord)
-        : await prepareWordDownload(readyArticle);
-      if (requested) stageCache.current = null;
+      if(plan.zip)await prepareAndDownloadZip(readyArticle, thesisWord);
+      else await prepareWordDownload(readyArticle);
     };
     const generateLocal = async () => {
       setGenerationStatus({ stage: 1, percent: 20, message: 'Memeriksa akses dan membaca struktur skripsi...' });
@@ -506,7 +463,7 @@ export default function App({ onGenerationStarted, onArticleComplete, onDownload
       await safeFetchJson('/api/journal7/authorize-local', { method: 'POST' }, 'Verifikasi akses artikel lokal');
       setGenerationStatus({ stage: 2, percent: 50, message: 'Menyusun artikel dan mencocokkan referensi asli...' });
       const rendered = new WeakMap<JournalArticle, { word: Blob; pdf: Blob }>();
-      const local = await buildLink7LocalFallback(input, {
+      const local = await buildLink7LocalFallback({...input,selectedModel:'local-link7'}, {
         allowMissingEnglish: articleMode === 'template' && findJournalMaster(selectedJournalId)?.abstractLanguage === 'id-only',
         translate: async a => safeFetchJson('/api/journal7/translate-abstract-local', {
           method: 'POST', headers: { 'Content-Type': 'application/json' },
@@ -527,7 +484,6 @@ export default function App({ onGenerationStarted, onArticleComplete, onDownload
       await verifyDownloadReservation();
       const assets = rendered.get(local.article);
       if (assets) measuredArticle.current = { article: local.article, ...assets };
-      stageCache.current = null;
       setSourceNoteEvidence(local.sourceFootnotes);
       setReferenceWarnings(local.warnings);
       setActualPages(local.pageCount);
@@ -535,147 +491,10 @@ export default function App({ onGenerationStarted, onArticleComplete, onDownload
       await finishArticle(local.article, local.requiresSourceReview);
     };
     try {
-      if(engineMode==='local'){await generateLocal();return;}
-      // Stage 1: Metadata, Abstract, Pendahuluan, Metode
-      setGenerationStatus({
-        stage: 1,
-        message: 'Tahap 1/3: Mengekstrak Metadata, Abstrak, Pendahuluan & Metode Penelitian...',
-        percent: 30,
-      });
-
-      const stage1Data = cached.stage1 ?? await safeFetchJson(
-        '/api/journal7/generate-journal/stage1',
-        {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ ...input, templateId }),
-        },
-        'Tahap 1 (Pendahuluan & Metode)'
-      );
-      if(!stage1Data?.abstract||!stage1Data?.metadata||!['pendahuluan','metode'].every(k=>typeof stage1Data[k]==='string'&&stage1Data[k].trim().length>=100)||!(typeof stage1Data.abstract.abstrakIndo==='string'&&stage1Data.abstract.abstrakIndo.trim().length>=30)){delete cached.stage1;delete cached.stage2;delete cached.stage3;throw Error('Tahap 1 belum lengkap. Ulangi tahap 1.');}
-      if(!stage1Data.abstract.abstrakEnglish?.trim()){
-        stage1Data.abstract.abstrakEnglish='';stage1Data.abstract.keywordsEnglish=[];
-        if(!(articleMode==='template'&&findJournalMaster(selectedJournalId)?.abstractLanguage==='id-only')){
-          try{
-            const a=stage1Data.abstract;
-            const translated=await safeFetchJson('/api/journal7/translate-abstract-local',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({abstractId:a.abstrakIndo,keywordsId:a.keywordsIndo||[]})},'Penerjemah cadangan');
-            validateAbstractTranslation(a,translated);a.abstrakEnglish=translated.abstractEn;a.keywordsEnglish=translated.keywordsEn;
-          }catch{/* Optional translation must not block the Indonesian article. */}
-        }
-      }
-      cached.stage1 = stage1Data;
-      console.info(`[Link7] Tahap 1 selesai/dipulihkan pada detik ${Math.round((Date.now() - totalStartedAt) / 1000)}.`);
-
-      // Stage 2: Hasil & Pembahasan
-      setGenerationStatus({
-        stage: 2,
-        message: 'Tahap 2/3: Menganalisis & Menyusun Hasil Penelitian Empiris & Pembahasan Mendalam...',
-        percent: 65,
-      });
-
-      const stage2Data = cached.stage2 ?? await safeFetchJson(
-        '/api/journal7/generate-journal/stage2',
-        {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({
-            rawText: input.rawText,
-            stage1Data,
-            targetLengthPages: input.targetLengthPages,
-            selectedModel: input.selectedModel,
-            methodologyType: input.methodologyType,
-            templateId,
-          }),
-        },
-        'Tahap 2 (Hasil & Pembahasan)'
-      );
-      if(!['hasil','pembahasan'].every(k=>typeof stage2Data?.[k]==='string'&&stage2Data[k].trim().length>=100)){delete cached.stage2;delete cached.stage3;throw Error('Tahap 2 belum lengkap. Ulangi tahap 2.');}
-      // Also validate cached responses and responses from an older backend before stage 3.
-      try { stage2Data.hasil=repairGeneratedBody(stage2Data.hasil,'Hasil'); stage2Data.pembahasan=repairGeneratedBody(stage2Data.pembahasan,'Pembahasan'); Object.assign(stage2Data,cleanArticleResults(stage2Data)); if(stage2Data.hasil.trim().length<100||stage2Data.pembahasan.trim().length<100)throw Error('Tahap 2 belum lengkap setelah validasi.'); } catch(error) { delete cached.stage2;delete cached.stage3;throw error; }
-      cached.stage2 = stage2Data;
-      console.info(`[Link7] Tahap 2 selesai/dipulihkan pada detik ${Math.round((Date.now() - totalStartedAt) / 1000)}.`);
-
-      // Stage 3: Kesimpulan, Footnotes & Daftar Pustaka
-      setGenerationStatus({
-        stage: 3,
-        message: 'Tahap 3/3: Menyusun kesimpulan dengan AI dan mencocokkan referensi asli secara lokal...',
-        percent: 90,
-      });
-
-      const stage3Data = cached.stage3 ?? await safeFetchJson(
-        '/api/journal7/generate-journal/stage3',
-        {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({
-            rawText: input.rawText,
-            stage1Data,
-            stage2Data,
-            footnoteStyle: input.footnoteStyle,
-            selectedModel: input.selectedModel,
-            methodologyType: input.methodologyType,
-            templateId,
-          }),
-        },
-        'Tahap 3 (Kesimpulan & Referensi)'
-      );
-      if(typeof stage3Data?.kesimpulan!=='string'||stage3Data.kesimpulan.trim().length<100||!Array.isArray(stage3Data.daftarPustaka)||!stage3Data.daftarPustaka.length||!Array.isArray(stage3Data.footnotes)){delete cached.stage3;throw Error('Tahap 3 belum lengkap. Ulangi tahap 3.');}
-      cached.stage3 = stage3Data;
-      setReferenceWarnings([...new Set([...(Array.isArray(stage3Data.referenceWarnings)?stage3Data.referenceWarnings.filter((v:any)=>typeof v==='string'):[]),...sourceNoteReview(input.sourceFootnotes||{})])]);
-      console.info(`[Link7] Tahap 3 selesai/dipulihkan pada detik ${Math.round((Date.now() - totalStartedAt) / 1000)}.`);
-
-      // Merge all 3 stages with authentic title resolution
-      const clientTitle = (input.metadata?.judul && !isSuspiciousFilenameTitle(input.metadata.judul) && isValidThesisTitle(input.metadata.judul))
-        ? input.metadata.judul.trim()
-        : '';
-      const stage1Title = (stage1Data.metadata?.judul && !isSuspiciousFilenameTitle(stage1Data.metadata.judul) && isValidThesisTitle(stage1Data.metadata.judul))
-        ? stage1Data.metadata.judul.trim()
-        : '';
-      const fallbackExtracted = extractMetadataFromSkripsiText(input.rawText).judul || '';
-      const resolvedTitle = stage1Title || clientTitle || fallbackExtracted || 'ARTIKEL ILMIAH HASIL PENELITIAN';
-
-      const fullArticle: JournalArticle = {
-        id: 'art_' + Date.now(),
-        createdAt: new Date().toISOString(),
-        metadata: {
-          ...input.metadata,
-          ...(stage1Data.metadata || {}),
-          ...input.metadata,
-          judul: clientTitle || resolvedTitle,
-          nim: input.metadata?.nim || stage1Data.metadata?.nim || '',
-          bulanTahun: input.metadata?.bulanTahun || stage1Data.metadata?.bulanTahun || '',
-        },
-        abstract: stage1Data.abstract,
-        pendahuluan: stage1Data.pendahuluan,
-        metode: stage1Data.metode,
-        hasil: stage2Data.hasil,
-        pembahasan: stage2Data.pembahasan,
-        kesimpulan: stage3Data.kesimpulan,
-        daftarPustaka: stage3Data.daftarPustaka || [],
-        footnotes: stage3Data.footnotes || [],
-        selectedModel: input.selectedModel || 'gemini-3.1-flash-lite',
-        detectedMethodType: stage1Data.detectedMethodType || input.methodologyType,
-        methodologyDetails: stage1Data.methodologyDetails,
-      };
-
-      if (!fullArticle.pendahuluan || !fullArticle.hasil || !fullArticle.kesimpulan) {
-        throw new Error('Hasil belum lengkap. Silakan ulangi proses; sesi belum dianggap selesai.');
-      }
-      Object.assign(fullArticle,cleanArticleResults(fullArticle));
-      assertArticleBodyStructure(fullArticle);
-      const needsReview = Boolean(stage3Data.needsReferenceReview || Object.keys(input.sourceFootnotes || {}).length ||
-        stage3Data.referenceWarnings?.some((msg: string) => msg.startsWith('Entri belum terstruktur')));
-      await finishArticle(fullArticle, needsReview);
+      await generateLocal();
     } catch (err: any) {
-      console.error('Generation Error:', err);
-      if(engineMode==='gemini'&&isProviderFailure(err,true)&&mountedRef.current){
-        try{
-          await generateLocal();return;
-        }catch(localError:any){setErrorMsg('Cadangan lokal belum dapat menyelesaikan artikel: '+String(localError?.message||localError)+'. Jangan membeli ulang; periksa sumber atau coba kembali.');return;}
-      }
-      const canResume=!!(cached.stage1&&cached.stage2&&!cached.stage3);
-      setCanResumeStage3(canResume);
-      setErrorMsg((err.message || 'Terjadi kesalahan saat memproses skripsi.')+(canResume?' Tahap 1 dan 2 tersimpan dalam sesi ini. Klik Ulangi Tahap 3; tidak perlu unggah ulang.':''));
+      console.error('[Link7] Local generation error:', err);
+      setErrorMsg((err?.message || 'Penyusunan artikel lokal belum berhasil.')+' Jangan membeli ulang; periksa sumber atau coba kembali pada sesi ini.');
     } finally {
       generationBusy.current = false;
       console.info(`[Link7] Durasi total proses yang diamati: ${Math.round((Date.now() - totalStartedAt) / 1000)} detik.`);
@@ -854,8 +673,6 @@ export default function App({ onGenerationStarted, onArticleComplete, onDownload
         wordOnly={wordOnly}
         onDownloadCoverCd={wordOnly?undefined:handleDownloadCoverCd}
         isDownloading={isDownloadingDocx || isDownloadingCoverCd}
-        selectedModel={selectedModel}
-        onSelectModel={handleSelectModel}
       />
 
       {/* ZAINNET_LINK7_MOBILE_AUTORETURN_V1: compact, mobile-first ZIP status. */}
@@ -903,7 +720,6 @@ export default function App({ onGenerationStarted, onArticleComplete, onDownload
       <main className="flex-1 pb-16">
         
         {/* Error Notification Bar */}
-        {canResumeStage3&&!isLoading&&activeTab==='upload'&&!article&&<div className="max-w-5xl mx-auto mt-4 px-4"><button type="button" className="rounded-xl bg-blue-700 text-white px-5 py-3 text-sm font-bold" onClick={()=>{if(lastGenerationInput.current)void handleGenerateJournal(lastGenerationInput.current);}}>Ulangi Tahap 3 saja</button><p className="mt-2 text-xs text-slate-600">Hasil tahap 1 dan 2 disimpan selama halaman ini tetap terbuka. Berkas: {lastGenerationInput.current?.fileName||lastGenerationInput.current?.originalFile?.name||'teks skripsi sebelumnya'}. Gunakan tombol ini hanya untuk berkas dan pengaturan yang sama.</p></div>}
         {article&&referenceWarnings.length>0&&<div role="status" className="max-w-5xl mx-auto mt-4 px-4"><div className="rounded-xl border border-amber-300 bg-amber-50 p-4 text-sm text-amber-900"><details><summary className="font-semibold cursor-pointer">Pemeriksaan referensi asli ({referenceWarnings.length} catatan)</summary><ul className="list-disc pl-5 mt-2 space-y-1 break-words">{referenceWarnings.map((msg,i)=><li key={i}>{msg}</li>)}</ul></details></div></div>}
         {errorMsg && (
           <div className="max-w-5xl mx-auto mt-6 px-4">
@@ -1009,8 +825,7 @@ export default function App({ onGenerationStarted, onArticleComplete, onDownload
             )}
           <section className="max-w-5xl mx-auto my-4 px-4">
             <fieldset disabled={isLoading} className="rounded-2xl border border-slate-200 bg-white p-4 sm:p-5">
-              <legend className="px-2 font-bold text-slate-900">Pilih mesin dan hasil unduhan sebelum membuat artikel</legend>
-              <div className="mb-4 rounded-xl border border-emerald-200 bg-emerald-50 p-3 text-sm"><strong>Mesin penyusun artikel</strong><div className="mt-2 flex flex-wrap gap-4"><label><input type="radio" name="article-engine" checked={engineMode==='local'} onChange={()=>setEngineMode('local')} className="mr-2"/>Lokal (default)</label><label><input type="radio" name="article-engine" checked={engineMode==='gemini'} onChange={()=>setEngineMode('gemini')} className="mr-2"/>Gemini (opsional)</label></div><p className="text-xs mt-2">Mesin lokal menyusun artikel dari paragraf asli. Jika abstrak atau rujukan perlu diperiksa, pratinjau akan tampil sebelum unduhan.</p></div>
+              <legend className="px-2 font-bold text-slate-900">Pilih hasil unduhan sebelum membuat artikel</legend>
               <div className="grid sm:grid-cols-2 gap-3">
                 <label className={'cursor-pointer rounded-xl border-2 p-4 '+(outputMode==='word'?'border-blue-600 bg-blue-50':'border-slate-200')}>
                   <input type="radio" name="article-output" checked={outputMode==='word'} onChange={()=>setOutputMode('word')} className="mr-2 accent-blue-600"/>
@@ -1033,8 +848,6 @@ export default function App({ onGenerationStarted, onArticleComplete, onDownload
               message: isLoading ? `${generationStatus.message} (${elapsedSeconds} detik berjalan)` : generationStatus.message,
             }}
             thesisPdfStatus={wordOnly?undefined:thesisPdfStatus}
-            selectedModel={selectedModel}
-            onSelectModel={handleSelectModel}
           />}
           </div>
         )}

@@ -96,9 +96,6 @@ export async function buildTemplateArticleWord(
 ): Promise<TemplateBuildResult> {
   const journal=findJournalMaster(templateId);
   if(!journal)throw Error('Jurnal tidak dikenal.');
-  if(journal.abstractLanguage!=='id-only'&&(!article.abstract.abstrakEnglish?.trim()||!article.abstract.keywordsEnglish?.length)){
-    return {blob:await buildJournalDocx(article),warnings:['Draf format standar: Abstract/Keywords Inggris belum lengkap sehingga ketentuan jurnal '+journal.name+' belum terpenuhi. Lengkapi sebelum menerapkan master jurnal atau publikasi.']};
-  }
   const result=await applyJournalMasterToWord(await buildJournalDocx(article,{allowMissingEnglish:journal.abstractLanguage==='id-only'}), templateId, {
     titleEn, title: article.metadata.judul || '', author: article.metadata.nama || '',
     affiliation: [article.metadata.prodi, article.metadata.instansi].filter(Boolean).join(', '),
@@ -128,9 +125,23 @@ export async function applyJournalMasterToWord(word: Blob, templateId: string, m
   const rules = await rulesResp.json() as Record<string, Record<string, unknown>>;
   const rule = rules[templateId];
   if (!rule) throw new Error('Aturan jurnal terpilih tidak ditemukan.');
-  const interim = await engine.build(await word.arrayBuffer(), master, {...rule,...(metadata.qcLink7==='1'?{qcLink7:true}:{})}, {...metadata, phone:'', doi:'', volume:'', issue:'', publicationDate:'', received:'', revised:'', accepted:'', published:''});
+  // Keep incomplete translations editable in the selected master.
+  const fields = { ...metadata };
+  const missingEnglish: string[] = [];
+  if (selected.abstractLanguage !== 'id-only') {
+    if (!fields.abstractEn?.trim()) {
+      fields.abstractEn = '[Lengkapi abstrak bahasa Inggris]';
+      missingEnglish.push('Abstract');
+    }
+    if (!fields.keywordsEn?.trim()) {
+      fields.keywordsEn = '[Lengkapi kata kunci bahasa Inggris]';
+      missingEnglish.push('Keywords');
+    }
+  }
+  const interim = await engine.build(await word.arrayBuffer(), master, {...rule,...(metadata.qcLink7==='1'?{qcLink7:true}:{})}, {...fields, phone:'', doi:'', volume:'', issue:'', publicationDate:'', received:'', revised:'', accepted:'', published:''});
   if (!interim.blob || interim.blob.size < 1000) throw new Error('Mesin template menghasilkan file kosong.');
   const saved = await normalizeWithLibreOffice(interim.blob, templateId);
   const warnings = Array.isArray(interim.details?.warnings) ? interim.details.warnings : [];
+  if (missingEnglish.length) warnings.push('Draf ' + selected.name + '. Lengkapi ' + missingEnglish.join(' dan ') + ' pada kolom bertanda sebelum publikasi.');
   return { blob: saved, warnings };
 }

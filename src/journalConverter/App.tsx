@@ -515,7 +515,7 @@ export default function App({ onGenerationStarted, onArticleComplete, onDownload
       if(revision!==articleRevision.current)throw Error('Artikel berubah saat ekspor; unduh ulang.');
       const selected=articleMode==='template'?findJournalMaster(selectedJournalId):null;
       const filename=selected&&selected.abstractLanguage!=='id-only'&&(!ready.abstract.abstrakEnglish?.trim()||!ready.abstract.keywordsEnglish?.length)
-        ? 'Draf_Artikel_Standar_'+makeSafeWordFileName(ready.metadata.nama)+'.docx'
+        ? 'Draf_Artikel_'+selected.name.replace(/[^a-zA-Z0-9_-]+/g,'_')+'_'+makeSafeWordFileName(ready.metadata.nama)+'.docx'
         : selected
         ? 'Artikel_'+selected.name.replace(/[^a-zA-Z0-9_-]+/g,'_')+'_'+makeSafeWordFileName(ready.metadata.nama)+'.docx'
         : 'Artikel_'+makeSafeWordFileName(ready.metadata.nama)+'.docx';

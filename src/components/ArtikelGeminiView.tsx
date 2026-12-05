@@ -241,12 +241,16 @@ export function ArtikelGeminiView({ onBackToHome, onExportComplete, isStandalone
     let english: TranslateAbstractResult | undefined;
     if (journal.abstractLanguage !== 'id-only') {
       const source = JSON.stringify(abs);
+      let sourceBody = '';
+      let sourceKeywords = '';
       if (translationCache.current?.source === source) {
         english = translationCache.current.result;
       } else {
         const originalEnglish = recoverLocalAbstract(
           d.items.map(item => item.text).join('\n\n'), author || a.meta?.author || '', 'abstrakEnglish',
         );
+        sourceBody = originalEnglish.body;
+        sourceKeywords = originalEnglish.keywords.join('; ');
         if (originalEnglish.body && originalEnglish.keywords.length) {
           const paragraphs = originalEnglish.body.split(/\n\s*\n/);
           english = {
@@ -271,7 +275,10 @@ export function ArtikelGeminiView({ onBackToHome, onExportComplete, isStandalone
           english = translated;
           translationCache.current = { source, result: translated };
         } catch {
-          return { word, templateId: '', warnings: [`Draf Word standar diunduh karena abstrak Inggris untuk ${journal.name} belum tersedia atau belum lolos pemeriksaan.`] };
+          // Continue with the selected master and mark missing English fields for editing.
+          const paragraphs = sourceBody ? sourceBody.split(/\n\s*\n/) : [];
+          english = { success: true, model: 'source-docx', body: sourceBody, paragraphs,
+            keywords: sourceKeywords, paragraphCount: paragraphs.length };
         } finally {
           clearTimeout(timer);
         }

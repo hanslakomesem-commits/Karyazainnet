@@ -1,3 +1,4 @@
+import {decodeSourceTable} from './sourceTable';
 import { assertArticleBodyStructure, cleanArticleResults } from '../../lib/articleStructureGuard';
 import {markedParagraphParts,validateLocalMarkers} from '../../lib/hybridArticle';
 import {
@@ -10,6 +11,7 @@ import {
   PageNumber,
   FootnoteReferenceRun,
   LineRuleType,
+  Table, TableRow, TableCell, WidthType,
 } from 'docx';
 
 import { JournalArticle, FootnoteItem } from '../types/journal';
@@ -125,7 +127,7 @@ export async function buildJournalDocx(article: JournalArticle, options:{allowMi
     textBlock: string,
     sectionKey?: string,
     isFirstSection = false
-  ): Paragraph[] => {
+  ): (Paragraph|Table)[] => {
     if (!textBlock) return [];
 
     const rawLines = sanitizeXmlText(textBlock)
@@ -139,6 +141,18 @@ export async function buildJournalDocx(article: JournalArticle, options:{allowMi
 
     if(article.extractive){
       return rawLines.map(line=>{
+        const table=decodeSourceTable(line);
+        if(table){
+          return new Table({width:{size:100,type:WidthType.PERCENTAGE},rows:table.map(row=>new TableRow({children:row.map(cell=>{
+            const children:(TextRun|FootnoteReferenceRun)[]=markedParagraphParts(cell.text).map(part=>{
+              if('text' in part)return new TextRun({text:part.text,font:'Times New Roman',size:20});
+              const note=validFootnotes.find(n=>n.number===part.note&&n.sectionId===sectionKey);
+              if(!note||attachedFootnoteNumbers.has(part.note))throw Error('Footnote tabel tidak cocok dengan sumber: '+part.note);
+              attachedFootnoteNumbers.add(part.note);return new FootnoteReferenceRun(part.note);
+            });
+            return new TableCell({columnSpan:cell.span,children:[new Paragraph({children,spacing:{after:60,line:240},alignment:AlignmentType.LEFT})]});
+          })}))});
+        }
         const children:(TextRun|FootnoteReferenceRun)[]=[];
         const parts = markedParagraphParts(line);
         const original = parts.map(part => 'text' in part ? part.text : '').join('');
@@ -310,7 +324,7 @@ export async function buildJournalDocx(article: JournalArticle, options:{allowMi
   };
 
   // Build document body elements
-  const docChildren: Paragraph[] = [];
+  const docChildren: (Paragraph|Table)[] = [];
 
   // 1. JUDUL ARTIKEL
   const judulClean = sanitizeXmlText(metadata?.judul || 'ARTIKEL ILMIAH');

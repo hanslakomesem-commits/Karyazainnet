@@ -20,6 +20,7 @@ export async function buildLink7LocalFallback(input:SkripsiInput,options:{transl
   const native=await extractDocxSource(input.originalFile);
   source={...input,rawText:native.rawText,sourceFootnotes:native.sourceFootnotes};
   nativeItalics=native.sourceItalicRanges;
+  warnings.push(...native.tableWarnings);
   try{
    const parsed=await readDocx(input.originalFile);
    const analysis=analyzeThesis(parsed),plan=generatePlan(parsed,analysis,{mode:'lengkap'});
@@ -32,7 +33,7 @@ export async function buildLink7LocalFallback(input:SkripsiInput,options:{transl
      if(item.index==null)continue;
      const original=parsed.items[item.index];
      if(original?.type==='p')chosen.add(norm(original.text));
-     if(original?.type==='table')warnings.push('Tabel terpilih Link 6 perlu diperiksa dari Word asli; representasi cadangan Link 7 berbasis teks.');
+     // Native Link 7 table blocks are preserved independently of text ranking.
     }
     for(const key of keys)preferredParagraphs[key]=chosen;
    }

@@ -1,0 +1,26 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import JSZip from 'jszip';
+import {encodeSourceTable,decodeSourceTable} from '../src/journalConverter/utils/sourceTable';
+import {buildExtractiveArticle} from '../src/journalConverter/utils/extractiveArticle';
+import {buildJournalDocx} from '../src/journalConverter/utils/docxExport';
+test('native result table survives low page budget with exact statistics and native notes',async()=>{
+ const p='Penelitian ini menggunakan metode asli dengan data dan prosedur penelitian yang dijelaskan secara lengkap.';
+ const table=encodeSourceTable([[{text:'Variabel',span:1},{text:'Sig.',span:1}],[{text:'Kemudahan',span:1},{text:'0,001[^1]',span:1}],[{text:'Risiko',span:1},{text:'0,752',span:1}]]);
+ const appendix=encodeSourceTable([[{text:'IDENTITAS RESPONDEN',span:1}]]);
+ const rawText=['BAB I',p,'BAB III',p,'BAB IV','Uji t','Tabel 4.1',table,'PEMBAHASAN',p,'BAB V',p,'DAFTAR PUSTAKA','Rahman. Ekonomi Digital Modern. Jakarta: Penerbit, 2020.','SURAT PERNYATAAN KEASLIAN',appendix].join('\n\n');
+ const {article}=buildExtractiveArticle({rawText,metadata:{judul:'Judul Penelitian',nama:'Penulis',prodi:'PS',email:''},footnoteStyle:'custom_footnote',sourceFootnotes:{'1':'Rahman, Ekonomi Digital Modern (Jakarta: Penerbit, 2020), 15.'},targetLengthPages:8},{selectionScale:0.25});
+ assert.match(article.hasil,/Uji t/);
+ assert.match(article.hasil,/Tabel 4.1/);
+ assert.ok(article.hasil.includes(table));
+ assert.equal(decodeSourceTable(table)?.[2][1].text,'0,752');
+ assert.doesNotMatch(article.hasil,/IDENTITAS RESPONDEN/);
+ assert.equal(article.daftarPustaka.length,1);
+ const zip=await JSZip.loadAsync(await (await buildJournalDocx(article)).arrayBuffer());
+ const xml=await zip.file('word/document.xml')!.async('string');
+ assert.match(xml,/<w:tbl>/);
+ assert.match(xml,/0,001/);
+ assert.match(xml,/0,752/);
+ assert.match(xml,/<w:footnoteReference w:id="1"/);
+ assert.doesNotMatch(xml,/ZAIN_TABLE|IDENTITAS RESPONDEN/);
+});

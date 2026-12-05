@@ -1,3 +1,4 @@
+import {articleSourceTables,isSourceTable} from './sourceTable';
 // ZAINNET_LINK7_DUA_MODE_TEMPLATE_V1
 import JSZip from 'jszip';
 import { sha256Hex } from './sha256Compat';
@@ -110,6 +111,32 @@ export async function buildTemplateArticleWord(
     keywordsEn: (article.abstract.keywordsEnglish || []).join(', '),
     qcLink7:'1',
   });
+  // V8: LibreOffice must preserve source prose, table cells and native note anchors.
+  if(article.extractive){
+    const zip=await JSZip.loadAsync(await result.blob.arrayBuffer());
+    const xmlEntry=zip.file('word/document.xml');
+    if(!xmlEntry)throw Error('Hasil template tidak memiliki isi Word.');
+    const doc=new DOMParser().parseFromString(await xmlEntry.async('string'),'application/xml');
+    const ns='http://schemas.openxmlformats.org/wordprocessingml/2006/main';
+    const normalize=(s:string)=>s.replace(/\[\^\d+\]/g,'').normalize('NFKC').replace(/[^\p{L}\p{N},.%+-]/gu,'').toLowerCase();
+    const textOf=(el:Element)=>Array.from(el.getElementsByTagNameNS(ns,'t')).map(n=>n.textContent||'').join('');
+    const allText=normalize(textOf(doc.documentElement));
+    const sections=[article.pendahuluan,article.metode,article.hasil,article.pembahasan,article.kesimpulan];
+    for(const block of sections.flatMap(s=>s.split(/\n+/))){
+      if(isSourceTable(block)||block.trim().split(/\s+/).length<7)continue;
+      if(!allText.includes(normalize(block)))throw Error('Validasi template: paragraf sumber hilang atau berubah. Unduhan dibatalkan.');
+    }
+    const tables=Array.from(doc.getElementsByTagNameNS(ns,'tbl')).map(tbl=>Array.from(tbl.children).filter(n=>n.localName==='tr').map(tr=>Array.from(tr.children).filter(n=>n.localName==='tc').map(tc=>normalize(textOf(tc)))));
+    const expected=sections.flatMap(articleSourceTables);
+    let cursor=0;
+    for(const table of expected){
+      const cells=table.map(row=>row.map(c=>normalize(c.text)));
+      const match=tables.findIndex((t,i)=>i>=cursor&&JSON.stringify(t)===JSON.stringify(cells));
+      if(match<0)throw Error('Validasi template: tabel sumber berubah atau hilang. Unduhan dibatalkan.');
+      cursor=match+1;
+    }
+    if(doc.getElementsByTagNameNS(ns,'footnoteReference').length!==article.footnotes.length)throw Error('Validasi template: jumlah catatan kaki berubah. Unduhan dibatalkan.');
+  }
   const range=journal.abstractWords;
   if(range?.length===2){
     const abstracts=journal.abstractLanguage==='id-only'?[article.abstract.abstrakIndo]:journal.abstractLanguage==='en-only'?[article.abstract.abstrakEnglish]:[article.abstract.abstrakIndo,article.abstract.abstrakEnglish];

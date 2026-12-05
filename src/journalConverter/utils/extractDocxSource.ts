@@ -1,3 +1,4 @@
+import {encodeSourceTable,type SourceTable} from './sourceTable';
 import JSZip from 'jszip';
 
 export function collectItalicRanges(parts: Array<{ text: string; italic: boolean }>) {
@@ -29,6 +30,7 @@ export async function extractDocxSource(file: File): Promise<{
   rawText: string;
   sourceFootnotes: Record<string, string>;
   sourceItalicRanges: Record<string, Array<[number, number]>>;
+  tableWarnings:string[];
 }> {
   const zip = await JSZip.loadAsync(await file.arrayBuffer());
   const documentEntry = zip.file('word/document.xml');
@@ -80,7 +82,8 @@ export async function extractDocxSource(file: File): Promise<{
   const body = doc.getElementsByTagNameNS(NS, 'body')[0];
   if (!body) throw new Error('Body dokumen Word tidak ditemukan.');
   const seen = new Map<string, Array<[number, number]> | null>();
-  const paragraphs = Array.from(body.getElementsByTagNameNS(NS, 'p')).map(p => {
+  const tableWarnings:string[]=[];
+  const paragraphBlock = (p:Element) => {
     const parts: Array<{ text: string; italic: boolean }> = [];
     const withNotes = paragraphText(p, true, (text, italic) => parts.push({ text, italic }));
     const { text, ranges } = collectItalicRanges(parts);
@@ -89,7 +92,25 @@ export async function extractDocxSource(file: File): Promise<{
       else if (JSON.stringify(seen.get(text)) !== JSON.stringify(ranges)) seen.set(text, null);
     }
     return withNotes;
-  }).filter(Boolean);
+  };
+  const direct=(el:Element,name:string)=>Array.from(el.children).filter(x=>x.namespaceURI===NS&&x.localName===name);
+  const blocks:string[]=[];
+  const walkBody=(el:Element)=>{
+    if(el.namespaceURI!==NS)return;
+    if(el.localName==='p'){const t=paragraphBlock(el);if(t)blocks.push(t);return;}
+    if(el.localName==='tbl'){
+      const rows:SourceTable=direct(el,'tr').map(tr=>direct(tr,'tc').map(tc=>{
+        const props=direct(tc,'tcPr')[0];const span=props&&direct(props,'gridSpan')[0];
+        const n=Number(span?.getAttributeNS(NS,'val')||span?.getAttribute('w:val')||1);
+        if((props&&direct(props,'vMerge').length)||tc.getElementsByTagNameNS(NS,'tbl').length)tableWarnings.push('Tabel dengan gabungan vertikal atau tabel bertingkat: isi sel dipertahankan; periksa geometri asli.');
+        return {text:Array.from(tc.getElementsByTagNameNS(NS,'p')).map(p=>paragraphText(p,true)).filter(Boolean).join(' '),span:Number.isInteger(n)&&n>=1&&n<=100?n:1};
+      })).filter(r=>r.length);
+      if(rows.length)blocks.push(encodeSourceTable(rows));return;
+    }
+    if(['sdt','sdtContent','customXml','ins'].includes(el.localName))Array.from(el.children).forEach(walkBody);
+  };
+  Array.from(body.children).forEach(walkBody);
+  const paragraphs=blocks.filter(Boolean);
   if (!paragraphs.length) throw new Error('Dokumen Word tidak memuat teks yang bisa dibaca.');
 
   const sourceFootnotes: Record<string, string> = {};
@@ -106,5 +127,5 @@ export async function extractDocxSource(file: File): Promise<{
     }
   }
   const sourceItalicRanges = Object.fromEntries([...seen].filter((entry): entry is [string, Array<[number, number]>] => !!entry[1]?.length));
-  return { rawText: paragraphs.join('\n\n'), sourceFootnotes, sourceItalicRanges };
+  return { rawText: paragraphs.join('\n\n'), sourceFootnotes, sourceItalicRanges,tableWarnings:[...new Set(tableWarnings)] };
 }

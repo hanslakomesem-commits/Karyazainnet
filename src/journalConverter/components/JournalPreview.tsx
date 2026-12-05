@@ -1,3 +1,4 @@
+import {decodeSourceTable} from '../utils/sourceTable';
 import {cleanThesisResultsHeading} from '../../lib/articleStructureGuard';
 import {markedParagraphParts} from '../../lib/hybridArticle';
 import React, { useState } from 'react';
@@ -110,6 +111,8 @@ export const JournalPreview: React.FC<JournalPreviewProps> = ({
     });
 
     return paragraphs.map((para, idx) => {
+      const table=article.extractive?decodeSourceTable(para):null;
+      if(table)return <div key={idx} className="overflow-x-auto mb-4"><table className="w-full border-collapse text-sm font-tnr"><tbody>{table.map((row,ri)=><tr key={ri}>{row.map((cell,ci)=><td key={ci} colSpan={cell.span} className="border border-slate-400 p-2">{markedParagraphParts(cell.text).map((part,i)=>'text' in part?<React.Fragment key={i}>{part.text}</React.Fragment>:<sup key={i} title={footnotes?.find(f=>f.number===part.note)?.text}>[{part.note}]</sup>)}</td>)}</tr>)}</tbody></table></div>;
       const paraFootnotes = assignedMap.get(idx) || [];
 
       return (

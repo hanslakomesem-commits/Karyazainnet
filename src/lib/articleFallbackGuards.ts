@@ -115,7 +115,7 @@ export function recoverLocalAbstract(raw:string,author:string,language:AbstractL
 export function sourceExcerptAbstract(sections:Record<string,string>):string{
  const chosen:string[]=[];let count=0;
  for(const key of ['pendahuluan','metode','hasil','kesimpulan']){
-  const candidates=String(sections[key]||'').split(/\n\s*\n/).map(s=>s.trim()).filter(s=>s.split(/\s+/).length>=15&&s.split(/\s+/).length<=110&&!/\[\^\d+\]|\[\[FN|<sup/i.test(s)&&!localAbstractHeading(s)&&!abstractBoundary(s)&&! /^(?:tabel|gambar|foto|daftar)\b/i.test(s));
+  const candidates=String(sections[key]||'').split(/\n\s*\n/).map(s=>s.trim()).filter(s=>!s.startsWith('[[ZAIN_TABLE]]')&&s.split(/\s+/).length>=15&&s.split(/\s+/).length<=110&&!/\[\^\d+\]|\[\[FN|<sup/i.test(s)&&!localAbstractHeading(s)&&!abstractBoundary(s)&&! /^(?:tabel|gambar|foto|daftar)\b/i.test(s));
   const match=candidates.find(s=>count+s.split(/\s+/).length<=300&&!chosen.includes(s));
   if(match){chosen.push(match);count+=match.split(/\s+/).length;}
  }

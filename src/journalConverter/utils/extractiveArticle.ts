@@ -1,3 +1,4 @@
+import {isSourceTable} from './sourceTable';
 import {syncArticleReferences} from './referenceSync';
 import {isThesisResultsHeading,cleanArticleResults} from '../../lib/articleStructureGuard';
 import {isFrontMatterEnd,fallbackBodyBudget,cleanLocalAbstract,localAbstractHeading,recoverLocalAbstract,sourceExcerptAbstract} from '../../lib/articleFallbackGuards';
@@ -22,9 +23,9 @@ const isAppendix = (s: string) => /^(?:pernyataan\s+keaslian\s+(?:tulisan|skrips
 const isBackMatter = (s:string) => isAppendix(s) || /^(?:(?:surat\s+)?pernyataan\s+keaslian(?:\s+(?:tulisan|skripsi|karya(?:\s+ilmiah)?))?|kuesioner(?:\s+penelitian)?|angket(?:\s+penelitian)?|identitas\s+responden|petunjuk\s+pengisian\s+(?:kuesioner|angket)|(?:data\s+)?tabulasi\s+data|hasil\s+uji\s+statistik|hasil\s+pengolahan\s+(?:data|spss)|instrumen\s+penelitian|surat\s+(?:izin|tugas|keterangan|permohonan|persetujuan)\s+penelitian|saya\s+yang\s+bertanda\s+tangan\s+di\s+bawah\s+ini)\s*[:.]?$/i.test(s);
 const isAdvice = (s:string) => /^(?:saran(?:-saran)?|rekomendasi(?:\s+penelitian)?)\s*[:.]?$/i.test(s);
 const isAdviceIntro = (s:string) => /^(?:berdasarkan|dari|mengacu|sehubungan|adapun|peneliti|saran)\b.*(?:memberikan|menyampaikan|mengajukan|mengemukakan|menyarankan|saran|rekomendasi).*[:：]$/i.test(s) && /\b(?:saran|rekomendasi)\b/i.test(s);
-const isCoreHeading = (s:string) => /^(?:latar belakang(?: masalah)?|rumusan masalah|fokus penelitian|tujuan penelitian|manfaat penelitian|penelitian terdahulu|kajian penelitian terdahulu|hipotesis(?: penelitian)?|jenis(?: dan pendekatan)? penelitian|pendekatan(?: dan jenis)? penelitian|desain penelitian|rancangan penelitian|lokasi(?: dan waktu)? penelitian|waktu(?: dan tempat)? penelitian|populasi(?: dan sampel)?|sampel(?: penelitian)?|subjek penelitian|informan(?: penelitian)?|sumber data|jenis(?: dan sumber)? data|teknik pengumpulan data|prosedur pengumpulan data|instrumen(?: penelitian)?|teknik analisis data|analisis data|keabsahan data|pengecekan keabsahan(?: data| temuan)?|uji\s+[\p{L}\s-]{2,65}|pengujian hipotesis|hasil pengujian hipotesis|koefisien determinasi|regresi(?: linier| linear)?(?: berganda| sederhana)?|deskripsi data|karakteristik responden|temuan penelitian)\s*[:.]?$/iu.test(s);
-const isSubstantive = (s:string) => /\p{L}{2}/u.test(s) && (words(s)>=6 || /[.!?](?:\[\^\d+\])*$/.test(s) || /\[\^\d+\]/.test(s));
-const isUsefulBlock = (b:Block) => !/^\s*(?:\d+|[ivxlcdm]+)\s*$/i.test(b.text) && (isSubstantive(b.text)||isCoreHeading(headingText(b.text))||isDiscussionTopic(headingText(b.text))||isAdvice(headingText(b.text))||isNumbered(b.text));
+const isCoreHeading = (s:string) => /^(?:latar belakang(?: masalah)?|rumusan masalah|fokus penelitian|tujuan penelitian|manfaat penelitian|penelitian terdahulu|kajian penelitian terdahulu|hipotesis(?: penelitian)?|jenis(?: dan pendekatan)? penelitian|pendekatan(?: dan jenis)? penelitian|desain penelitian|rancangan penelitian|lokasi(?: dan waktu)? penelitian|waktu(?: dan tempat)? penelitian|populasi(?: dan sampel)?|sampel(?: penelitian)?|subjek penelitian|informan(?: penelitian)?|sumber data|jenis(?: dan sumber)? data|teknik pengumpulan data|prosedur pengumpulan data|instrumen(?: penelitian)?|teknik analisis data|analisis data|keabsahan data|pengecekan keabsahan(?: data| temuan)?|uji\s+[\p{L}\p{N}\s.²-]{1,65}|pengujian hipotesis|hasil pengujian hipotesis|koefisien determinasi|regresi(?: linier| linear)?(?: berganda| sederhana)?|deskripsi data|karakteristik responden|temuan penelitian)\s*[:.]?$/iu.test(s);
+const isSubstantive = (s:string) => isSourceTable(s)||(/\p{L}{2}/u.test(s) && (words(s)>=6 || /[.!?](?:\[\^\d+\])*$/.test(s) || /\[\^\d+\]/.test(s)));
+const isUsefulBlock = (b:Block) => !/^\s*(?:\d+|[ivxlcdm]+)\s*$/i.test(b.text) && (isSubstantive(b.text)||isCoreHeading(headingText(b.text))||isDiscussionTopic(headingText(b.text))||isAdvice(headingText(b.text))||isNumbered(b.text)||/^(?:tabel|gambar|bagan)\s+\d+[.\d]*\b/i.test(b.text)||/^sumber\s*:/i.test(b.text));
 const isConclusionFinding = (b:Block) => !b.advice && words(headingText(b.text))>=3 && !/[:：]\s*$/.test(b.text) && !/(?:kesimpulan|simpulan)\s+sebagai\s+berikut\s*[.:]?\s*$/i.test(b.text) && !isAdvice(headingText(b.text));
 const isDiscussionTopic = (s:string) => s.length<240 && /^(?:pengaruh|hubungan|peran|dampak|kontribusi|efektivitas|implementasi|analisis)\s+/i.test(s) && !/[.!?]$/.test(s);
 const isNumbered = (s:string) => /^(?:\d+(?:\.\d+)*[.)]|[A-Z][.)])\s+/.test(s);
@@ -57,6 +58,7 @@ function splitBlocks(raw: string): string[] {
     for (const line of chunk.split('\n')) {
       const str = line.trim();
       if (!str) { flush(); continue; }
+      if(isSourceTable(str)){flush();blocks.push(str);continue;}
       const h = headingText(str);
       const abstractHeading=localAbstractHeading(h);
       if(abstractHeading){flush();blocks.push(abstractHeading.language==='abstrakEnglish'?'ABSTRACT':'ABSTRAK');if(abstractHeading.rest)blocks.push(abstractHeading.rest);continue;}
@@ -140,9 +142,9 @@ export function buildExtractiveArticle(input: SkripsiInput, options: ExtractiveO
     const h = headingText(text);
     if (bibliographyFinished) break; // No appendix can re-open chapters or bibliography.
     if (isTOC(h)) { if (!sawBodyChapter) { insideTOC = true; active = 'ignore'; } continue; }
-    if (active === 'daftarPustaka' && isBackMatter(h)) { bibliographyFinished = true; break; }
+    if (active === 'daftarPustaka' && (isBackMatter(h)||isSourceTable(text))) { bibliographyFinished = true; break; }
     if (chapterRole === 'kesimpulan' && isAppendix(h)) { bibliographyFinished = true; break; }
-    if (chapterRole === 'kesimpulan' && (isAdvice(h)||isAdviceIntro(text))) {
+    if (active !== 'daftarPustaka' && chapterRole === 'kesimpulan' && (isAdvice(h)||isAdviceIntro(text))) {
       inAdvice=true; active='kesimpulan';
       tagged.push({text,sourceIndex:index,chapter,section:active,advice:true});
       continue;
@@ -194,6 +196,7 @@ export function buildExtractiveArticle(input: SkripsiInput, options: ExtractiveO
       continue;
     }
     if (active === 'ignore') continue;
+    if (isSourceTable(text) && !sectionNames.includes(active as Section)) continue;
     if (/^(?:daftar\s+(?:tabel|gambar|isi)|halaman\s+\d+|nomor\s+halaman)\b/i.test(h)) continue;
     if (/\.{3,}\s*(?:\d+|[ivxlcdm]+)\s*$/i.test(text)) continue;
     if (combinedResults && active === 'hasil' && beginsDiscussion(text) && tagged.some(b => b.chapter === chapter && b.section === 'hasil' && words(b.text) >= 6)) {

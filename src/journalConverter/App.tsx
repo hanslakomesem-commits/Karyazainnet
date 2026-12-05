@@ -1,3 +1,4 @@
+import {assertSyncedArticleReferences} from './utils/referenceSync';
 import {articleOutputPlan,matchesArticleOutput,type ArticleOutputMode} from './utils/outputMode';
 import {recoverZip} from './utils/zipRecovery';
 import {buildLink7LocalFallback,missingArticleSections} from './utils/link7LocalFallback';
@@ -110,6 +111,7 @@ export default function App({ onGenerationStarted, onArticleComplete, onDownload
 
   const getArticleWord = async (readyArticle: JournalArticle): Promise<Blob> => {
     if (readyArticle.extractive) {
+      assertSyncedArticleReferences(readyArticle);
       const missing = missingArticleSections(readyArticle);
       if (missing.length) throw new Error('Lengkapi bagian berikut dari sumber asli sebelum mengunduh: ' + missing.join(', ') + '.');
     }

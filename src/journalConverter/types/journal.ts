@@ -38,6 +38,8 @@ export interface JournalArticle {
   pembahasan: string;
   kesimpulan: string;
   daftarPustaka: string[];
+  /** Original reference pool for Link 7 verification; not exported as bibliography. */
+  sourceBibliography?: string[];
   footnotes: FootnoteItem[];
   selectedModel?: string;
   detectedMethodType?: 'kualitatif' | 'kuantitatif' | 'pustaka' | 'rnd' | 'campuran';

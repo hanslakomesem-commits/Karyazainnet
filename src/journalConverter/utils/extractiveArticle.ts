@@ -1,3 +1,4 @@
+import {syncArticleReferences} from './referenceSync';
 import {isThesisResultsHeading,cleanArticleResults} from '../../lib/articleStructureGuard';
 import {isFrontMatterEnd,fallbackBodyBudget,cleanLocalAbstract,localAbstractHeading,recoverLocalAbstract,sourceExcerptAbstract} from '../../lib/articleFallbackGuards';
 import {bibliographyHeading,joinBibliographyParts,normalizeChapterHeading,resolveLink6Notes,unresolvedNoteText} from '../../lib/link6Quality';
@@ -17,6 +18,11 @@ const words = (s: string) => s.split(/\s+/).filter(Boolean).length;
 const headingText = (s: string) => s.replace(/^#+\s*/, '').replace(/^(?:\d+(?:\.\d+)*[.)]?|[A-E][.)])\s+/, '').trim();
 const isTOC = (s: string) => /^daftar\s+(?:isi|tabel|gambar|lampiran|bagan)\b/i.test(s);
 const isAppendix = (s: string) => /^(?:pernyataan\s+keaslian\s+(?:tulisan|skripsi|karya(?:\s+ilmiah)?)|surat\s+keaslian\s+tulisan|pedoman\s+(?:wawancara|observasi|dokumentasi)|dokumentasi\s+penelitian)\s*[:.]?$/i.test(s) || /^(?:Lampiran|LAMPIRAN|Appendix|APPENDIX)(?:\s+\p{Lu}[\p{L}\p{M}-]*){1,8}$/u.test(s) || /^(?:lampiran(?:-lampiran)?|appendix)(?:\s+(?:ke-?)?(?:\d+|[IVX]+|[A-Z]))?(?:\s*[:.\-–]\s*.*)?$/i.test(s) || /^(?:daftar riwayat hidup|riwayat hidup|biodata penulis|curriculum vitae)\b/i.test(s);
+// Appendix titles without the word LAMPIRAN are common in thesis DOCX.
+const isBackMatter = (s:string) => isAppendix(s) || /^(?:(?:surat\s+)?pernyataan\s+keaslian(?:\s+(?:tulisan|skripsi|karya(?:\s+ilmiah)?))?|kuesioner(?:\s+penelitian)?|angket(?:\s+penelitian)?|identitas\s+responden|petunjuk\s+pengisian\s+(?:kuesioner|angket)|(?:data\s+)?tabulasi\s+data|hasil\s+uji\s+statistik|hasil\s+pengolahan\s+(?:data|spss)|instrumen\s+penelitian|surat\s+(?:izin|tugas|keterangan|permohonan|persetujuan)\s+penelitian|saya\s+yang\s+bertanda\s+tangan\s+di\s+bawah\s+ini)\s*[:.]?$/i.test(s);
+const isAdvice = (s:string) => /^(?:saran(?:-saran)?|rekomendasi(?:\s+penelitian)?)\s*[:.]?$/i.test(s);
+const isDiscussionTopic = (s:string) => s.length<240 && /^(?:pengaruh|hubungan|peran|dampak|kontribusi|efektivitas|implementasi|analisis)\s+/i.test(s) && !/[.!?]$/.test(s);
+const isNumbered = (s:string) => /^(?:\d+(?:\.\d+)*[.)]|[A-Z][.)])\s+/.test(s);
 const isBibliography = bibliographyHeading;
 const isAbstract = (s: string) => !!localAbstractHeading(s);
 const isCombinedResults = (s: string) => isThesisResultsHeading(s) ||
@@ -49,7 +55,7 @@ function splitBlocks(raw: string): string[] {
       const h = headingText(str);
       const abstractHeading=localAbstractHeading(h);
       if(abstractHeading){flush();blocks.push(abstractHeading.language==='abstrakEnglish'?'ABSTRACT':'ABSTRAK');if(abstractHeading.rest)blocks.push(abstractHeading.rest);continue;}
-      if (getChapter(str) || isTOC(h) || isBibliography(h) || isAppendix(h) || isAbstract(h) || isFrontMatterEnd(h) || isCombinedResults(h) ||
+      if (getChapter(str) || isTOC(h) || isBibliography(h) || isBackMatter(h) || isAdvice(h) || isDiscussionTopic(h) || isNumbered(str) || isAbstract(h) || isFrontMatterEnd(h) || isCombinedResults(h) ||
           (h.length < 115 && sectionHeader(h))) { flush(); blocks.push(str); }
       else pending.push(str);
     }
@@ -128,7 +134,9 @@ export function buildExtractiveArticle(input: SkripsiInput, options: ExtractiveO
     const h = headingText(text);
     if (bibliographyFinished) break; // No appendix can re-open chapters or bibliography.
     if (isTOC(h)) { if (!sawBodyChapter) { insideTOC = true; active = 'ignore'; } continue; }
-    if (isAppendix(h) && (sawBodyChapter || active === 'daftarPustaka')) { bibliographyFinished = true; break; }
+    if (active === 'daftarPustaka' && isBackMatter(h)) { bibliographyFinished = true; break; }
+    if (chapterRole === 'kesimpulan' && isAppendix(h)) { bibliographyFinished = true; break; }
+    if (chapterRole === 'kesimpulan' && isAdvice(h)) { active = 'ignore'; continue; }
     if(active==='daftarPustaka'){
       if(!isBibliography(h)&&!/\.{3,}\s*(?:\d+|[ivxlcdm]+)\s*$/i.test(text))tagged.push({text,sourceIndex:index,chapter,section:active});
       continue;
@@ -196,7 +204,13 @@ export function buildExtractiveArticle(input: SkripsiInput, options: ExtractiveO
     const pool = byLabel(key);
     // Prioritize BAB IV on expansion; on shortening, trim contextual/theory paragraphs first.
     const factor = scale;
-    const selected = selectOriginalBlocks(pool, Math.round(budget[key] * Math.max(0.12, factor)), key,options.preferredParagraphs?.[key]);
+    // V5: never use a word quota to drop thesis conclusions or discussion subtopics.
+    // Keep original paragraph order and citations; do not invent omitted findings.
+    const selected = key === 'kesimpulan' || key === 'pembahasan'
+      ? pool.filter(b=> !/^\s*(?:\d+|[ivxlcdm]+)\s*$/i.test(b.text) &&
+          (key!=='kesimpulan'||!/(?:memberikan|menyampaikan|mengajukan)\s+(?:beberapa\s+)?saran\s+sebagai\s+berikut\s*[:.]?$/i.test(b.text)))
+      : selectOriginalBlocks(pool, Math.round(budget[key] * Math.max(0.12, factor)), key,options.preferredParagraphs?.[key]);
+    if(key==='kesimpulan' && !selected.some(b=>words(b.text)>=3 && !/[:：]\s*$/.test(b.text) && !/(?:kesimpulan|simpulan)\s+sebagai\s+berikut\s*[.:]?\s*$/i.test(b.text))) selected.length=0;
     sections[key] = selected.map(b => b.text).join('\n\n');
     if (!selected.length) warnings.push(`Bagian ${key.toUpperCase()} tidak tersedia; tidak membuat teks pengganti.`);
   }
@@ -246,9 +260,13 @@ export function buildExtractiveArticle(input: SkripsiInput, options: ExtractiveO
     id: `extractive_${Date.now()}`, createdAt: new Date().toISOString(), metadata, extractive: true,
     abstract: { abstrakIndo: cleanIndo.body, abstrakEnglish: cleanEnglish.body,
       keywordsIndo: cleanIndo.keywords, keywordsEnglish: cleanEnglish.keywords },
-    ...sections, daftarPustaka: references, footnotes,
+    ...sections, daftarPustaka: references, sourceBibliography: references, footnotes,
   };
   const cleaned=cleanArticleResults(article);
+  const synced=syncArticleReferences(cleaned,references);
+  cleaned.daftarPustaka=synced.references;
+  warnings.push(...synced.unmatched);
+  if(references.length>synced.references.length)warnings.push('Daftar pustaka disaring berdasarkan kutipan aktual artikel.');
   assertArticleFromSource(cleaned, raw, sourceFootnotes);
   return { article:cleaned, warnings };
 }

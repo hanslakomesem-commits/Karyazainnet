@@ -1,0 +1,64 @@
+import type { JournalArticle } from '../types/journal';
+
+// Link 7 V6: match only final article citations against original bibliography.
+// Unknown or ambiguous sources remain visible in the draft and block export.
+const normalize=(s:string)=>s.normalize('NFKD').replace(/\p{M}/gu,'').toLowerCase().replace(/[^\p{L}\p{N}]+/gu,' ').trim();
+const tokens=(s:string)=>normalize(s).split(' ').filter(Boolean);
+const year=(s:string)=>s.match(/\b(?:18|19|20)\d{2}[a-z]?\b/i)?.[0]?.toLowerCase()||'';
+const urls=(s:string)=>(s.match(/https?:\/\/[^\s<>"“”]+/gi)||[]).map(x=>x.replace(/[.,;)]+$/,'').toLowerCase());
+const doi=(s:string)=>s.match(/\b10\.\d{4,9}\/[^\s<>"“”]+/i)?.[0].replace(/[.,;)]+$/,'').toLowerCase();
+const stop=new Set(['dan','the','and','dalam','untuk','pada','oleh','dari','dengan','buku','jurnal','vol','nomor','hlm','hal','edisi','press','penerbit','penelitian']);
+function author(s:string){
+ const head=s.split(/[,.(“"]|\s+\b(?:18|19|20)\d{2}\b/)[0]||'';
+ return tokens(head).filter(t=>t.length>1);
+}
+function score(note:string,ref:string):number{
+ const d=doi(note),rd=doi(ref);
+ if(d&&rd)return d===rd?1000:0;
+ if(urls(note).some(u=>urls(ref).includes(u)))return 900;
+ const y=year(note),ry=year(ref);
+ if(y&&ry&&y!==ry)return 0;
+ const a=author(ref),n=tokens(note),r=tokens(ref);
+ if(!a.length||!a.some(t=>n.includes(t)))return 0;
+ const distinctive=r.filter(t=>t.length>=3&&!stop.has(t)&&!a.includes(t)&&!/^\d/.test(t));
+ const unique=[...new Set(distinctive)];
+ const overlap=unique.filter(t=>n.includes(t)).length;
+ if(overlap<2 && !(overlap===1&&y&&y===ry&&unique.length<=2))return 0;
+ return overlap*10+(y&&y===ry?5:0)+a.filter(t=>n.includes(t)).length;
+}
+const escapeRegex=(s:string)=>s.replace(/[.*+?^\${}()|[\]\\]/g,'\\$&');
+export function syncArticleReferences(article:JournalArticle,source:string[]){
+ const refs=[...new Map(source.filter(s=>s.trim()).map(s=>[normalize(s),s])).values()];
+ const body=[article.abstract.abstrakIndo,article.abstract.abstrakEnglish,article.pendahuluan,article.metode,article.hasil,article.pembahasan,article.kesimpulan].join('\n');
+ const used=new Set<number>(),unmatched:string[]=[];
+ const markers=new Set([...body.matchAll(/\[\^(\d+)\]/g)].map(m=>Number(m[1])));
+ for(const id of markers){
+  const note=article.footnotes.find(n=>n.number===id);
+  if(!note){unmatched.push('Footnote '+id+' tidak memiliki sumber.');continue;}
+  const ranks=refs.map((r,i)=>({i,s:score(note.text,r)})).filter(x=>x.s>0).sort((a,b)=>b.s-a.s);
+  if(!ranks.length||ranks[0].s===ranks[1]?.s){unmatched.push('Footnote '+id+' belum memiliki pasangan daftar pustaka yang pasti.');continue;}
+  used.add(ranks[0].i);
+ }
+ // Author-year citations are allowed only in explicitly delimited citation syntax.
+ // Do not treat incidental mentions of names or years as citations.
+ const plain=body.normalize('NFKD').replace(/\p{M}/gu,'').toLowerCase();
+ const inline=new Map<string,number[]>();
+ refs.forEach((r,i)=>{
+  const a=author(r)[0],y=year(r);
+  if(!a||!y)return;
+  const name=escapeRegex(a),yr=escapeRegex(y);
+  const found=new RegExp('\\b'+name+'(?:\\s+[\\p{L}.&-]+){0,5}\\s*\\(\\s*'+yr+'\\b','iu').test(plain)||
+    new RegExp('\\([^()]{0,160}\\b'+name+'\\b[^();]{0,100}[, ]\\s*'+yr+'\\b[^()]{0,80}\\)','iu').test(plain);
+  if(found){const k=a+' '+y;inline.set(k,[...(inline.get(k)||[]),i]);}
+ });
+ for(const [key,ids] of inline){
+  if(ids.length===1)used.add(ids[0]);
+  else if(!ids.every(i=>used.has(i)))unmatched.push('Sitasi '+key+' ambigu; periksa sumber asli.');
+ }
+ return {references:refs.filter((_,i)=>used.has(i)),unmatched};
+}
+export function assertSyncedArticleReferences(article:JournalArticle){
+ const result=syncArticleReferences(article,article.sourceBibliography||article.daftarPustaka);
+ if(result.unmatched.length)throw Error('Sinkronisasi daftar pustaka: '+result.unmatched.join(' '));
+ if(result.references.length!==article.daftarPustaka.length||result.references.some((r,i)=>r!==article.daftarPustaka[i]))throw Error('Daftar pustaka tidak sesuai kutipan artikel. Susun ulang dari sumber asli.');
+}

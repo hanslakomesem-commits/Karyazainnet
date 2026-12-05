@@ -112,7 +112,7 @@ test('six-chapter thesis follows inline and standalone chapter titles', () => {
 
 test('appendix cross-reference preserves subsequent content and note definitions stay outside references', () => {
   const crossReference = 'Lampiran menunjukkan rincian observasi yang dilakukan pada seluruh responden selama penelitian.';
-  const reference = 'Hasan. Buku Literasi. Pamekasan: Penerbit, 2025.';
+  const reference = 'Penulis. Buku Literasi. Pamekasan: Penerbit, 2025.';
   const rawText = ['BAB I', intro, 'BAB III', method, 'BAB IV', result + '[^7]', crossReference,
     'PEMBAHASAN', discussion, 'BAB V', conclusion, 'DAFTAR PUSTAKA', reference,
     '[^7]: ' + input.sourceFootnotes['7'], 'Lampiran 1. Instrumen Penelitian', intro].join('\n\n');
@@ -130,5 +130,5 @@ test('a short complete finding survives paragraph selection and named appendices
     'Hasan. Buku Literasi. Pamekasan: Penerbit, 2025.', 'Lampiran Dokumentasi Kegiatan', intro].join('\n\n');
   const { article } = buildExtractiveArticle({ ...input, rawText });
   assert.equal(article.hasil, 'Sebanyak 12 siswa lulus.');
-  assert.deepEqual(article.daftarPustaka, ['Hasan. Buku Literasi. Pamekasan: Penerbit, 2025.']);
+  assert.deepEqual(article.daftarPustaka, []);
 });

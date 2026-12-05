@@ -1,3 +1,4 @@
+import { readThesisCoverTitle } from './thesisCoverTitle';
 import type { DocItem, ParsedDoc } from './docx-engine';
 import {resolveLink6Notes,bibliographyHeading,bibliographyEnd,normalizeChapterHeading,joinBibliographyParts} from './link6Quality';
 
@@ -138,6 +139,7 @@ export function cleanUnivName(raw: string): string {
 
 function extractMeta(items: DocItem[]): ThesisMeta {
   const first = items.slice(0, 90).filter(x => x.type === 'p' && norm(x.text));
+  const coverTitle = readThesisCoverTitle(first.slice(0, 30).map(item => item.text).join('\n'));
   let title = '';
   for (const it of first.slice(0, 30)) {
     const t = norm(it.text);
@@ -153,7 +155,7 @@ function extractMeta(items: DocItem[]): ThesisMeta {
       if (t.length > title.length) title = t;
     }
   }
-  if (!title) title = norm(first[0]?.text || 'ARTIKEL ILMIAH');
+  title = coverTitle || title || norm(first[0]?.text || 'ARTIKEL ILMIAH');
 
   let author = '';
   const oleh = findIdx(first, /^OLEH\s*:?$/i);

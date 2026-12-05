@@ -62,7 +62,7 @@ function shortTitle(title,max=52){
  return (out.length?out.join(' '):s.slice(0,Math.max(18,max-3)).replace(/\s+\S*$/,''))+'…';
 }
 function splitJournalTitle(title,maxChars=65){
- const s=titleFriendly(title).replace(/\s+/g,' ').trim();
+ const s=String(title||'').replace(/\s+/g,' ').trim();
  if(s.length<=maxChars)return [s,''];
  const words=s.split(' '),mid=s.length/2;let best=1,bestScore=1e9,acc='';
  for(let i=0;i<words.length-1;i++){
@@ -131,7 +131,7 @@ function valueOf(slot,info,meta,warnings,rule){
  const en=info.abstractEn||'',id=info.abstractId||'';
  const ke=info.keywordsEn||info.keywordsId||'',ki=info.keywordsId||info.keywordsEn||'';
  const [titleLine1,titleLine2]=splitJournalTitle(info.title,65);
- const vals={title:titleFriendly(info.title),titleLine1,titleLine2,shortTitle:shortTitle(info.title,52),author:displayAuthor(info.author),affiliation:info.affiliation,email:info.email,phoneLabel:'Nomor WA yang bisa dihubungi: '+(meta?.phone||'—'),
+ const vals={title:info.title,titleLine1,titleLine2,shortTitle:shortTitle(info.title,52),author:displayAuthor(info.author),affiliation:info.affiliation,email:info.email,phoneLabel:'Nomor WA yang bisa dihubungi: '+(meta?.phone||'—'),
  abstractEn:en,abstractId:id,abstractIdBrackets:id?'['+id+']':'',abstractEnLabel:en?'Abstract: '+en:'Abstract: —',
  abstractEnPrefix:en?'ABSTRACT  '+en:'ABSTRACT',keywordsEn:ke,keywordsId:ki,
  keywordsEnLabel:ke?'Keywords: '+ke:'Keywords: —',dateReceived:'Received: '+(meta?.received||'—'),

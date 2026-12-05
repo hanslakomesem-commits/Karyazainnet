@@ -23,7 +23,7 @@ function loadEngine(): Promise<BrowserTemplateEngine> {
     const already = (window as any).ZainDocxEngine as BrowserTemplateEngine | undefined;
     if (already?.build) return resolve(already);
     const script = document.createElement('script');
-    script.src = assetUrl('js/docx-engine.js?v=journal-flow-20261205-1');
+    script.src = assetUrl('js/docx-engine.js?v=journal-title-20261205-2');
     script.async = true;
     script.onload = () => {
       const engine = (window as any).ZainDocxEngine as BrowserTemplateEngine | undefined;

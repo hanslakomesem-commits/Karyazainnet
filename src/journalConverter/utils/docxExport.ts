@@ -313,7 +313,7 @@ export async function buildJournalDocx(article: JournalArticle, options:{allowMi
   const docChildren: Paragraph[] = [];
 
   // 1. JUDUL ARTIKEL
-  const judulClean = sanitizeXmlText(metadata?.judul || 'ARTIKEL ILMIAH').toUpperCase();
+  const judulClean = sanitizeXmlText(metadata?.judul || 'ARTIKEL ILMIAH');
   docChildren.push(
     new Paragraph({
       children: [

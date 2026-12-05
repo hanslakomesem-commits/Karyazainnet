@@ -1,3 +1,4 @@
+import { readThesisCoverTitle } from '../../lib/thesisCoverTitle';
 import type {ArticleOutputMode} from '../utils/outputMode';
 import { detectStudentNim } from '../../lib/studentNim';
 import React, { useState } from 'react';
@@ -117,7 +118,8 @@ export const extractMetadataFromSkripsiText = (text: string, fileName?: string) 
     .replace(/^[\s\-–—]*HALAMAN\s*\d+[\s\-–—]*/gi, '')
     .replace(/---+\s*HALAMAN\s*\d+\s*---+/gi, '');
 
-  let detectedJudul = '';
+  const coverTitle = readThesisCoverTitle(firstChunk);
+  let detectedJudul = isValidThesisTitle(coverTitle) ? coverTitle : '';
   let detectedNama = '';
   let detectedProdi = '';
   let detectedInstansi = '';
@@ -127,7 +129,7 @@ export const extractMetadataFromSkripsiText = (text: string, fileName?: string) 
   // E.g. "Skripsi yang berjudul : IMPLEMENTASI MODEL PEMBELAJARAN ... yang disusun oleh"
   // E.g. "berjudul : \"IMPLEMENTASI MODEL PEMBELAJARAN ...\""
   const pengesahanMatch = firstChunk.match(/(?:skripsi\s+(?:yang\s+)?berjudul|dengan\s+judul|berjudul)\s*[:\s"“]\s*([A-Za-z0-9\s,:\-–—\(\)\/]{20,350}?)(?=["”\n\r]*(?:yang\s+disusun|disusun\s+oleh|telah\s+(?:diuji|disetujui|disahkan)|oleh\s*:|nama\s*:|untuk\s+diujikan|\.\s|\n\s*\n))/i);
-  if (pengesahanMatch && pengesahanMatch[1]) {
+  if (!detectedJudul && pengesahanMatch && pengesahanMatch[1]) {
     const candidate = cleanTitleCandidate(pengesahanMatch[1]);
     if (isValidThesisTitle(candidate)) {
       detectedJudul = candidate;
@@ -281,6 +283,7 @@ export const extractMetadataFromSkripsiText = (text: string, fileName?: string) 
   }
 
   return {
+    coverTitle: detectedJudul === coverTitle ? coverTitle : '',
     judul: detectedJudul,
     nama: detectedNama,
     nim: detectedNim,
@@ -499,11 +502,11 @@ export const SkripsiUploader: React.FC<SkripsiUploaderProps> = ({
 
       // Auto extract author name, prodi, instansi, email & title from text
       const extractedClient = extractMetadataFromSkripsiText(extractedText, file.name);
-      const mergedJudul = (serverMetadata?.judul && isValidThesisTitle(serverMetadata.judul))
+      const mergedJudul = extractedClient.coverTitle || ((serverMetadata?.judul && isValidThesisTitle(serverMetadata.judul))
         ? serverMetadata.judul
         : (extractedClient.judul && isValidThesisTitle(extractedClient.judul))
         ? extractedClient.judul
-        : '';
+        : '');
 
       const extracted = {
         ...extractedClient,

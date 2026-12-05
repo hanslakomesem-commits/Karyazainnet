@@ -97,3 +97,38 @@ test('local translation validates decimal values across Indonesian and English c
   assert.doesNotThrow(() => validateAbstractTranslation(source, { abstractEn: 'The study included 1,200 students and an increase of 1.5 percent.', keywordsEn: ['students'] }));
   assert.throws(() => validateAbstractTranslation(source, { abstractEn: 'The study included 1,200 students and an increase of 15 percent.', keywordsEn: ['students'] }), /Angka/);
 });
+
+test('six-chapter thesis follows inline and standalone chapter titles', () => {
+  for (const separator of [' ', '\n']) {
+    const rawText = ['BAB I PENDAHULUAN', intro, 'BAB III METODE PENELITIAN', method,
+      'BAB IV HASIL PENELITIAN', result, 'BAB V' + separator + 'PEMBAHASAN', discussion,
+      'BAB VI' + separator + 'PENUTUP', conclusion, 'DAFTAR PUSTAKA', 'Hasan. Buku Literasi. Pamekasan: Penerbit, 2025.'].join('\n\n');
+    const { article } = buildExtractiveArticle({ ...input, rawText });
+    assert.equal(article.pembahasan, discussion);
+    assert.equal(article.kesimpulan, conclusion);
+    assert.equal(article.hasil, result);
+  }
+});
+
+test('appendix cross-reference preserves subsequent content and note definitions stay outside references', () => {
+  const crossReference = 'Lampiran menunjukkan rincian observasi yang dilakukan pada seluruh responden selama penelitian.';
+  const reference = 'Hasan. Buku Literasi. Pamekasan: Penerbit, 2025.';
+  const rawText = ['BAB I', intro, 'BAB III', method, 'BAB IV', result + '[^7]', crossReference,
+    'PEMBAHASAN', discussion, 'BAB V', conclusion, 'DAFTAR PUSTAKA', reference,
+    '[^7]: ' + input.sourceFootnotes['7'], 'Lampiran 1. Instrumen Penelitian', intro].join('\n\n');
+  const { article } = buildExtractiveArticle({ ...input, rawText, sourceFootnotes: {} });
+  assert.ok(article.hasil.includes(crossReference));
+  assert.equal(article.kesimpulan, conclusion);
+  assert.deepEqual(article.daftarPustaka, [reference]);
+  assert.equal(article.footnotes.length, 1);
+  assert.equal(article.footnotes[0].text, input.sourceFootnotes['7']);
+});
+
+test('a short complete finding survives paragraph selection and named appendices are excluded', () => {
+  const rawText = ['BAB I', intro, 'BAB III', method, 'BAB IV HASIL PENELITIAN',
+    'Sebanyak 12 siswa lulus.', 'PEMBAHASAN', discussion, 'BAB V', conclusion, 'DAFTAR PUSTAKA',
+    'Hasan. Buku Literasi. Pamekasan: Penerbit, 2025.', 'Lampiran Dokumentasi Kegiatan', intro].join('\n\n');
+  const { article } = buildExtractiveArticle({ ...input, rawText });
+  assert.equal(article.hasil, 'Sebanyak 12 siswa lulus.');
+  assert.deepEqual(article.daftarPustaka, ['Hasan. Buku Literasi. Pamekasan: Penerbit, 2025.']);
+});

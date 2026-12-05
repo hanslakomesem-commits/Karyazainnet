@@ -10,7 +10,7 @@ import type { FootnoteItem, JournalArticle, JournalMetadata, SkripsiInput } from
  */
 type Section = 'pendahuluan' | 'metode' | 'hasil' | 'pembahasan' | 'kesimpulan';
 type Label = Section | 'abstrakIndo' | 'abstrakEnglish' | 'daftarPustaka' | 'ignore';
-type Block = { text: string; sourceIndex: number; chapter: number; section: Label };
+type Block = { text: string; sourceIndex: number; chapter: number; section: Label; advice?: boolean };
 const sectionNames: Section[] = ['pendahuluan', 'metode', 'hasil', 'pembahasan', 'kesimpulan'];
 const roman: Record<string, number> = { I: 1, II: 2, III: 3, IV: 4, V: 5, VI: 6, VII: 7, VIII: 8 };
 const norm = (s: string) => s.replace(/\s+/g, ' ').trim().toLocaleLowerCase('id-ID');
@@ -21,6 +21,11 @@ const isAppendix = (s: string) => /^(?:pernyataan\s+keaslian\s+(?:tulisan|skrips
 // Appendix titles without the word LAMPIRAN are common in thesis DOCX.
 const isBackMatter = (s:string) => isAppendix(s) || /^(?:(?:surat\s+)?pernyataan\s+keaslian(?:\s+(?:tulisan|skripsi|karya(?:\s+ilmiah)?))?|kuesioner(?:\s+penelitian)?|angket(?:\s+penelitian)?|identitas\s+responden|petunjuk\s+pengisian\s+(?:kuesioner|angket)|(?:data\s+)?tabulasi\s+data|hasil\s+uji\s+statistik|hasil\s+pengolahan\s+(?:data|spss)|instrumen\s+penelitian|surat\s+(?:izin|tugas|keterangan|permohonan|persetujuan)\s+penelitian|saya\s+yang\s+bertanda\s+tangan\s+di\s+bawah\s+ini)\s*[:.]?$/i.test(s);
 const isAdvice = (s:string) => /^(?:saran(?:-saran)?|rekomendasi(?:\s+penelitian)?)\s*[:.]?$/i.test(s);
+const isAdviceIntro = (s:string) => /^(?:berdasarkan|dari|mengacu|sehubungan|adapun|peneliti|saran)\b.*(?:memberikan|menyampaikan|mengajukan|mengemukakan|menyarankan|saran|rekomendasi).*[:：]$/i.test(s) && /\b(?:saran|rekomendasi)\b/i.test(s);
+const isCoreHeading = (s:string) => /^(?:latar belakang(?: masalah)?|rumusan masalah|fokus penelitian|tujuan penelitian|manfaat penelitian|penelitian terdahulu|kajian penelitian terdahulu|hipotesis(?: penelitian)?|jenis(?: dan pendekatan)? penelitian|pendekatan(?: dan jenis)? penelitian|desain penelitian|rancangan penelitian|lokasi(?: dan waktu)? penelitian|waktu(?: dan tempat)? penelitian|populasi(?: dan sampel)?|sampel(?: penelitian)?|subjek penelitian|informan(?: penelitian)?|sumber data|jenis(?: dan sumber)? data|teknik pengumpulan data|prosedur pengumpulan data|instrumen(?: penelitian)?|teknik analisis data|analisis data|keabsahan data|pengecekan keabsahan(?: data| temuan)?|uji\s+[\p{L}\s-]{2,65}|pengujian hipotesis|hasil pengujian hipotesis|koefisien determinasi|regresi(?: linier| linear)?(?: berganda| sederhana)?|deskripsi data|karakteristik responden|temuan penelitian)\s*[:.]?$/iu.test(s);
+const isSubstantive = (s:string) => /\p{L}{2}/u.test(s) && (words(s)>=6 || /[.!?](?:\[\^\d+\])*$/.test(s) || /\[\^\d+\]/.test(s));
+const isUsefulBlock = (b:Block) => !/^\s*(?:\d+|[ivxlcdm]+)\s*$/i.test(b.text) && (isSubstantive(b.text)||isCoreHeading(headingText(b.text))||isDiscussionTopic(headingText(b.text))||isAdvice(headingText(b.text))||isNumbered(b.text));
+const isConclusionFinding = (b:Block) => !b.advice && words(headingText(b.text))>=3 && !/[:：]\s*$/.test(b.text) && !/(?:kesimpulan|simpulan)\s+sebagai\s+berikut\s*[.:]?\s*$/i.test(b.text) && !isAdvice(headingText(b.text));
 const isDiscussionTopic = (s:string) => s.length<240 && /^(?:pengaruh|hubungan|peran|dampak|kontribusi|efektivitas|implementasi|analisis)\s+/i.test(s) && !/[.!?]$/.test(s);
 const isNumbered = (s:string) => /^(?:\d+(?:\.\d+)*[.)]|[A-Z][.)])\s+/.test(s);
 const isBibliography = bibliographyHeading;
@@ -55,7 +60,7 @@ function splitBlocks(raw: string): string[] {
       const h = headingText(str);
       const abstractHeading=localAbstractHeading(h);
       if(abstractHeading){flush();blocks.push(abstractHeading.language==='abstrakEnglish'?'ABSTRACT':'ABSTRAK');if(abstractHeading.rest)blocks.push(abstractHeading.rest);continue;}
-      if (getChapter(str) || isTOC(h) || isBibliography(h) || isBackMatter(h) || isAdvice(h) || isDiscussionTopic(h) || isNumbered(str) || isAbstract(h) || isFrontMatterEnd(h) || isCombinedResults(h) ||
+      if (getChapter(str) || isTOC(h) || isBibliography(h) || isBackMatter(h) || isAdvice(h) || isAdviceIntro(str) || isCoreHeading(h) || isDiscussionTopic(h) || isNumbered(str) || isAbstract(h) || isFrontMatterEnd(h) || isCombinedResults(h) ||
           (h.length < 115 && sectionHeader(h))) { flush(); blocks.push(str); }
       else pending.push(str);
     }
@@ -127,6 +132,7 @@ export function buildExtractiveArticle(input: SkripsiInput, options: ExtractiveO
   let combinedResults = false;
   let chapterRole: Label = 'ignore';
   let sawAbstract = false;
+  let inAdvice = false;
   const chapterSection = (number: number): Label => number === 1 || number === 2 ? 'pendahuluan' : number === 3 ? 'metode' : number === 4 ? 'hasil' : number === 5 ? 'kesimpulan' : 'ignore';
 
   for (let index = 0; index < blocks.length; index++) {
@@ -136,7 +142,11 @@ export function buildExtractiveArticle(input: SkripsiInput, options: ExtractiveO
     if (isTOC(h)) { if (!sawBodyChapter) { insideTOC = true; active = 'ignore'; } continue; }
     if (active === 'daftarPustaka' && isBackMatter(h)) { bibliographyFinished = true; break; }
     if (chapterRole === 'kesimpulan' && isAppendix(h)) { bibliographyFinished = true; break; }
-    if (chapterRole === 'kesimpulan' && isAdvice(h)) { active = 'ignore'; continue; }
+    if (chapterRole === 'kesimpulan' && (isAdvice(h)||isAdviceIntro(text))) {
+      inAdvice=true; active='kesimpulan';
+      tagged.push({text,sourceIndex:index,chapter,section:active,advice:true});
+      continue;
+    }
     if(active==='daftarPustaka'){
       if(!isBibliography(h)&&!/\.{3,}\s*(?:\d+|[ivxlcdm]+)\s*$/i.test(text))tagged.push({text,sourceIndex:index,chapter,section:active});
       continue;
@@ -154,6 +164,7 @@ export function buildExtractiveArticle(input: SkripsiInput, options: ExtractiveO
       }
       sawBodyChapter = true;
       chapter = number;
+      inAdvice = false;
       const inlineTitle = normalizeChapterHeading(text).replace(/^BAB\s+(?:VIII|VII|VI|IV|III|II|V|I|[1-8])\b\s*[:.\-–—]?\s*/i, '');
       const title = (inlineTitle || blocks[index + 1] || '').trim();
       combinedResults = isCombinedResults(title);
@@ -177,6 +188,7 @@ export function buildExtractiveArticle(input: SkripsiInput, options: ExtractiveO
       // A title like "latar belakang" in a bibliography is not a new article section.
       if (section === chapterRole || (chapterRole === 'hasil' && section === 'pembahasan')) {
         active = section;
+        if (section === 'kesimpulan') inAdvice=false;
         if (section === 'pembahasan') sawDiscussion = true;
       }
       continue;
@@ -189,7 +201,7 @@ export function buildExtractiveArticle(input: SkripsiInput, options: ExtractiveO
       sawDiscussion = true;
       warnings.push('Hasil dan Pembahasan dipisahkan berdasarkan kalimat pembuka analisis pada bab hasil penelitian. Periksa batas kedua bagian.');
     }
-    tagged.push({ text, sourceIndex: index, chapter, section: active });
+    tagged.push({ text, sourceIndex: index, chapter, section: active, advice: inAdvice });
   }
   if (!sawBodyChapter) throw new Error('BAB skripsi sebenarnya tidak terdeteksi. Periksa struktur heading BAB I–V.');
   const byLabel = (label: Label) => tagged.filter(b => b.section === label);
@@ -202,18 +214,26 @@ export function buildExtractiveArticle(input: SkripsiInput, options: ExtractiveO
   const sections: Record<Section, string> = { pendahuluan: '', metode: '', hasil: '', pembahasan: '', kesimpulan: '' };
   for (const key of sectionNames) {
     const pool = byLabel(key);
-    // Prioritize BAB IV on expansion; on shortening, trim contextual/theory paragraphs first.
-    const factor = scale;
-    // V5: never use a word quota to drop thesis conclusions or discussion subtopics.
-    // Keep original paragraph order and citations; do not invent omitted findings.
-    const selected = key === 'kesimpulan' || key === 'pembahasan'
-      ? pool.filter(b=> !/^\s*(?:\d+|[ivxlcdm]+)\s*$/i.test(b.text) &&
-          (key!=='kesimpulan'||!/(?:memberikan|menyampaikan|mengajukan)\s+(?:beberapa\s+)?saran\s+sebagai\s+berikut\s*[:.]?$/i.test(b.text)))
-      : selectOriginalBlocks(pool, Math.round(budget[key] * Math.max(0.12, factor)), key,options.preferredParagraphs?.[key]);
-    if(key==='kesimpulan' && !selected.some(b=>words(b.text)>=3 && !/[:：]\s*$/.test(b.text) && !/(?:kesimpulan|simpulan)\s+sebagai\s+berikut\s*[.:]?\s*$/i.test(b.text))) selected.length=0;
+    // Quality-first: retain original substantive evidence in BAB I, method,
+    // results, discussion and closing. Only optional BAB II theory is budgeted.
+    // Page fitting must never drop research findings or methodology.
+    let selected:Block[];
+    if(key==='pendahuluan'){
+      const essential=pool.filter(b=>b.chapter!==2&&isUsefulBlock(b));
+      const optional=pool.filter(b=>b.chapter===2);
+      const remaining=Math.max(0,Math.round(budget[key]*scale)-essential.reduce((n,b)=>n+words(b.text),0));
+      selected=[...essential,...selectOriginalBlocks(optional,remaining,key,options.preferredParagraphs?.[key])].sort((a,b)=>a.sourceIndex-b.sourceIndex);
+    }else{
+      selected=pool.filter(isUsefulBlock);
+    }
+    if(key==='kesimpulan'&&!selected.some(isConclusionFinding))selected=[];
+    if(key==='kesimpulan'&&selected.length&&pool.some(b=>b.advice)&&!selected.some(b=>b.advice&&!isAdvice(headingText(b.text))&&!isAdviceIntro(b.text)))warnings.push('Saran pada sumber belum memiliki isi yang dapat dikenali.');
+    // Preserve short valid findings; reject isolated table labels as section content.
+    if(key!=='kesimpulan'&&!selected.some(b=>isSubstantive(b.text)&&!isCoreHeading(headingText(b.text))))selected=[];
     sections[key] = selected.map(b => b.text).join('\n\n');
     if (!selected.length) warnings.push(`Bagian ${key.toUpperCase()} tidak tersedia; tidak membuat teks pengganti.`);
   }
+  warnings.push('Mode kualitas: metode, hasil, pembahasan, kesimpulan dan saran asli dipertahankan; target halaman tidak boleh menghapus substansi.');
   if (!sawDiscussion) warnings.push('Heading PEMBAHASAN tidak ditemukan; tidak membuat pembahasan rekaan.');
   if (!sawAbstract) warnings.push('Abstrak asli tidak ditemukan.');
   let cleanIndo=cleanLocalAbstract(byLabel('abstrakIndo').map(b=>b.text),input.metadata.nama);

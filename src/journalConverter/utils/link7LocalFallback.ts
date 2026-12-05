@@ -1,3 +1,4 @@
+import {syncArticleReferences} from './referenceSync';
 import {nextMeasuredBudgetScale,recoverLocalAbstract} from '../../lib/articleFallbackGuards';
 import {translateInBrowser,validateAbstractTranslation,type TranslationResult} from './localAbstractTranslation';
 import type {JournalArticle,JournalAbstract} from '../types/journal';
@@ -72,6 +73,8 @@ export async function buildLink7LocalFallback(input:SkripsiInput,options:{transl
     return ranges ? [[key,ranges]] : [];
    }));
   }
+  const synced=syncArticleReferences(a,a.sourceBibliography||a.daftarPustaka);
+  a.daftarPustaka=synced.references;
   a.selectedModel='local-link6-fallback';
  };
  applyTranslation(result.article);
@@ -98,6 +101,9 @@ export async function buildLink7LocalFallback(input:SkripsiInput,options:{transl
   if(best){result=best.result;pageCount=best.pages;if(pageCount!==target)warnings.push('Hasil terukur '+pageCount+' halaman; target '+target+' belum tercapai tanpa mengubah isi sumber.');}
  }
  const article=result.article;
+ const finalReferences=syncArticleReferences(article,article.sourceBibliography||article.daftarPustaka);
+ article.daftarPustaka=finalReferences.references;
+ warnings.push(...finalReferences.unmatched);
  article.selectedModel='local-link6-fallback';
  const body={pendahuluan:article.pendahuluan,metode:article.metode,hasil:article.hasil,pembahasan:article.pembahasan,kesimpulan:article.kesimpulan};
  const missing=missingArticleSections(article);

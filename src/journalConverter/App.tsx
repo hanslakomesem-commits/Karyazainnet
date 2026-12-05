@@ -326,6 +326,11 @@ export default function App({ onGenerationStarted, onArticleComplete, onDownload
         if(thesisPdfJob.current?.file===originalWord){setWordPairMessage('Menunggu konversi PDF skripsi selesai sebelum membuat PDF artikel...');await thesisPdfJob.current.promise;}
         setWordPairMessage('Penyusunan artikel selesai. Menyiapkan Word artikel dan Cover CD...');
         const measured = !templateId && measuredArticle.current?.article === readyArticle ? measuredArticle.current : null;
+        if(readyArticle.extractive){
+          assertSyncedArticleReferences(readyArticle);
+          const missing=missingArticleSections(readyArticle);
+          if(missing.length)throw Error('Bagian artikel belum lengkap: '+missing.join(', '));
+        }
         const [word, cover] = await Promise.all([
           measured?.word ?? getArticleWord(readyArticle), buildCoverCdDocx(readyArticle),
         ]);
@@ -476,6 +481,7 @@ export default function App({ onGenerationStarted, onArticleComplete, onDownload
           const thesisJob = thesisPdfJob.current;
           if (thesisJob && thesisJob.file === input.originalFile) await thesisJob.promise;
           await verifyDownloadReservation();
+          assertSyncedArticleReferences(candidate);
           const word = await buildJournalDocx(candidate);
           const pdf = await convertWordToPdf(word, 'Artikel.docx');
           const pageCount = (await PDFDocument.load(await pdf.arrayBuffer())).getPageCount();

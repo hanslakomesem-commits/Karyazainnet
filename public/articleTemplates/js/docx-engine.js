@@ -178,7 +178,7 @@ function locateNestedP(doc,bodyIndex,nestedIndex){
  const p=locateP(doc,bodyIndex);
  return p?get(p,'p')[Number(nestedIndex)]||null:null;
 }
-function fillSixFront(p,value,rule,size){
+function fillPlainFrontField(p,value,rule,size){
  if(['drawing','pict','object'].some(tag=>get(p,tag).length))throw Error('Posisi isian master mengandung objek: '+rule.id);
  const d=p.ownerDocument,pp=first(p,'pPr')||make(d,'pPr');
  if(!pp.parentNode)p.insertBefore(pp,p.firstChild);
@@ -198,7 +198,10 @@ function replaceFront(tDoc,rule,info,meta,warnings){
  for(const [idx,slot] of Object.entries(rule.fields||{})){
   const p=locateP(tDoc,idx);
   if(!p){missing.push('p'+idx);continue;}
-  if(rule.release==='six-20261130')fillSixFront(p,valueOf(slot,info,meta,warnings,rule),rule,rule.frontSizes?.[idx]);
+  // The MABNY sample email is inside a publisher hyperlink and a Word content
+  // control. Rebuild this field so a student's address cannot retain the sample
+  // target or produce crossing hyperlink/content-control tags in LibreOffice.
+  if(rule.release==='six-20261130'||(rule.id==='mabny'&&slot==='email'))fillPlainFrontField(p,valueOf(slot,info,meta,warnings,rule),rule,rule.frontSizes?.[idx]);
   else if(rule.id==='rabbani' && ['1','2','4','5','6'].includes(idx))replaceRabbaniFront(p,valueOf(slot,info,meta,warnings,rule),['1','2'].includes(idx)?13:idx==='4'?11:10);
   else if(rule.id==='mubtadi'){
    const value=valueOf(slot,info,meta,warnings,rule);
@@ -224,7 +227,10 @@ function replaceFront(tDoc,rule,info,meta,warnings){
  for(const [bi,ri,ci,pi,slot] of rule.table||[]){
   const p=locateCellP(tDoc,bi,ri,ci,pi);
   if(!p){missing.push('t'+bi+'/'+ri+'/'+ci+'/'+pi);continue;}
-  if(rule.release==='six-20261130')fillSixFront(p,valueOf(slot,info,meta,warnings,rule),rule);
+  // The MABNY sample email is inside a publisher hyperlink and a Word content
+  // control. Rebuild this field so a student's address cannot retain the sample
+  // target or produce crossing hyperlink/content-control tags in LibreOffice.
+  if(rule.release==='six-20261130'||(rule.id==='mabny'&&slot==='email'))fillPlainFrontField(p,valueOf(slot,info,meta,warnings,rule),rule);
   else replaceText(p,valueOf(slot,info,meta,warnings,rule));filled++;
  }
  if(missing.length&&rule.release==='six-20261130')throw Error('Posisi master berubah: '+missing.join(', '));
@@ -869,7 +875,7 @@ async function scrubSixRunningHeaders(zip,info,rule){
    else if(rule.id==='rejiem'&&/^re-JIEM\s*\/\s*Vol\./i.test(s))v='re-JIEM';
    else if(rule.id==='alibbaa'&&s.includes(', 1 (1), 2020'))v=s.replace(', 1 (1), 2020','');
    else if(rule.id==='asshahifah'&&s.includes(', Vol. 5'))v=s.split(', Vol.')[0];
-   if(v!==null){fillSixFront(p,v,rule);changed=true;}
+   if(v!==null){fillPlainFrontField(p,v,rule);changed=true;}
   }
   if(changed){zip.file(path,serialize(d));edited++;}
  }
@@ -1094,12 +1100,12 @@ async function build(articleBuffer,templateBuffer,rule,metadata={}){
  }
  if(rule.release==='six-20261130'){
   for(const p of bodyEls(tplDoc).slice(0,Number(rule.cut))){
-   if(p.localName==='p'&&!textOf(p)&&!['drawing','pict','object','sectPr','br','fldChar','instrText'].some(k=>get(p,k).length))fillSixFront(p,'',rule);
+   if(p.localName==='p'&&!textOf(p)&&!['drawing','pict','object','sectPr','br','fldChar','instrText'].some(k=>get(p,k).length))fillPlainFrontField(p,'',rule);
   }
   if(rule.id==='educons'){
    const table=bodyEls(tplDoc)[11];
    for(const tr of children(table,'tr'))for(const pr of children(tr,'trPr'))for(const key of ['cantSplit','trHeight'])for(const n of children(pr,key))n.remove();
-   for(const p of get(table,'p'))if(!textOf(p)&&!['drawing','pict','object','fldChar'].some(k=>get(p,k).length))fillSixFront(p,'',rule);
+   for(const p of get(table,'p'))if(!textOf(p)&&!['drawing','pict','object','fldChar'].some(k=>get(p,k).length))fillPlainFrontField(p,'',rule);
   }
  }
  if(rule.id==='nuansa')fitNuansaLongTitle(tplDoc,info,warnings);

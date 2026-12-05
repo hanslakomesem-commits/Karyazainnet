@@ -23,7 +23,7 @@ function loadEngine(): Promise<BrowserTemplateEngine> {
     const already = (window as any).ZainDocxEngine as BrowserTemplateEngine | undefined;
     if (already?.build) return resolve(already);
     const script = document.createElement('script');
-    script.src = assetUrl('js/docx-engine.js?v=journal-flow-20261204-2');
+    script.src = assetUrl('js/docx-engine.js?v=journal-flow-20261205-1');
     script.async = true;
     script.onload = () => {
       const engine = (window as any).ZainDocxEngine as BrowserTemplateEngine | undefined;
@@ -82,6 +82,12 @@ async function normalizeWithLibreOffice(draft: Blob, templateId: string): Promis
     const blob = await response.blob();
     if (blob.size < 1000 || new Uint8Array(await blob.slice(0,4).arrayBuffer())[0] !== 0x50) {
       throw new Error('File DOCX hasil server rusak. Proses download dibatalkan.');
+    }
+    const document = (await JSZip.loadAsync(await blob.arrayBuffer())).file('word/document.xml');
+    if (!document) throw new Error('Dokumen utama Word tidak ditemukan setelah konversi template.');
+    const xml = new DOMParser().parseFromString(await document.async('string'), 'application/xml');
+    if (xml.getElementsByTagName('parsererror').length || xml.documentElement.localName !== 'document') {
+      throw new Error('Struktur Word hasil konversi template rusak. Unduhan dibatalkan.');
     }
     return blob;
   } catch (e: any) {

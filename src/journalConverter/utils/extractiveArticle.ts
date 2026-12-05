@@ -1,4 +1,4 @@
-import {isSourceTable} from './sourceTable';
+import {decodeSourceTable,isSourceTable} from './sourceTable';
 import {syncArticleReferences} from './referenceSync';
 import {isThesisResultsHeading,cleanArticleResults} from '../../lib/articleStructureGuard';
 import {isFrontMatterEnd,fallbackBodyBudget,cleanLocalAbstract,localAbstractHeading,recoverLocalAbstract,sourceExcerptAbstract} from '../../lib/articleFallbackGuards';
@@ -108,6 +108,90 @@ function selectOriginalBlocks(pool: Block[], budget: number, section: Section, p
     kept.add(smallest.b.sourceIndex);
   }
   return candidates.filter(b => kept.has(b.sourceIndex));
+}
+
+// A Likert table totals responses across questions. An item frequency summed
+// across those rows cannot be reported as that many individual participants.
+function conflictingResponseCount(tableText: string, prose: string): {count:number; perItem:number} | undefined {
+  const counts = [...prose.matchAll(/\b(\d+)\s+(?:mahasiswa|responden|siswa|peserta)\s+(?:menyatakan|menjawab|memilih)\s+(?:sangat\s+|tidak\s+)?(?:setuju|netral)/gi)];
+  if (!counts.length) return;
+  const rows = decodeSourceTable(tableText);
+  if (!rows || !rows[0].some(c => /^(?:SS|sangat setuju)$/i.test(c.text))) return;
+  const items = rows.filter(row => /^\d+$/.test(row[0].text));
+  const total = rows.at(-1);
+  if (items.length < 2 || !total || !/^(?:jumlah|total)$/i.test(total[0].text)) return;
+  const perItem = Number(items[0].at(-1)?.text);
+  if (!Number.isSafeInteger(perItem) || perItem <= 0 || !items.every(row => Number(row.at(-1)?.text) === perItem) ||
+      Number(total.at(-1)?.text) !== perItem * items.length) return;
+  const count = counts.map(m => Number(m[1])).find(n => n > perItem && total.slice(1,-1).some(cell => cell.text === String(n)));
+  if (count) return {count,perItem};
+}
+
+// Only omit a thesis-only subsection when both boundaries can be located.
+function articleBlocks(pool: Block[], section: Section, warnings: string[]): Block[] {
+  const heading = (b: Block) => headingText(b.text);
+  const introAdmin = /^(?:kegunaan penelitian|sistematika (?:penulisan|pembahasan)|definisi istilah)$/i;
+  const introResume = /^(?:rumusan masalah|fokus penelitian|tujuan penelitian|hipotesis penelitian|ruang lingkup penelitian|(?:kajian )?penelitian terdahulu)$/i;
+  const profile = /^(?:profil|gambaran umum)\s+(?!responden\b|informan\b|partisipan\b)[\p{L}\p{N} .-]{2,70}$/iu;
+  const empiricalStart = /^(?:de(?:k)?skripsi data (?:penelitian|responden)|karakteristik responden|penyajian data|temuan penelitian|hasil pengujian hipotesis)$/i;
+  const kept: Block[] = [];
+  let criteria = false;
+  for (let i = 0; i < pool.length; i++) {
+    const block = pool[i], h = heading(block);
+    const intro = section === 'pendahuluan' && block.chapter === 1 && introAdmin.test(h);
+    const background = section === 'hasil' && profile.test(h);
+    if (intro || background) {
+      let end = i + 1;
+      while (end < pool.length && pool[end].chapter === block.chapter &&
+        !(intro ? introResume : empiricalStart).test(heading(pool[end]))) end++;
+      const bounded = end < pool.length && pool[end].chapter === block.chapter;
+      // Distinguish organizational background from a study whose findings are profiles.
+      const context = pool.slice(i + 1, end);
+      if (bounded && (intro || (context.some(b => /^(?:visi (?:dan|&) misi|sejarah)\b/i.test(heading(b))) &&
+        !context.some(b => /(?:hasil wawancara|berdasarkan observasi|menurut informan)/i.test(b.text))))) {
+        i = end - 1;
+        continue;
+      }
+    }
+    if (section === 'metode' && /\bkriteria\b.*(?:sampel|responden|informan|inklusi|eksklusi)/i.test(h) && /[:：]$/.test(h)) {
+      criteria = true;
+    } else if (criteria && (isCoreHeading(h) || words(h) > 18 || /^(?:dalam penelitian|berdasarkan|untuk menentukan)\b/i.test(h))) {
+      criteria = false;
+    }
+    if (section === 'hasil' && isSourceTable(pool[i-1]?.text || '')) {
+      const conflict = conflictingResponseCount(pool[i-1].text,block.text);
+      if (conflict) {
+        const label = pool.slice(Math.max(i-5,0),i-1).reverse().find(b => /^tabel\s+\d/i.test(b.text))?.text || 'tabel hasil';
+        warnings.push(label + ': periksa narasi sumber yang menyebut ' + conflict.count + ' orang. Tabel mencatat ' + conflict.perItem + ' jawaban per butir; baris jumlah menjumlahkan beberapa butir.');
+        if (!/\[\^\d+\]/.test(block.text) && block.text.split(/[.!?]+/).filter(t=>t.trim()).every(t=>/\b(?:menjawab|menyatakan|memilih)\b/i.test(t))) continue;
+      }
+    }
+    const tableTitle = isSourceTable(pool[i+1]?.text || '') && /^(?:tabel)\s+\d/i.test(pool[i-1]?.text || '');
+    // Flattened drawing labels can repeat verbatim without spaces between variables.
+    if (section === 'metode' && /^(.{15,})\1$/u.test(h) && /\([XY]\d*\)\p{L}/u.test(h)) {
+      // Remove the detached caption and its lead-in only for this missing diagram.
+      const caption = /^gambar\s+\d/i.test(headingText(kept.at(-1)?.text || '')) ? kept.length - 1 :
+        /^gambar\s+\d/i.test(headingText(kept.at(-2)?.text || '')) ? kept.length - 2 : -1;
+      if (caption >= 0 && kept.length - caption <= 2) {
+        kept.splice(caption);
+        if (kept.length && /(?:sebagai berikut|berikut ini)\s*[:：]$/i.test(kept[kept.length-1].text)) kept.pop();
+      }
+      continue;
+    }
+    if (isUsefulBlock(block) || tableTitle || (criteria && /\p{L}/u.test(h))) {
+      // In a mixed paragraph, retain the author's actual procedure and all
+      // citations attached to it. A definition alone is never cut this way.
+      if (section === 'metode' && /^(?:populasi|sampel|instrumen penelitian|data (?:primer|sekunder)|uji \p{L}+) (?:adalah|merupakan)\b/iu.test(h)) {
+        const evidence = block.text.match(/[.!?](?:\[\^\d+\])*\s+(?=(?:pada penelitian ini|dalam penelitian ini|adapun teknik pengambilan sampel)\b)/i);
+        if (evidence?.index !== undefined && !/\d/.test(block.text.slice(0,evidence.index).replace(/\[\^\d+\]/g,''))) {
+          kept.push({...block,text:block.text.slice(evidence.index+evidence[0].length)});
+          continue;
+        }
+      }
+      kept.push(block);
+    }
+  }
+  return kept;
 }
 
 /** Resolve shortened notes using original anchor order, never article selection order. */
@@ -222,12 +306,12 @@ export function buildExtractiveArticle(input: SkripsiInput, options: ExtractiveO
     // Page fitting must never drop research findings or methodology.
     let selected:Block[];
     if(key==='pendahuluan'){
-      const essential=pool.filter(b=>b.chapter!==2&&isUsefulBlock(b));
+      const essential=articleBlocks(pool.filter(b=>b.chapter!==2),key,warnings);
       const optional=pool.filter(b=>b.chapter===2);
       const remaining=Math.max(0,Math.round(budget[key]*scale)-essential.reduce((n,b)=>n+words(b.text),0));
       selected=[...essential,...selectOriginalBlocks(optional,remaining,key,options.preferredParagraphs?.[key])].sort((a,b)=>a.sourceIndex-b.sourceIndex);
     }else{
-      selected=pool.filter(isUsefulBlock);
+      selected=articleBlocks(pool,key,warnings);
     }
     if(key==='kesimpulan'&&!selected.some(isConclusionFinding))selected=[];
     if(key==='kesimpulan'&&selected.length&&pool.some(b=>b.advice)&&!selected.some(b=>b.advice&&!isAdvice(headingText(b.text))&&!isAdviceIntro(b.text)))warnings.push('Saran pada sumber belum memiliki isi yang dapat dikenali.');
@@ -289,6 +373,7 @@ export function buildExtractiveArticle(input: SkripsiInput, options: ExtractiveO
   const synced=syncArticleReferences(cleaned,references);
   cleaned.daftarPustaka=synced.references;
   warnings.push(...synced.unmatched);
+  if(synced.primarySources.length) warnings.push('Sumber data administratif dicantumkan sesuai catatan kaki asli. Periksa cara penulisan sumber primer menurut pedoman jurnal.');
   if(references.length>synced.references.length)warnings.push('Daftar pustaka disaring berdasarkan kutipan aktual artikel.');
   assertArticleFromSource(cleaned, raw, sourceFootnotes);
   return { article:cleaned, warnings };

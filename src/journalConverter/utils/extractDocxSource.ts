@@ -43,6 +43,28 @@ export async function extractDocxSource(file: File): Promise<{
     return xml;
   };
   const doc = await parseXml(documentEntry);
+  const tableWarnings: string[] = [];
+  const mathNamespace = 'http://schemas.openxmlformats.org/officeDocument/2006/math';
+  const readMath = (node: Element): string => {
+    const children = Array.from(node.children).filter(child => child.namespaceURI === mathNamespace);
+    const part = (name: string) => children.find(child => child.localName === name);
+    const operand = (name: string) => {
+      const child = part(name);
+      if (!child) throw Error('missing math operand');
+      const text = readMath(child);
+      return /^[\p{L}\p{N}.,]+$/u.test(text) ? text : '(' + text + ')';
+    };
+    switch (node.localName) {
+      case 't': return node.textContent || '';
+      case 'f': return '(' + operand('num') + '/' + operand('den') + ')';
+      case 'sSub': return operand('e') + '_' + operand('sub');
+      case 'sSup': return operand('e') + '^' + operand('sup');
+      case 'oMath': case 'r': case 'e': case 'num': case 'den':
+      case 'sub': case 'sup': case 'borderBox':
+        return children.filter(child => !child.localName.endsWith('Pr')).map(readMath).join('');
+      default: throw Error('unsupported math operator');
+    }
+  };
   const paragraphText = (p: Element, withMarkers: boolean, onText?: (text: string, italic: boolean) => void) => {
     const chunks: string[] = [];
     const append = (text: string, italic = false) => {
@@ -52,6 +74,14 @@ export async function extractDocxSource(file: File): Promise<{
     const walk = (node: Node, inheritedItalic = false) => {
       if (node.nodeType !== Node.ELEMENT_NODE) return;
       const el = node as Element;
+      if (el.namespaceURI === mathNamespace && el.localName === 'oMath') {
+        try { append(readMath(el)); }
+        catch {
+          append('[Periksa rumus pada Word sumber]');
+          tableWarnings.push('Rumus Word kompleks perlu diperiksa pada posisi yang ditandai di artikel.');
+        }
+        return;
+      }
       let italic = inheritedItalic;
       if (el.namespaceURI === NS) {
         if (['rPr', 'pPr', 'del', 'delText', 'moveFrom'].includes(el.localName)) return;
@@ -82,7 +112,7 @@ export async function extractDocxSource(file: File): Promise<{
   const body = doc.getElementsByTagNameNS(NS, 'body')[0];
   if (!body) throw new Error('Body dokumen Word tidak ditemukan.');
   const seen = new Map<string, Array<[number, number]> | null>();
-  const tableWarnings:string[]=[];
+
   const paragraphBlock = (p:Element) => {
     const parts: Array<{ text: string; italic: boolean }> = [];
     const withNotes = paragraphText(p, true, (text, italic) => parts.push({ text, italic }));

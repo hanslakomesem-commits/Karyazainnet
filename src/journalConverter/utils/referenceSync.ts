@@ -27,15 +27,26 @@ function score(note:string,ref:string):number{
  return overlap*10+(y&&y===ry?5:0)+a.filter(t=>n.includes(t)).length;
 }
 const escapeRegex=(s:string)=>s.replace(/[.*+?^\${}()|[\]\\]/g,'\\$&');
+// Named primary administrative data can be documented only in a native note.
+// Preserve its exact attribution, without assigning a publication year or title.
+function isAdministrativeSource(note: JournalArticle['footnotes'][number]): boolean {
+ if (!/^source_\d+(?:_occ\d+)?$/.test(note.id)) return false;
+ return /^[\p{L}][\p{L} .’-]{2,70},\s*(?:admin(?:istrator)?|staf|petugas|operator)\s+[^.;\n]{3,100}[.;]\s*(?:akademik|bagian akademik|fakultas|universitas|institut|biro)\b.{4,150}$/iu.test(note.text.trim());
+}
 export function syncArticleReferences(article:JournalArticle,source:string[]){
  const refs=[...new Map(source.filter(s=>s.trim()).map(s=>[normalize(s),s])).values()];
  const body=[article.abstract.abstrakIndo,article.abstract.abstrakEnglish,article.pendahuluan,article.metode,article.hasil,article.pembahasan,article.kesimpulan].join('\n');
  const used=new Set<number>(),unmatched:string[]=[];
+ const primary = new Map<string,string>();
  const markers=new Set([...body.matchAll(/\[\^(\d+)\]/g)].map(m=>Number(m[1])));
  for(const id of markers){
   const note=article.footnotes.find(n=>n.number===id);
   if(!note){unmatched.push('Footnote '+id+' tidak memiliki sumber.');continue;}
   const ranks=refs.map((r,i)=>({i,s:score(note.text,r)})).filter(x=>x.s>0).sort((a,b)=>b.s-a.s);
+  if(!ranks.length && isAdministrativeSource(note)){
+   primary.set(normalize(note.text),note.text.trim());
+   continue;
+  }
   if(!ranks.length||ranks[0].s===ranks[1]?.s){unmatched.push('Footnote '+id+' belum memiliki pasangan daftar pustaka yang pasti.');continue;}
   used.add(ranks[0].i);
  }
@@ -55,7 +66,7 @@ export function syncArticleReferences(article:JournalArticle,source:string[]){
   if(ids.length===1)used.add(ids[0]);
   else if(!ids.every(i=>used.has(i)))unmatched.push('Sitasi '+key+' ambigu; periksa sumber asli.');
  }
- return {references:refs.filter((_,i)=>used.has(i)),unmatched};
+ return {references:[...refs.filter((_,i)=>used.has(i)),...primary.values()],unmatched,primarySources:[...primary.values()]};
 }
 export function assertSyncedArticleReferences(article:JournalArticle){
  const result=syncArticleReferences(article,article.sourceBibliography||article.daftarPustaka);

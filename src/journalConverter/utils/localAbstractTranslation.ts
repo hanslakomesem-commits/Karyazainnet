@@ -44,3 +44,44 @@ export function validateAbstractTranslation(source:Pick<JournalAbstract,'abstrak
  if(normalizedNumbers(source.abstrakIndo,'id').join('|')!==normalizedNumbers(translated.abstractEn,'en').join('|'))throw Error('Angka pada terjemahan berubah; perlu pemeriksaan manual.');
  if(source.abstrakIndo.trim()===translated.abstractEn.trim())throw Error('Penerjemah mengembalikan teks Indonesia tanpa perubahan.');
 }
+
+
+// Each server call starts one bounded CPU translation. Keep paragraphs in order
+// and translate keywords only once, even when a long abstract needs several calls.
+export async function translateAbstractInParts(
+  source: JournalAbstract,
+  translate: (part: JournalAbstract) => Promise<TranslationResult>,
+): Promise<TranslationResult> {
+  const result: TranslationResult = {abstractEn: '', keywordsEn: []};
+  const paragraphs: string[] = [];
+  const sourceParagraphs = source.abstrakIndo.split(/\n\s*\n/).filter(p => p.trim());
+  if (sourceParagraphs.some(p => p.trim().length < 20)) {
+    const whole = await translate(source);
+    validateAbstractTranslation(source, whole);
+    return whole;
+  }
+  for (const paragraph of sourceParagraphs) {
+    const chunks: string[] = [];
+    for (const sentence of paragraph.trim().split(/(?<=[.!?])\s+(?=[\p{Lu}\d])/u)) {
+      const i = chunks.length - 1;
+      if (i >= 0 && (chunks[i].length + sentence.length < 800 || chunks[i].length < 20 || sentence.length < 20)) chunks[i] += ' ' + sentence;
+      else chunks.push(sentence);
+    }
+    const translated: string[] = [];
+    for (const chunk of chunks) {
+      const first = paragraphs.length === 0 && translated.length === 0;
+      const part = {...source, abstrakIndo: chunk, keywordsIndo: first ? source.keywordsIndo : []};
+      const response = await translate(part);
+      if (!response.abstractEn?.trim() ||
+        normalizedNumbers(chunk,'id').join('|') !== normalizedNumbers(response.abstractEn,'en').join('|')) {
+        throw Error('Bagian terjemahan kosong atau angka pada paragraf berubah. Periksa abstrak sumber.');
+      }
+      if (first) result.keywordsEn = response.keywordsEn;
+      translated.push(response.abstractEn.trim());
+    }
+    paragraphs.push(translated.join(' '));
+  }
+  result.abstractEn = paragraphs.join('\n\n');
+  validateAbstractTranslation(source, result);
+  return result;
+}

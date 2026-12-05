@@ -1,6 +1,6 @@
 import {syncArticleReferences} from './referenceSync';
 import {nextMeasuredBudgetScale,recoverLocalAbstract} from '../../lib/articleFallbackGuards';
-import {translateInBrowser,validateAbstractTranslation,type TranslationResult} from './localAbstractTranslation';
+import {translateAbstractInParts,translateInBrowser,validateAbstractTranslation,type TranslationResult} from './localAbstractTranslation';
 import type {JournalArticle,JournalAbstract} from '../types/journal';
 import { readDocx } from '../../lib/docx-engine';
 import { analyzeThesis, generatePlan } from '../../lib/article-ai';
@@ -60,7 +60,7 @@ export async function buildLink7LocalFallback(input:SkripsiInput,options:{transl
   options.status?.('Mencoba penerjemah cadangan untuk abstrak dan kata kunci...');
   try{
    try{translation=await translateInBrowser(result.article.abstract);validateAbstractTranslation(result.article.abstract,translation);}
-   catch{if(!options.translate)throw Error('Penerjemah cadangan belum tersedia.');translation=await options.translate(result.article.abstract);validateAbstractTranslation(result.article.abstract,translation);}
+   catch{if(!options.translate)throw Error('Penerjemah cadangan belum tersedia.');translation=await translateAbstractInParts(result.article.abstract,options.translate);}
    warnings.push('Abstract Inggris dan Keywords diterjemahkan dari abstrak asli melalui penerjemah cadangan. Periksa terjemahan sebelum publikasi.');
   }catch(error){translation=undefined;warnings.push('Penerjemah cadangan belum berhasil: '+String((error as Error)?.message||error));}
  }

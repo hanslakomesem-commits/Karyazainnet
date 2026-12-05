@@ -16,3 +16,25 @@ export function decodeSourceTable(s:string):SourceTable|null{
 export function articleSourceTables(text:string):SourceTable[]{
  return text.split(/\n+/).flatMap(line=>{const table=decodeSourceTable(line.trim());return table?[table]:[];});
 }
+
+// Compare item-level survey tables only. Match respondent IDs and item ordinals,
+// so a reordered table or a repeated copy of the same variable is handled correctly.
+export function respondentMatrix(rows: SourceTable) {
+  const headers = rows[0]?.map(cell => cell.text.trim().toUpperCase());
+  if (!headers || !/^(?:NO\.?\s*)?RESPONDEN$/.test(headers[0])) return;
+  const end = /^(?:TOTAL|JUMLAH)$/.test(headers.at(-1) || '') ? headers.length - 1 : headers.length;
+  const items = headers.slice(1, end).map(label => /^([A-Z]+\d*)[._-](\d+)$/.exec(label) || /^([A-Z]+)(\d+)$/.exec(label));
+  const variable = items[0]?.[1];
+  if (!variable || items.length < 2 || items.some((item, i) => item?.[1] !== variable || Number(item[2]) !== i + 1)) return;
+  const respondents = new Map<string, string[]>();
+  for (const row of rows.slice(1)) {
+    const id = row[0]?.text.trim();
+    const values = row.slice(1, end).map(cell => cell.text.trim());
+    if (!id || !/^\d+$/.test(id) || respondents.has(id) || values.length !== items.length ||
+        !values.every(value => /^\d+$/.test(value))) return;
+    respondents.set(id, values);
+  }
+  if (respondents.size < 3 || new Set([...respondents.values()].map(values => values.join(','))).size < 2) return;
+  const signature = JSON.stringify([...respondents].sort(([a], [b]) => a.localeCompare(b)));
+  return { variable, signature, respondents: respondents.size, items: items.length };
+}

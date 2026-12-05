@@ -175,7 +175,7 @@ export default function App({ onGenerationStarted, onArticleComplete, onDownload
   // ZAINNET_LINK7_PARALLEL_PDF_20261112: early thesis conversion and per-article cache.
   const thesisPdfJob = useRef<{ file: File; promise: Promise<Blob | null> } | null>(null);
   const articleReadyAssets = useRef<{ article: JournalArticle; templateId: string; word: Blob; pdf?: Blob; cover: Blob } | null>(null);
-  const measuredArticle = useRef<{ article: JournalArticle; word: Blob; pdf: Blob } | null>(null);
+  const measuredArticle = useRef<{ article: JournalArticle; templateId: string; word: Blob; pdf: Blob } | null>(null);
   const startThesisPdfInParallel = (file: File) => {
     if (thesisPdfJob.current?.file === file) return;
     setThesisPdfStatus({
@@ -325,7 +325,7 @@ export default function App({ onGenerationStarted, onArticleComplete, onDownload
         // One LibreOffice conversion at a time; the early thesis job may still be running.
         if(thesisPdfJob.current?.file===originalWord){setWordPairMessage('Menunggu konversi PDF skripsi selesai sebelum membuat PDF artikel...');await thesisPdfJob.current.promise;}
         setWordPairMessage('Penyusunan artikel selesai. Menyiapkan Word artikel dan Cover CD...');
-        const measured = !templateId && measuredArticle.current?.article === readyArticle ? measuredArticle.current : null;
+        const measured = measuredArticle.current?.templateId === templateId && measuredArticle.current.article === readyArticle ? measuredArticle.current : null;
         if(readyArticle.extractive){
           assertSyncedArticleReferences(readyArticle);
           const missing=missingArticleSections(readyArticle);
@@ -477,12 +477,12 @@ export default function App({ onGenerationStarted, onArticleComplete, onDownload
           body: JSON.stringify({ abstractId: a.abstrakIndo, keywordsId: a.keywordsIndo }),
         }, 'Penerjemah lokal'),
         status: message => setGenerationStatus({ stage: 3, percent: 85, message }),
-        measure: articleMode === 'template' || !plan.articlePdf ? undefined : async candidate => {
+        measure: !plan.articlePdf ? undefined : async candidate => {
           const thesisJob = thesisPdfJob.current;
           if (thesisJob && thesisJob.file === input.originalFile) await thesisJob.promise;
           await verifyDownloadReservation();
           assertSyncedArticleReferences(candidate);
-          const word = await buildJournalDocx(candidate);
+          const word = await getArticleWord(candidate);
           const pdf = await convertWordToPdf(word, 'Artikel.docx');
           const pageCount = (await PDFDocument.load(await pdf.arrayBuffer())).getPageCount();
           if (pageCount > 0) rendered.set(candidate, { word, pdf });
@@ -491,7 +491,7 @@ export default function App({ onGenerationStarted, onArticleComplete, onDownload
       });
       await verifyDownloadReservation();
       const assets = rendered.get(local.article);
-      if (assets) measuredArticle.current = { article: local.article, ...assets };
+      if (assets) measuredArticle.current = { article: local.article, templateId: templateId || '', ...assets };
       setSourceNoteEvidence(local.sourceFootnotes);
       setReferenceWarnings(local.warnings);
       setActualPages(local.pageCount);
@@ -705,7 +705,7 @@ export default function App({ onGenerationStarted, onArticleComplete, onDownload
             {downloadRequested&&<p className="mt-2 text-xs text-cyan-200 break-words">Berkas yang diminta: {downloadRequested}</p>}
             {reviewRequired&&<div className="mt-3 space-y-2 text-sm"><p>Catatan pemeriksaan sumber tersedia; tidak menghalangi unduhan. Periksa sebelum publikasi.</p><button type="button" onClick={()=>handleTabChange('footnotes')} className="rounded-lg border border-cyan-400 px-3 py-2 text-cyan-100">Periksa catatan kaki sumber</button></div>}
             {!wordOnly&&!sourceThesis.word&&<label className="block mt-3 text-sm">Unggah Word skripsi asli untuk ZIP lengkap<input type="file" accept=".docx" onChange={e=>void handleThesisWordPick(e.target.files?.[0])} className="block mt-2 w-full text-xs"/></label>}
-            {actualPages!==null&&<p className="mt-2 text-sm">Jumlah halaman PDF aktual: {actualPages}. {articleMode==='template'?'Periksa batas jurnal terpilih.':'Target artikel biasa: '+(lastGenerationInput.current?.targetLengthPages||18)+' halaman (tidak dipaksa dengan mengarang data).'}</p>}
+            {actualPages!==null&&<p className="mt-2 text-sm">Jumlah halaman PDF aktual: {actualPages}. {articleMode==='template'?'Periksa batas jurnal terpilih.':'Target artikel biasa: '+(lastGenerationInput.current?.targetLengthPages||16)+' halaman (tidak dipaksa dengan mengarang data).'}</p>}
             {confirmError&&<p className="mt-2 text-xs text-red-300">{confirmError}</p>}
             <p className="mt-2 text-[11px] leading-relaxed text-slate-300">Periksa folder Download. Jika browser memblokir unduhan, gunakan Unduh Ulang pada sesi ini tanpa pembelian baru. Transaksi otomatis diproses setelah permintaan unduhan.</p>
             <details className="mt-2 text-xs text-slate-300">
@@ -728,7 +728,7 @@ export default function App({ onGenerationStarted, onArticleComplete, onDownload
       <main className="flex-1 pb-16">
         
         {/* Error Notification Bar */}
-        {article&&referenceWarnings.length>0&&<div role="status" className="max-w-5xl mx-auto mt-4 px-4"><div className="rounded-xl border border-amber-300 bg-amber-50 p-4 text-sm text-amber-900"><details><summary className="font-semibold cursor-pointer">Pemeriksaan referensi asli ({referenceWarnings.length} catatan)</summary><ul className="list-disc pl-5 mt-2 space-y-1 break-words">{referenceWarnings.map((msg,i)=><li key={i}>{msg}</li>)}</ul></details></div></div>}
+        {article&&referenceWarnings.length>0&&<div role="status" className="max-w-5xl mx-auto mt-4 px-4"><div className="rounded-xl border border-amber-300 bg-amber-50 p-4 text-sm text-amber-900"><details open={referenceWarnings.some(message => message.startsWith('Periksa data skripsi')) || undefined}><summary className="font-semibold cursor-pointer">Pemeriksaan data dan referensi sumber ({referenceWarnings.length} catatan)</summary><ul className="list-disc pl-5 mt-2 space-y-1 break-words">{referenceWarnings.map((msg,i)=><li key={i}>{msg}</li>)}</ul></details></div></div>}
         {errorMsg && (
           <div className="max-w-5xl mx-auto mt-6 px-4">
             {errorMsg.includes('https://ai.studio/spend') || errorMsg.includes('Spending Cap') ? (
@@ -865,6 +865,7 @@ export default function App({ onGenerationStarted, onArticleComplete, onDownload
           <JournalPreview
             article={article}
             onUpdateArticle={updated=>{if(!confirmBusy.current&&!zipBusy.current&&!isDownloadingDocx&&!downloadConfirmed){invalidateExport();setArticle(updated);}}}
+            targetPages={lastGenerationInput.current?.targetLengthPages || 16}
             actualPages={actualPages}
             onDownloadDocx={handleDownloadDocx}
             showWordDownload={wordOnly}

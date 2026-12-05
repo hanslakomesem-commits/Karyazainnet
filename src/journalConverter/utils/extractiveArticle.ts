@@ -194,6 +194,98 @@ function articleBlocks(pool: Block[], section: Section, warnings: string[]): Blo
   return kept;
 }
 
+function condenseSection(blocks: Block[], key: Section, budget: number): Block[] {
+  const cost = (block: Block) => {
+    const rows = decodeSourceTable(block.text);
+    if (!rows) return words(block.text) + 7;
+    return 40 + rows.reduce((sum, row) => sum + Math.max(19, ...row.map(cell => words(cell.text) * row.length)), 0);
+  };
+  // Short research sections keep their complete method, findings and advice.
+  if (blocks.reduce((sum, block) => sum + cost(block), 0) <= Math.max(300, budget)) return blocks;
+
+  const caption = /^(?:tabel|table)\s+\d/i;
+  const image = /^(?:gambar|bagan|grafik)\s+\d/i;
+  const source = /^sumber\s*:/i;
+  const heading = (text: string) => isCoreHeading(headingText(text)) || isDiscussionTopic(headingText(text)) || isAdvice(headingText(text));
+  const units: { parts: Block[]; weight: number; rank: number; index: number }[] = [];
+  let labels: Block[] = [];
+  for (let i = 0; i < blocks.length; i++) {
+    const block = blocks[i];
+    const text = block.text;
+    const next = () => blocks[i + 1]?.text || '';
+    if (image.test(text) || source.test(text)) {
+      labels = [];
+      continue;
+    }
+    if (caption.test(text)) {
+      // A caption may have a second title line. Only keep it with a native table.
+      if (isSourceTable(next()) || isSourceTable(blocks[i + 2]?.text || '')) labels.push(block);
+      continue;
+    }
+    if (heading(text) || (isSourceTable(next()) && words(text) <= 22)) {
+      labels.push(block);
+      continue;
+    }
+
+    const group = [...labels, block];
+    labels = [];
+    let rank = score(block, key);
+    if (isSourceTable(text)) {
+      const title = group.slice(0, -1).map(part => part.text).join(' ');
+      const diagnostic = /glejser|heteroskedastisitas|autokorelasi|normalitas|multikolinearitas/i.test(title);
+      const mainResult = /regresi|uji (?:t|f)\b|determinasi|hipotesis|anova/i.test(title);
+      rank = key === 'hasil' && mainResult && !diagnostic ? 32 : -3;
+      if (source.test(next())) group.push(blocks[++i]);
+      if (/\btabel\b.{0,24}\b(?:di\s*atas|tersebut)/i.test(next())) group.push(blocks[++i]);
+    } else {
+      if (/[:：]$/.test(text)) {
+        while (next() && words(next()) <= 18 && !heading(next()) && !isSourceTable(next()) &&
+          !caption.test(next()) && !image.test(next()) && !source.test(next()) && !/[:：]$/.test(next())) {
+          group.push(blocks[++i]);
+        }
+        if (group.at(-1) === block) continue;
+      }
+      if (words(text) < 8 && !/\[\^\d+\]/.test(text) && group.length === 1 && key === 'pendahuluan') continue;
+      if (/^(?:jika|apabila|dasar pengambilan|secara umum|hipotesis penelitian adalah)/i.test(text)) rank -= 12;
+      if (/(?:grafik|tabel|gambar) (?:di\s*atas|tersebut)/i.test(text)) rank -= 12;
+      if (key === 'pendahuluan' && (units.length === 0 || /pra-survei|kesenjangan|belum konsisten|penelitian ini (?:bertujuan|difokuskan)/i.test(text))) rank += 18;
+      if (key === 'metode') {
+        if (/penelitian ini menggunakan|teknik pengambilan sampel|skala pengukuran|purposive sampling/i.test(text)) rank += 15;
+        if (/jumlah minimal sampel|kriteria (?:sampel|responden)|\b\d[\d.]* (?:mahasiswa|responden|informan)|skor yang tinggi/i.test(text)) rank += 28;
+      }
+      if (key === 'hasil' && /\d/.test(text) && /diperoleh|sebesar|signifikan|ditemukan/i.test(text)) rank += 14;
+      if (key === 'pembahasan' && /sejalan|selaras|berbeda dengan|hasil penelitian ini/i.test(text)) rank += 8;
+      if (key === 'pembahasan' && group.some(part => isDiscussionTopic(headingText(part.text)))) rank += 17;
+      if (key === 'kesimpulan' && isConclusionFinding(block)) rank += 10;
+    }
+    units.push({ parts: group, weight: group.reduce((sum, part) => sum + cost(part), 0), rank, index: units.length });
+  }
+  if (!units.length) return [];
+  const chosen = new Set<number>();
+  let remaining = budget;
+  const ranked = [...units].sort((a, b) => b.rank - a.rank || a.index - b.index);
+  for (const unit of ranked) {
+    if (unit.weight > remaining) continue;
+    chosen.add(unit.index);
+    remaining -= unit.weight;
+  }
+  // Retain at least one complete source passage if every unit exceeds the budget.
+  if (!chosen.size) {
+    const passage = ranked.find(unit => unit.parts.some(part => !isSourceTable(part.text) && words(part.text) >= 14));
+    chosen.add((passage || ranked[0]).index);
+  }
+  const selected = new Set(units.filter(unit => chosen.has(unit.index)).flatMap(unit => unit.parts));
+  // A later paragraph may survive when the first paragraph below its heading does not.
+  if (key === 'pembahasan') {
+    let topic: Block | undefined;
+    for (const block of blocks) {
+      if (isDiscussionTopic(headingText(block.text))) topic = block;
+      else if (topic && selected.has(block)) selected.add(topic);
+    }
+  }
+  return blocks.filter(block => selected.has(block));
+}
+
 /** Resolve shortened notes using original anchor order, never article selection order. */
 export function resolveOriginalNotes(raw: string, notes: Record<string, string>, warnings?:Map<string,string>, keepUnresolved=false): Record<string, string> {
   const ids=[...new Set([...raw.replace(/^\[\^\d+\]:.*$/gm,'').matchAll(/\[\^(\d+)\]/g)].map(m=>m[1]))];
@@ -296,14 +388,13 @@ export function buildExtractiveArticle(input: SkripsiInput, options: ExtractiveO
   const scale = Math.max(0.25, Math.min(3, options.selectionScale ?? 1));
   const frontWords=byLabel('abstrakIndo').reduce((n,b)=>n+words(b.text),0)+Math.max(250,byLabel('abstrakEnglish').reduce((n,b)=>n+words(b.text),0));
   const referenceWords=byLabel('daftarPustaka').reduce((n,b)=>n+words(b.text),0);
-  const totalBudget=fallbackBodyBudget(input.targetLengthPages||18,frontWords,referenceWords);
+  const totalBudget=fallbackBodyBudget(input.targetLengthPages||16,frontWords,referenceWords);
+  const articleBudget = Math.max(totalBudget,(input.targetLengthPages || 16)*205);
   const budget: Record<Section, number> = { pendahuluan: totalBudget*.17, metode: totalBudget*.12, hasil: totalBudget*.32, pembahasan: totalBudget*.30, kesimpulan: totalBudget*.09 };
   const sections: Record<Section, string> = { pendahuluan: '', metode: '', hasil: '', pembahasan: '', kesimpulan: '' };
+  const share = { pendahuluan: .21, metode: .15, hasil: .29, pembahasan: .26, kesimpulan: .09 };
   for (const key of sectionNames) {
     const pool = byLabel(key);
-    // Quality-first: retain original substantive evidence in BAB I, method,
-    // results, discussion and closing. Only optional BAB II theory is budgeted.
-    // Page fitting must never drop research findings or methodology.
     let selected:Block[];
     if(key==='pendahuluan'){
       const essential=articleBlocks(pool.filter(b=>b.chapter!==2),key,warnings);
@@ -313,6 +404,19 @@ export function buildExtractiveArticle(input: SkripsiInput, options: ExtractiveO
     }else{
       selected=articleBlocks(pool,key,warnings);
     }
+    if (key === 'kesimpulan') {
+      // Keep findings and recommendations independently so one cannot displace the other.
+      const closingBudget = Math.max(650, articleBudget * share[key] * scale);
+      if (selected.reduce((sum, block) => sum + words(block.text), 0) > closingBudget) {
+        const advice = selected.filter(block => block.advice);
+        selected = [
+          ...condenseSection(selected.filter(block => !block.advice), key, closingBudget * (advice.length ? .75 : 1)),
+          ...condenseSection(advice, key, closingBudget * .25),
+        ];
+      }
+    } else {
+      selected = condenseSection(selected, key, articleBudget * share[key] * scale);
+    }
     if(key==='kesimpulan'&&!selected.some(isConclusionFinding))selected=[];
     if(key==='kesimpulan'&&selected.length&&pool.some(b=>b.advice)&&!selected.some(b=>b.advice&&!isAdvice(headingText(b.text))&&!isAdviceIntro(b.text)))warnings.push('Saran pada sumber belum memiliki isi yang dapat dikenali.');
     // Preserve short valid findings; reject isolated table labels as section content.
@@ -320,7 +424,7 @@ export function buildExtractiveArticle(input: SkripsiInput, options: ExtractiveO
     sections[key] = selected.map(b => b.text).join('\n\n');
     if (!selected.length) warnings.push(`Bagian ${key.toUpperCase()} tidak tersedia; tidak membuat teks pengganti.`);
   }
-  warnings.push('Mode kualitas: metode, hasil, pembahasan, kesimpulan dan saran asli dipertahankan; target halaman tidak boleh menghapus substansi.');
+  warnings.push('Artikel disusun dari kelompok paragraf dan tabel sumber sesuai target panjang. Periksa kecukupan bukti tiap bagian.');
   if (!sawDiscussion) warnings.push('Heading PEMBAHASAN tidak ditemukan; tidak membuat pembahasan rekaan.');
   if (!sawAbstract) warnings.push('Abstrak asli tidak ditemukan.');
   let cleanIndo=cleanLocalAbstract(byLabel('abstrakIndo').map(b=>b.text),input.metadata.nama);

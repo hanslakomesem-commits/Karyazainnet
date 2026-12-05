@@ -80,7 +80,7 @@ export async function buildLink7LocalFallback(input:SkripsiInput,options:{transl
  };
  applyTranslation(result.article);
  let pageCount:number|null=null;
- const target=Math.max(8,Math.min(30,input.targetLengthPages||18));
+ const target=Math.max(8,Math.min(30,input.targetLengthPages||16));
  if(options.measure && !missingArticleSections(result.article).length){
   let best:{result:typeof result;pages:number}|undefined;
   for(let attempt=0;attempt<3;attempt++){
@@ -89,7 +89,7 @@ export async function buildLink7LocalFallback(input:SkripsiInput,options:{transl
     const pages=await options.measure(result.article);
     if(!Number.isInteger(pages)||pages<1)throw Error('Jumlah halaman tidak valid.');
     if(!best||Math.abs(pages-target)<Math.abs(best.pages-target))best={result,pages};
-    if(pages===target||attempt===2)break;
+    if(pages===target||(target===16 && Math.abs(pages-target)<=1)||attempt===2)break;
     const next=nextMeasuredBudgetScale(scale,target,pages);
     if(Math.abs(next-scale)<.025)break;
     scale=next;
@@ -99,7 +99,7 @@ export async function buildLink7LocalFallback(input:SkripsiInput,options:{transl
     result=candidate;
    }catch(error){warnings.push('Pengukuran halaman belum selesai: '+String((error as Error)?.message||error));break;}
   }
-  if(best){result=best.result;pageCount=best.pages;if(pageCount!==target)warnings.push('Hasil terukur '+pageCount+' halaman; target '+target+' belum tercapai tanpa mengubah isi sumber.');}
+  if(best){result=best.result;pageCount=best.pages;if(Math.abs(pageCount-target)>(target===16?1:0))warnings.push('Hasil terukur '+pageCount+' halaman; target '+target+' belum tercapai setelah penyesuaian panjang artikel.');}
  }
  const article=result.article;
  const finalReferences=syncArticleReferences(article,article.sourceBibliography||article.daftarPustaka);
@@ -117,6 +117,7 @@ export async function buildLink7LocalFallback(input:SkripsiInput,options:{transl
  assertArticleBodyStructure(body);
  const sourceFootnotes=source.sourceFootnotes||{};
  const requiresSourceReview=
+  warnings.some(w=>w.startsWith('Periksa data skripsi')) ||
   missing.length>0 || !input.originalFile?.name.toLowerCase().endsWith('.docx') ||
   Object.keys(sourceFootnotes).length>0 || article.footnotes.length>0 || input.footnoteStyle!=='apa' ||
   !article.abstract.abstrakIndo?.trim() || !article.abstract.keywordsIndo?.length ||

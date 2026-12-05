@@ -1,4 +1,4 @@
-import {encodeSourceTable,type SourceTable} from './sourceTable';
+import {encodeSourceTable,respondentMatrix,type SourceTable} from './sourceTable';
 import JSZip from 'jszip';
 
 export function collectItalicRanges(parts: Array<{ text: string; italic: boolean }>) {
@@ -124,6 +124,7 @@ export async function extractDocxSource(file: File): Promise<{
     return withNotes;
   };
   const direct=(el:Element,name:string)=>Array.from(el.children).filter(x=>x.namespaceURI===NS&&x.localName===name);
+  const matrices = new Map<string, string>();
   const blocks:string[]=[];
   const walkBody=(el:Element)=>{
     if(el.namespaceURI!==NS)return;
@@ -135,7 +136,19 @@ export async function extractDocxSource(file: File): Promise<{
         if((props&&direct(props,'vMerge').length)||tc.getElementsByTagNameNS(NS,'tbl').length)tableWarnings.push('Tabel dengan gabungan vertikal atau tabel bertingkat: isi sel dipertahankan; periksa geometri asli.');
         return {text:Array.from(tc.getElementsByTagNameNS(NS,'p')).map(p=>paragraphText(p,true)).filter(Boolean).join(' '),span:Number.isInteger(n)&&n>=1&&n<=100?n:1};
       })).filter(r=>r.length);
-      if(rows.length)blocks.push(encodeSourceTable(rows));return;
+      if (rows.length) {
+        const matrix = respondentMatrix(rows);
+        if (matrix) {
+          const other = matrices.get(matrix.signature);
+          if (other && other !== matrix.variable) {
+            tableWarnings.push(`Periksa data skripsi sebelum menyetorkan artikel. Seluruh ${matrix.items} skor butir ${other} dan ${matrix.variable} identik untuk ${matrix.respondents} responden. Cocokkan hasil analisis dengan data asli.`);
+          } else {
+            matrices.set(matrix.signature, matrix.variable);
+          }
+        }
+        blocks.push(encodeSourceTable(rows));
+      }
+      return;
     }
     if(['sdt','sdtContent','customXml','ins'].includes(el.localName))Array.from(el.children).forEach(walkBody);
   };

@@ -14,6 +14,7 @@ interface JournalPreviewProps {
   onDownloadCoverCd?: () => void;
   onDownloadBundle?: () => void;
   actualPages?:number|null;
+  targetPages?: number;
   isDownloading?: boolean;
   isDownloadingCoverCd?: boolean;
   isDownloadingBundle?: boolean;
@@ -21,7 +22,7 @@ interface JournalPreviewProps {
 }
 
 export const JournalPreview: React.FC<JournalPreviewProps> = ({
-  article,actualPages,showWordDownload=true,
+  article,actualPages,targetPages=16,showWordDownload=true,
   onUpdateArticle,
   onDownloadDocx,
   onDownloadCoverCd,
@@ -159,7 +160,7 @@ export const JournalPreview: React.FC<JournalPreviewProps> = ({
             </span>
           )}
           <span className="text-xs text-slate-500 font-medium hidden lg:inline">
-            Target 18 Halaman (mode standar) • TNR 12pt • Spasi 1.5 • Footnotes
+            Target {targetPages} halaman
           </span>
         </div>
 

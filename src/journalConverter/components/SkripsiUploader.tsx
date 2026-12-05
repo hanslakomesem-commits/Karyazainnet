@@ -359,7 +359,7 @@ export const SkripsiUploader: React.FC<SkripsiUploaderProps> = ({
   });
 
   const [footnoteStyle, setFootnoteStyle] = useState<'custom_footnote' | 'chicago' | 'apa'>('custom_footnote');
-  const [targetLengthPages, setTargetLengthPages] = useState<number>(18);
+  const [targetLengthPages, setTargetLengthPages] = useState<number>(16);
   const [detectedMethod, setDetectedMethod] = useState<MethodologyDetectionResult | null>(null);
   const [methodologyPreference, setMethodologyPreference] = useState<'auto' | 'kualitatif' | 'kuantitatif' | 'pustaka' | 'rnd'>('auto');
 
@@ -602,10 +602,10 @@ export const SkripsiUploader: React.FC<SkripsiUploaderProps> = ({
               <span>Sistem Konversi Skripsi ke Artikel Jurnal Terakreditasi</span>
             </div>
             <h2 className="text-2xl sm:text-3xl font-extrabold tracking-tight text-white leading-tight">
-              Ubah Skripsi Menjadi Artikel Ilmiah (Standar Wajib Tepat 18 Halaman)
+              Ubah Skripsi Menjadi Artikel Ilmiah
             </h2>
             <p className="text-sm text-slate-300 leading-relaxed">
-              Sistem akan mengekstrak dan menyusun naskah skripsi Anda secara komprehensif menjadi artikel ilmiah dengan format presisi **TEPAT 18 Halaman** (Judul, Nama, Prodi, Email, Abstrak Dwibahasa, Pendahuluan 4 Hlm, Metode 2 Hlm, Hasil 5 Hlm, Pembahasan 4 Hlm, Kesimpulan 1 Hlm, Daftar Pustaka 1 Hlm, dan Footnotes Kiri Bawah) berformat Microsoft Word (.docx) dengan font **Times New Roman 12** & **Spasi 1.5**.
+              Pilih panjang artikel. Sistem menyeleksi bagian skripsi dan menerapkan format jurnal yang Anda pilih.
             </p>
           </div>
 
@@ -1037,9 +1037,10 @@ export const SkripsiUploader: React.FC<SkripsiUploaderProps> = ({
                 onChange={(e) => setTargetLengthPages(Number(e.target.value))}
                 className="w-full text-sm px-3.5 py-2.5 border border-slate-200 rounded-xl focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500 bg-white text-slate-900 font-medium transition-all shadow-sm"
               >
-                <option value={18}>Target 18 Halaman (Word TNR 12, Spasi 1.5)</option>
-                <option value={15}>Artikel 15 Halaman</option>
-                <option value={20}>Artikel 20 Halaman</option>
+                <option value={15}>15 halaman</option>
+                <option value={16}>16 halaman (kisaran 15–17)</option>
+                <option value={18}>18 halaman</option>
+                <option value={20}>20 halaman</option>
               </select>
               <p className="text-[11px] text-slate-500 mt-1.5 leading-relaxed">
                 Target halaman adalah perkiraan sampai diukur dari hasil render. Mesin lokal memilih paragraf utuh dari sumber; jumlah halaman tidak dipaksakan dengan menambah isi rekaan.

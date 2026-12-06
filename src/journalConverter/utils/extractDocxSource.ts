@@ -1,4 +1,4 @@
-import {noteDefinition,reconstructLayout,type LayoutBlock} from './documentReconstruction';
+import {noteDefinition,noteContinuation,reconstructLayout,type LayoutBlock} from './documentReconstruction';
 import {encodeSourceTable,respondentMatrix,type SourceTable} from './sourceTable';
 import JSZip from 'jszip';
 
@@ -84,6 +84,15 @@ export async function extractDocxSource(file: File): Promise<{
    }
    for(const [id,defs] of definitions)if(defs.length===1&&anchors.has(id)){reconstructedNotes[id]=defs[0].text;noteParagraphs.set(defs[0].p,id);}
    if(Object.keys(reconstructedNotes).length>=2&&Object.keys(reconstructedNotes).length/Math.max(1,anchors.size)>=.6){
+    let lastId='';
+    for(const p of bodyParagraphs){
+     if(noteParagraphs.has(p)){lastId=noteParagraphs.get(p)!;continue;}
+     const t=runText(p).trim();if(!t)continue;
+     const runs=Array.from(p.getElementsByTagNameNS(NS,'r')).filter(r=>runText(r).trim());
+     const sizes=runs.map(r=>r.getElementsByTagNameNS(NS,'sz')[0]?.getAttributeNS(NS,'val')||'');
+     const continuation=noteContinuation(t,sizes,reconstructedNotes[lastId]||'');
+     if(continuation!==null){reconstructedNotes[lastId]+=continuation;noteParagraphs.set(p,lastId);}
+    }
     tableWarnings.push('V15: dokumen Word hasil konversi terdeteksi; '+Object.keys(reconstructedNotes).length+' definisi catatan kaki dicocokkan dengan superscript asli.');
     const unresolved=[...anchors].filter(id=>!reconstructedNotes[id]);if(unresolved.length)tableWarnings.push('V15: '+unresolved.length+' superscript belum dapat dipastikan sebagai footnote; angka sumber dipertahankan untuk pemeriksaan.');
    }else{for(const id of Object.keys(reconstructedNotes))delete reconstructedNotes[id];noteParagraphs.clear();}
@@ -111,7 +120,7 @@ export async function extractDocxSource(file: File): Promise<{
         if (['rPr', 'pPr', 'del', 'delText', 'moveFrom'].includes(el.localName)) return;
         if(withMarkers&&converted&&el.localName==='r'&&superscript(el)){
           const id=runText(el).trim();
-          if(reconstructedNotes[id]&&!noteParagraphs.has(p)){chunks.push('[^'+id+']');return;}
+          if(reconstructedNotes[id]&&!noteParagraphs.has(p)&&!/(?:\b(?:[RrXxYy]|cm|mm|km)|\d)\s*$/.test(chunks.join(''))){chunks.push('[^'+id+']');return;}
         }
         if (el.localName === 'r' && onText) {
           const props = Array.from(el.children).find(child => child.namespaceURI === NS && child.localName === 'rPr');

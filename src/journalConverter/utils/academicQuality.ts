@@ -1,4 +1,4 @@
-import {interviewLead,verseLead} from './documentReconstruction';
+import {interviewLead,verseLead,qualitativeTopic} from './documentReconstruction';
 import {academicSentences,removableArticleHeading,validateOrganizationNames} from './academicV14';
 import type {JournalArticle} from '../types/journal';
 import {JOURNAL_MASTER_CATALOG,findJournalMaster} from '../data/journalTemplatesCatalog';
@@ -18,7 +18,7 @@ export const methodGroups:Record<string,RegExp>={
 export function methodCoverage(text:string){return Object.keys(methodGroups).filter(k=>methodGroups[k].test(text));}
 export function topicHeading(s:string){
  const h=plain(s);
- return wordCount(h)>=3&&wordCount(h)<=24&&!marked(s)&&!/[.!?;]$/.test(h)&&/^(?:strategi|faktor (?:pendukung|penghambat)|kendala|upaya|pengaruh|hubungan|peran|dampak|kontribusi|efektivitas|implementasi|analisis|pelaksanaan|penerapan|bagi (?:guru|siswa|sekolah|peneliti))\b/i.test(h);
+ return qualitativeTopic(h)||wordCount(h)>=3&&wordCount(h)<=24&&!marked(s)&&!/[.!?;]$/.test(h)&&/^(?:strategi|faktor (?:pendukung|penghambat)|kendala|upaya|pengaruh|hubungan|peran|dampak|kontribusi|efektivitas|implementasi|analisis|pelaksanaan|penerapan|bagi (?:guru|siswa|sekolah|peneliti))\b/i.test(h);
 }
 export function isThesisSubheading(s:string,section:string){
  if(marked(s)||isSourceTable(s))return false;

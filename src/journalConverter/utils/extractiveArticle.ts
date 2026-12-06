@@ -1,3 +1,4 @@
+import {qualitativeTopic,interviewLead,verseLead} from './documentReconstruction';
 import {dedupeOriginal,recoverCoverage,academicAudit} from './academicQuality';
 import type {PlanningCandidate,GeminiSelection} from './geminiPlan';
 import {decodeSourceTable,isSourceTable} from './sourceTable';
@@ -29,7 +30,7 @@ const isCoreHeading = (s:string) => /^(?:latar belakang(?: masalah)?|rumusan mas
 const isSubstantive = (s:string) => isSourceTable(s)||(/\p{L}{2}/u.test(s) && (words(s)>=6 || /[.!?](?:\[\^\d+\])*$/.test(s) || /\[\^\d+\]/.test(s)));
 const isUsefulBlock = (b:Block) => !/^\s*(?:\d+|[ivxlcdm]+)\s*$/i.test(b.text) && (isSubstantive(b.text)||/\p{Script=Arabic}/u.test(b.text)||/^[“"‘]|^Artinya\s*:/i.test(b.text)||isCoreHeading(headingText(b.text))||isDiscussionTopic(headingText(b.text))||isAdvice(headingText(b.text))||isNumbered(b.text)||/^(?:tabel|gambar|bagan)\s+\d+[.\d]*\b/i.test(b.text)||/^sumber\s*:/i.test(b.text));
 const isConclusionFinding = (b:Block) => !b.advice && words(headingText(b.text))>=3 && !/[:：]\s*$/.test(b.text) && !/(?:kesimpulan|simpulan)\s+sebagai\s+berikut\s*[.:]?\s*$/i.test(b.text) && !isAdvice(headingText(b.text));
-const isDiscussionTopic = (s:string) => s.length<240 && /^(?:pengaruh|hubungan|peran|dampak|kontribusi|efektivitas|implementasi|analisis|tinjauan hukum|praktik jual beli|jual beli)\s+/i.test(s) && !/[.!?]$/.test(s);
+const isDiscussionTopic = (s:string) => qualitativeTopic(s)||s.length<240 && /^(?:pengaruh|hubungan|peran|dampak|kontribusi|efektivitas|implementasi|analisis)\s+/i.test(s) && !/[.!?]$/.test(s);
 const isNumbered = (s:string) => /^(?:\d+(?:\.\d+)*[.)]|[A-Z][.)])\s+/.test(s);
 const isBibliography = bibliographyHeading;
 const isAbstract = (s: string) => !!localAbstractHeading(s);
@@ -247,7 +248,9 @@ function condenseSection(blocks: Block[], key: Section, budget: number, geminiPr
       if (source.test(next())) group.push(blocks[++i]);
       if (/\btabel\b.{0,24}\b(?:di\s*atas|tersebut)/i.test(next())) group.push(blocks[++i]);
     } else {
-      if (/[:：]$/.test(text)) {
+      if(interviewLead(text)&&/^[“"‘]/.test(next()))group.push(blocks[++i]);
+      if(verseLead(text)&&/\p{Script=Arabic}/u.test(next())){group.push(blocks[++i]);if(/^Artinya\s*:/i.test(next()))group.push(blocks[++i]);}
+      if (/[:：]$/.test(text)&&group.at(-1)===block) {
         while (next() && words(next()) <= 18 && !heading(next()) && !isSourceTable(next()) &&
           !caption.test(next()) && !image.test(next()) && !source.test(next()) && !/[:：]$/.test(next())) {
           group.push(blocks[++i]);

@@ -4,7 +4,7 @@ export function noteDefinition(firstSup:string,plain:string,sizes:string[]){
  const id=firstSup.trim();
  if(!/^[1-9]\d{0,3}$/.test(id)||!sizes.length||sizes.some(s=>Number(s)>20||Number(s)<12)||!plain.startsWith(id))return null;
  const text=plain.slice(id.length).trim();
- return text.length>=12&&/^\p{L}/u.test(text)?{id,text}:null;
+ return text.length>=12&&/^(?:\d{1,3}\.\s*)?\p{L}/u.test(text)?{id,text}:null;
 }
 const heading=(s:string)=>/^BAB\s+(?:I{1,3}|IV|V|VI{0,3}|[1-8])\b/i.test(s)||/^(?:ABSTRAK|ABSTRACT|DAFTAR PUSTAKA|DAFTAR ISI|KATA PENGANTAR|SARAN|PEMBAHASAN|PAPARAN DATA|TEMUAN PENELITIAN|KESIMPULAN|LAMPIRAN)$/i.test(s);
 const table=(s:string)=>s.startsWith('[[ZAIN_TABLE]]');
@@ -53,4 +53,16 @@ export function samplePublicationMetadata(text:string,part:'header'|'footer'|'fr
  if(/^Copyright\s*(?:\(c\)|©)\s*(?:19|20)\d{2}\s+by\b/i.test(t))return true;
  if(/^Al-Huquq:\s*Journal of Indonesian Islamic Economic Law,\s*\d+\s*\(\d+\),\s*\d{4}:\s*\d+\s*[-–]\s*\d+$/i.test(t))return true;
  return part!=='front'&&/^Vol(?:ume)?\.?\s*\d+\s*(?:,?\s*No\.?\s*\d+).{0,60}\b(?:19|20)\d{2}\b/i.test(t);
+}
+
+export function qualitativeTopic(s:string){
+ const h=s.trim().replace(/^(?:[A-Z][.)]|\d+[.)])\s+/i,'');
+ return h.split(/\s+/).length>=4&&h.split(/\s+/).length<=24&&!/[.!?;:]$/.test(h)&&!/\[\^\d+\]/.test(h)&&/^(?:tinjauan hukum|praktik jual beli|jual beli|pelaksanaan akad)\b/i.test(h)&&!/\b(?:merupakan|adalah|dilakukan|menunjukkan|dapat|terdapat|telah|bahwa|karena)\b/i.test(h);
+}
+export function noteContinuation(text:string,sizes:string[],previous:string){
+ if(!previous||!sizes.length||sizes.some(s=>Number(s)>20||Number(s)<12))return null;
+ const t=text.trim();
+ if(/^https?:\/\//i.test(t))return ' '+t;
+ if(/%$/.test(previous)&&/^[0-9A-F]{2}(?:[,%]|$)/i.test(t))return t;
+ return null;
 }

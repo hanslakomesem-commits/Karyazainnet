@@ -5,7 +5,7 @@ import {formatBibliographyEntry} from '../src/journalConverter/utils/bibliograph
 import {compactAbstract} from '../src/journalConverter/utils/academicQuality';
 import {encodeSourceTable} from '../src/journalConverter/utils/sourceTable';
 import {syncArticleReferences} from '../src/journalConverter/utils/referenceSync';
-test('V14 green program name and acronyms',()=>{assert.equal(formatProgramName('EKONOMI SYARIAH'),'Ekonomi Syariah');assert.equal(formatProgramName('PENDIDIKAN GURU MADRASAH IBTIDAIYAH (PGMI)'),'Pendidikan Guru Madrasah Ibtidaiyah (Pgmi)');assert.equal(formatProgramName('PGMI'),'PGMI');});
+test('V14 green program name and acronyms',()=>{assert.equal(formatProgramName('EKONOMI SYARIAH'),'Ekonomi Syariah');assert.equal(formatProgramName('PENDIDIKAN GURU MADRASAH IBTIDAIYAH (PGMI)'),'Pendidikan Guru Madrasah Ibtidaiyah (PGMI)');assert.equal(formatProgramName('PGMI'),'PGMI');});
 test('V14 removes exact red headings only, keeps method data and citations',()=>{
  for(const h of ['Rancangan penelitian','Sampel','Instrumen Penelitian','Uji Kualitas Data'])assert.equal(removableArticleHeading(h,'metode'),true);
  for(const h of ['Pengaruh Kualitas Pelayanan Terhadap Kepuasan Konsumen','Pengaruh Harga Terhadap Kepuasan Konsumen','Pengaruh Promosi Terhadap Kepuasan Konsumen'])assert.equal(removableArticleHeading(h,'pembahasan'),true);
@@ -33,4 +33,15 @@ test('V14 exact duplicate table and caption only; retain distinct data and updat
  const a={pendahuluan:'',metode:'',hasil:['Tabel 4.19','Uji Regresi Linier Berganda',t,'Berdasarkan Tabel 4.19 hasil penelitian menunjukkan pengaruh.','Tabel 4.20','HASIL UJI T',t,'Pada Tabel 4.20 nilai t hitung sebesar 4,666.','Tabel 4.21',encodeSourceTable([[{text:'F',span:1},{text:'45.059',span:1}]])].join('\n\n'),pembahasan:'Berdasarkan Tabel 4.20, hasil penelitian dijelaskan.',kesimpulan:''} as any;
  const r=normalizeArticleTables(a);assert.equal(r.duplicates,1);assert.equal((a.hasil.match(/\[\[ZAIN_TABLE\]\]/g)||[]).length,2);assert.match(a.hasil,/Tabel 2/);assert.match(a.pembahasan,/Tabel 1/);assert.match(a.hasil,/4,666/);
  assert.equal(formatStatNotation('t_hitung 4,666; t_tabel 1,987; R^2 0,592'),'t hitung 4,666; t tabel 1,987; R² 0,592');
+});
+
+test('V14 protected table cross-reference prevents unsafe renumbering',()=>{
+ const t=encodeSourceTable([[{text:'Data',span:1}]]);
+ const a={pendahuluan:'',metode:'',hasil:'Tabel 4.19\n\n'+t,pembahasan:'Berdasarkan Tabel 4.19, data ini dicatat.[^1]',kesimpulan:''} as any;
+ assert.equal(normalizeArticleTables(a).protectedReferences,true);assert.match(a.hasil,/Tabel 4\.19/);
+});
+test('V14 inverted author uses original note evidence',()=>{
+ const ref='Dkk, Sukmawati, Anastasia Suci, Metode Penelitian Kuantitatif, Jambi: PT. Sonpedia Publishing Indonesia, 2023.';
+ const note='Anastasia Suci Sukmawti, Dkk, Metode Penelitian Kuantitatif, (Jambi: PT. Sonpedia Publishing Indonesia, 2023), 38';
+ assert.equal(formatBibliographyEntry(ref,note),'Sukmawati, Anastasia Suci, dkk. Metode Penelitian Kuantitatif, Jambi: PT. Sonpedia Publishing Indonesia, 2023.');
 });

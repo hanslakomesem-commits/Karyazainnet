@@ -8,7 +8,7 @@ const tokens=(s:string)=>normalize(s).split(' ').filter(Boolean);
 const year=(s:string)=>s.match(/\b(?:18|19|20)\d{2}[a-z]?\b/i)?.[0]?.toLowerCase()||'';
 const urls=(s:string)=>(s.match(/https?:\/\/[^\s<>"“”]+/gi)||[]).map(x=>x.replace(/[.,;)]+$/,'').toLowerCase());
 const doi=(s:string)=>s.match(/\b10\.\d{4,9}\/[^\s<>"“”]+/i)?.[0].replace(/[.,;)]+$/,'').toLowerCase();
-const stop=new Set(['dan','the','and','dalam','untuk','pada','oleh','dari','dengan','buku','jurnal','vol','nomor','hlm','hal','edisi','press','penerbit','penelitian']);
+const stop=new Set(['dan','the','and','dalam','untuk','pada','oleh','dari','dengan','buku','jurnal','vol','nomor','hlm','hal','edisi','press','penerbit','penelitian','dkk']);
 function author(s:string){
  const head=s.replace(/^dkk\.?\s*,\s*/i,'').split(/[,.(“"]|\s+\b(?:18|19|20)\d{2}\b/)[0]||'';
  return tokens(head).filter(t=>t.length>1&&t!=='dkk');
@@ -54,6 +54,7 @@ export function syncArticleReferences(article:JournalArticle,source:string[]){
  const refs=[...new Map(source.filter(s=>s.trim()).map(s=>[normalize(s),s])).values()];
  const body=[article.abstract.abstrakIndo,article.abstract.abstrakEnglish,article.pendahuluan,article.metode,article.hasil,article.pembahasan,article.kesimpulan].join('\n');
  const used=new Set<number>(),unmatched:string[]=[],unmatchedEvidence:string[]=[];
+ const matchedNotes=new Map<string,string>();
  const primary = new Map<string,string>();
  const field = new Map<string,string>();
  const markers=new Set([...body.matchAll(/\[\^(\d+)\]/g)].map(m=>Number(m[1])));
@@ -67,7 +68,7 @@ export function syncArticleReferences(article:JournalArticle,source:string[]){
    continue;
   }
   if(!ranks.length||(ranks[0].s===ranks[1]?.s&&ranks.filter(r=>r.s===ranks[0].s).some(r=>normalize(formatBibliographyEntry(refs[r.i]))!==normalize(formatBibliographyEntry(refs[ranks[0].i]))))){unmatched.push('Footnote '+id+' belum memiliki pasangan daftar pustaka yang pasti.');unmatchedEvidence.push(note.id.replace(/_occ\d+$/,'')+':'+normalize(note.text));continue;}
-  used.add(ranks[0].i);
+  used.add(ranks[0].i);matchedNotes.set(refs[ranks[0].i],note.text);
  }
  // Author-year citations are allowed only in explicitly delimited citation syntax.
  // Do not treat incidental mentions of names or years as citations.
@@ -85,7 +86,7 @@ export function syncArticleReferences(article:JournalArticle,source:string[]){
   if(ids.length===1)used.add(ids[0]);
   else if(!ids.every(i=>used.has(i))){unmatched.push('Sitasi '+key+' ambigu; periksa sumber asli.');unmatchedEvidence.push('inline:'+key);}
  }
- return {references:[...formatBibliographyEntries(refs.filter((_,i)=>used.has(i))),...primary.values()],unmatched,unmatchedEvidence,primarySources:[...primary.values(),...field.values()]};
+ return {references:[...formatBibliographyEntries(refs.filter((_,i)=>used.has(i)),matchedNotes),...primary.values()],unmatched,unmatchedEvidence,primarySources:[...primary.values(),...field.values()]};
 }
 export function assertSyncedArticleReferences(article:JournalArticle){
  const result=syncArticleReferences(article,article.sourceBibliography||article.daftarPustaka);

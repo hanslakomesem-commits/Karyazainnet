@@ -4,7 +4,7 @@ const marker=(s:string)=>/\[\^\d+\]/.test(s);
 const cleanHeading=(s:string)=>s.trim().replace(/^(?:[A-Z][.)]|\d+(?:\.\d+)*[.)])\s+/i,'').replace(/[:.]$/,'');
 export function formatProgramName(prodi:string){
  const words=prodi.trim().replace(/^program studi\s+/i,'').split(/\s+/);
- return words.map(w=>/^(?:PAI|PGMI|PIAUD|PGSD|MPI|TBI|TPI|ES|PBS|HES|HKI|HTN|IAT|ILHA|MBS|AS|BKPI|TBIN|TIPA|TIPS|TM|PBA|KPI|UIN|IAIN|S1|S2|S3)$/i.test(w)?w.toUpperCase():/^(?:dan|di|dari|ke|untuk|dengan)$/i.test(w)?w.toLowerCase():w.toLocaleLowerCase('id-ID').replace(/^\p{L}/u,c=>c.toLocaleUpperCase('id-ID'))).join(' ');
+ return words.map(w=>/^(?:PAI|PGMI|PIAUD|PGSD|MPI|TBI|TPI|ES|PBS|HES|HKI|HTN|IAT|ILHA|MBS|AS|BKPI|TBIN|TIPA|TIPS|TM|PBA|KPI|UIN|IAIN|S1|S2|S3)$/i.test(w.replace(/^\(/,'').replace(/\)$/,''))?w.toUpperCase():/^(?:dan|di|dari|ke|untuk|dengan)$/i.test(w)?w.toLowerCase():w.toLocaleLowerCase('id-ID').replace(/^\p{L}/u,c=>c.toLocaleUpperCase('id-ID'))).join(' ');
 }
 // Abbreviations belong to the following name, not to a sentence boundary.
 export function academicSentences(text:string){
@@ -53,6 +53,7 @@ export function narrativeObjectives(text:string,italic?:JournalArticle['sourceIt
  const tokens=(s:string)=>new Set(s.toLowerCase().match(/[\p{L}\d]+/gu)?.filter(w=>w.length>2&&!['apakah','bagaimana','untuk','menganalisis','menganilis','mengetahui','menguji','berpengaruh','pengaruh','terhadap','pada','dalam','dan','yang'].includes(w))||[]);
  const covered=(s:string)=>ids.some(x=>{const a=tokens(s),b=tokens(x.s);return a.size>0&&[...a].filter(w=>b.has(w)).length/a.size>=.85;});
  if(!ids.length&&!q.length)return {text,changed:false};
+ if(!blocks.some(s=>introLead(s))&&ids.length<2&&q.length<2)return {text,changed:false};
  const drop=new Set<number>(ids.map(x=>x.i));
  const unmatched=q.filter(x=>!covered(x.s));
  q.forEach(x=>drop.add(x.i));
@@ -70,6 +71,9 @@ export function narrativeObjectives(text:string,italic?:JournalArticle['sourceIt
 const caption=/^Tabel\s+(\d+(?:\.\d+)+)(?:\s*[:.\-–]\s*|\s+|$)(.*)$/i;
 export function normalizeArticleTables(article:JournalArticle){
  const sections=['pendahuluan','metode','hasil','pembahasan','kesimpulan'] as const;
+ // Never create dangling references in protected quotations or italic spans.
+ const all=sections.flatMap(k=>article[k].split(/\n\s*\n/));
+ if(all.some(s=>!isSourceTable(s)&&protectedBlock(s,article.sourceItalicRanges)&&/\bTabel\s+\d+(?:\.\d+)+\b/i.test(s)))return {renumbered:0,duplicates:0,protectedReferences:true};
  const map=new Map<string,string>(),seen=new Map<string,string>(),blocksBySection=new Map<string,string[]>();
  let number=0,duplicates=0;
  for(const k of sections){
@@ -90,7 +94,7 @@ export function normalizeArticleTables(article:JournalArticle){
   blocksBySection.set(k,out);
  }
  for(const k of sections)article[k]=blocksBySection.get(k)!.map(s=>isSourceTable(s)||protectedBlock(s,article.sourceItalicRanges)?s:s.replace(/\bTabel\s+(\d+(?:\.\d+)+)\b/gi,(full,id)=>map.has(id)?full.replace(id,map.get(id)!):full)).join('\n\n');
- return {renumbered:map.size,duplicates};
+ return {renumbered:map.size,duplicates,protectedReferences:false};
 }
 // Readable typography only; leave statistical values, citation text and
 // source table cells untouched. R² is equivalent to the source's R^2.
@@ -105,6 +109,7 @@ export function applyAcademicV14(article:JournalArticle){
  if(narrative.changed)warnings.push('V14: rumusan dan tujuan disajikan dalam narasi, bukan daftar skripsi.');
  for(const k of ['pendahuluan','metode','pembahasan'] as const)article[k]=article[k].split(/\n\s*\n/).filter(s=>protectedBlock(s,article.sourceItalicRanges)||!removableArticleHeading(s,k)).join('\n\n');
  const tables=normalizeArticleTables(article);
+ if(tables.protectedReferences)warnings.push('V14: penomoran tabel dipertahankan karena rujukan berada dalam teks yang dilindungi; periksa secara manual.');
  if(tables.renumbered)warnings.push('V14: penomoran tabel artikel disesuaikan; '+tables.duplicates+' tabel identik tanpa catatan kaki digabung.');
  for(const k of ['pendahuluan','metode','hasil','pembahasan','kesimpulan'] as const)article[k]=article[k].split(/\n\s*\n/).map(s=>protectedBlock(s,article.sourceItalicRanges)?s:formatStatNotation(s)).join('\n\n');
  return warnings;

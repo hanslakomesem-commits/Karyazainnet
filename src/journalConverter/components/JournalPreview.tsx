@@ -9,6 +9,7 @@ import { cleanSectionContent } from '../utils/textCleaner';
 interface JournalPreviewProps {
   article: JournalArticle;
   showWordDownload?:boolean;
+  wordWithCover?:boolean;
   exportError?:string;
   manualAsset?:{url:string;filename:string}|null;
   onUpdateArticle: (updatedArticle: JournalArticle) => void;
@@ -24,7 +25,7 @@ interface JournalPreviewProps {
 }
 
 export const JournalPreview: React.FC<JournalPreviewProps> = ({
-  article,actualPages,targetPages=16,showWordDownload=true,exportError,manualAsset,
+  article,actualPages,targetPages=16,showWordDownload=true,wordWithCover=false,exportError,manualAsset,
   onUpdateArticle,
   onDownloadDocx,
   onDownloadCoverCd,
@@ -174,7 +175,7 @@ export const JournalPreview: React.FC<JournalPreviewProps> = ({
             title="Unduh Naskah Artikel Ilmiah (.docx)"
           >
             <Download className="w-4 h-4" />
-            <span>{isDownloading ? 'Membuat Word...' : 'Download (.docx)'}</span>
+            <span>{isDownloading ? 'Menyiapkan berkas...' : wordWithCover?'Download Artikel + Cover CD (.zip)':'Download (.docx)'}</span>
           </button>}
 
           {onDownloadCoverCd && (

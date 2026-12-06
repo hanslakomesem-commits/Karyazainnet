@@ -9,12 +9,22 @@ const safeName = (value: string) =>
 export async function buildJournalBundle(article: JournalArticle): Promise<{ blob: Blob; filename: string }> {
   // Build both before declaring completion
   const [articleBlob, coverBlob] = await Promise.all([buildJournalDocx(article), buildCoverCdDocx(article)]);
-  const zip = new JSZip();
-  const name = safeName(article.metadata.nama);
-  zip.file(`Artikel_Jurnal_${name}.docx`, articleBlob);
-  zip.file(`Cover_CD_${name}.docx`, coverBlob);
-  const blob = await zip.generateAsync({ type: 'blob', compression: 'DEFLATE', compressionOptions: { level: 6 } });
-  return { blob, filename: `ZAINNET_Artikel_dan_Cover_CD_${name}.zip` };
+  return packArticleAndCover(articleBlob,coverBlob,`Artikel_Jurnal_${safeName(article.metadata.nama)}.docx`,article.metadata.nama);
+}
+
+// Use the already formatted article, not a second standard-format generation.
+export async function packArticleAndCover(articleWord:Blob,coverWord:Blob,articleFilename:string,studentName:string){
+ if(!articleWord.size||!coverWord.size||!/^[^/\\]+\.docx$/i.test(articleFilename))throw Error('Artikel atau Cover CD tidak valid.');
+ const zip=new JSZip(),name=safeName(studentName);
+ const [articleBytes,coverBytes]=await Promise.all([articleWord.arrayBuffer(),coverWord.arrayBuffer()]);
+ for(const bytes of [articleBytes,coverBytes]){
+  const doc=await JSZip.loadAsync(bytes);
+  if(!doc.file('word/document.xml'))throw Error('Berkas Word artikel atau Cover CD tidak valid.');
+ }
+ zip.file(articleFilename,articleBytes);
+ zip.file('Cover_CD_'+name+'.docx',coverBytes);
+ const blob=await zip.generateAsync({type:'blob',compression:'DEFLATE',compressionOptions:{level:6},mimeType:'application/zip'});
+ return {blob,filename:'ZAINNET_Artikel_dan_Cover_CD_'+name+'.zip'};
 }
 
 export function triggerBundleDownload(blob: Blob, filename: string) {

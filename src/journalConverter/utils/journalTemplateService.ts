@@ -167,7 +167,7 @@ export async function buildTemplateArticleWord(
     const abstracts=journal.abstractLanguage==='id-only'?[article.abstract.abstrakIndo]:journal.abstractLanguage==='en-only'?[article.abstract.abstrakEnglish]:[article.abstract.abstrakIndo,article.abstract.abstrakEnglish];
     for(const abstract of abstracts){const n=(abstract||'').trim().split(/\s+/).filter(Boolean).length;if(n<range[0]||n>range[1])result.warnings.push('Panjang abstrak '+n+' kata; pedoman '+journal.name+': '+range.join('–')+' kata. Periksa sebelum publikasi.');}
   }
-  result.warnings.push('Daftar pustaka dipertahankan dari sumber. Tata letak mengikuti master; gaya sitasi '+journal.name+' perlu diverifikasi, tidak dikonversi dengan data rekaan.');
+  result.warnings.push('Daftar pustaka disaring dari sumber; halaman kutipan buku yang teridentifikasi dihapus hanya dari bibliografi. Tata letak mengikuti master; gaya sitasi '+journal.name+' perlu diverifikasi, tidak dikonversi dengan data rekaan.');
   return result;
 }
 

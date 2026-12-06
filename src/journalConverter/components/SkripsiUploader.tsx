@@ -1,4 +1,4 @@
-import {readCoverProgram} from '../utils/autoJournal';
+import {readCoverProgram,requiresArticleCover} from '../utils/autoJournal';
 import { readThesisCoverTitle } from '../../lib/thesisCoverTitle';
 import type {ArticleOutputMode} from '../utils/outputMode';
 import { detectStudentNim } from '../../lib/studentNim';
@@ -13,7 +13,7 @@ import { detectResearchMethodology, MethodologyDetectionResult } from '../utils/
 
 interface SkripsiUploaderProps {
   outputMode:ArticleOutputMode;
-  onProgramChange?:(value:{prodi:string;coverProdi:string;hasSource:boolean;confirmed:boolean})=>void;
+  onProgramChange?:(value:{prodi:string;coverProdi:string;hasSource:boolean;confirmed:boolean;articleCover:boolean})=>void;
   templateBlock?:string;
   templateSummary?:string;
   onSubmit: (input: SkripsiInput) => void;
@@ -364,8 +364,10 @@ export const SkripsiUploader: React.FC<SkripsiUploaderProps> = ({
   });
 
   const [programConfirmed,setProgramConfirmed]=useState(false);
+  const articleCover=useMemo(()=>requiresArticleCover(rawText,metadata.prodi||''),[rawText,metadata.prodi]);
+  const needsCover=outputMode==='zip'||articleCover;
   const coverProdi=useMemo(()=>readCoverProgram(rawText),[rawText]);
-  useEffect(()=>{onProgramChange?.({prodi:metadata.prodi||'',coverProdi,hasSource:!!rawText.trim()&&!uploadingFile,confirmed:programConfirmed});},[onProgramChange,metadata.prodi,coverProdi,rawText,uploadingFile,programConfirmed]);
+  useEffect(()=>{onProgramChange?.({prodi:metadata.prodi||'',coverProdi,hasSource:!!rawText.trim()&&!uploadingFile,confirmed:programConfirmed,articleCover});},[onProgramChange,metadata.prodi,coverProdi,rawText,uploadingFile,programConfirmed,articleCover]);
   const [footnoteStyle, setFootnoteStyle] = useState<'custom_footnote' | 'chicago' | 'apa'>('custom_footnote');
   const [targetLengthPages, setTargetLengthPages] = useState<number>(16);
   const [detectedMethod, setDetectedMethod] = useState<MethodologyDetectionResult | null>(null);
@@ -562,7 +564,7 @@ export const SkripsiUploader: React.FC<SkripsiUploaderProps> = ({
     }
 
     const finalNama=metadata.nama?.trim()||'',finalNim=metadata.nim?.trim()||'',finalProdi=metadata.prodi?.trim()||'',finalInstansi=metadata.instansi?.trim()||'';
-    if(!finalNama||!finalProdi||!finalInstansi||(outputMode==='zip'&&!/^\d{7,15}$/.test(finalNim))){setUploadError('Periksa nama, prodi, universitas dan NIM (wajib untuk paket ZIP).');return;}
+    if(!finalNama||!finalProdi||!finalInstansi||(needsCover&&!/^\d{7,15}$/.test(finalNim))){setUploadError('Periksa nama, prodi, universitas dan NIM (wajib untuk Cover CD).');return;}
     if(outputMode==='zip'&&!selectedFile?.name.toLowerCase().endsWith('.docx')){setUploadError('Paket lengkap memerlukan skripsi Word (.docx) asli.');return;}
     if(metadata.email.trim()&&!generateStudentEmail(undefined,metadata.email)){setUploadError('Email tidak valid. Isi email asli atau kosongkan.');return;}
     
@@ -571,10 +573,11 @@ export const SkripsiUploader: React.FC<SkripsiUploaderProps> = ({
       ? metadata.judul.trim()
       : '';
 
+    if(needsCover&&!finalJudul){setUploadError('Periksa judul asli untuk Cover CD.');return;}
     // Format email mahasiswa: nama + 4 digit acak + @gmail.com
     const formattedEmail = generateStudentEmail(finalNama, metadata.email);
     const finalBulanTahun = metadata.bulanTahun?.trim() || '';
-    if(outputMode==='zip'&&!finalBulanTahun){setUploadError('Isi bulan dan tahun cover CD sesuai sumber.');return;}
+    if(needsCover&&!/^(?:JANUARI|FEBRUARI|MARET|APRIL|MEI|JUNI|JULI|AGUSTUS|SEPTEMBER|OKTOBER|NOVEMBER|DESEMBER)\s+(?:19|20)\d{2}$/i.test(finalBulanTahun)){setUploadError('Isi bulan dan tahun cover CD sesuai sumber.');return;}
 
     onSubmit({
       rawText,
@@ -912,10 +915,10 @@ export const SkripsiUploader: React.FC<SkripsiUploaderProps> = ({
               <label className="block text-xs font-semibold text-slate-700 mb-1.5 flex items-center justify-between">
                 <div className="flex items-center space-x-1.5">
                   <Hash className="w-3.5 h-3.5 text-blue-600" />
-                  <span>NIM Mahasiswa{outputMode==='zip'?' (Sinkron Cover CD)':' (opsional)'}</span>
+                  <span>NIM Mahasiswa{needsCover?' (Sinkron Cover CD)':' (opsional)'}</span>
                 </div>
                 <span className="text-[10px] bg-amber-50 text-amber-800 font-semibold px-2 py-0.5 rounded-full border border-amber-200">
-                  {outputMode==='zip'?'Wajib Cover CD':'Opsional'}
+                  {needsCover?'Wajib Cover CD':'Opsional'}
                 </span>
               </label>
               <input
@@ -925,7 +928,7 @@ export const SkripsiUploader: React.FC<SkripsiUploaderProps> = ({
                 placeholder="Contoh: 210810201045"
                 inputMode="numeric"
                 className="w-full text-sm px-4 py-2.5 border border-slate-200 rounded-xl focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500 text-slate-900 bg-white transition-all shadow-sm font-mono"
-                required={outputMode==='zip'}
+                required={needsCover}
               />
             </div>
 
@@ -952,7 +955,7 @@ export const SkripsiUploader: React.FC<SkripsiUploaderProps> = ({
               <label className="block text-xs font-semibold text-slate-700 mb-1.5 flex items-center justify-between">
                 <div className="flex items-center space-x-1.5">
                   <Calendar className="w-3.5 h-3.5 text-blue-600" />
-                  <span>Bulan & Tahun Cover CD{outputMode==='word'?' (opsional)':''}</span>
+                  <span>Bulan & Tahun Cover CD{!needsCover?' (opsional)':''}</span>
                 </div>
                 <span className="text-[10px] text-slate-500">Contoh: OKTOBER 2026</span>
               </label>
@@ -962,7 +965,7 @@ export const SkripsiUploader: React.FC<SkripsiUploaderProps> = ({
                 onChange={(e) => setMetadata({ ...metadata, bulanTahun: e.target.value.toLocaleUpperCase('id-ID') })}
                 placeholder="OKTOBER 2026"
                 className="w-full text-sm px-4 py-2.5 border border-slate-200 rounded-xl focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500 text-slate-900 bg-white transition-all shadow-sm font-mono uppercase"
-                required={outputMode==='zip'}
+                required={needsCover}
               />
             </div>
 
@@ -1143,6 +1146,7 @@ export const SkripsiUploader: React.FC<SkripsiUploaderProps> = ({
           )}
 
           {!coverProdi&&rawText.trim()&&templateBlock&&<button type="button" disabled={isLoading||uploadingFile||!metadata.prodi.trim()} onClick={()=>setProgramConfirmed(true)} className="mt-3 rounded-lg border border-slate-300 px-3 py-2 text-sm font-semibold">Konfirmasi prodi yang tertera pada formulir</button>}
+          {outputMode==='word'&&articleCover&&<p role="status" className="mt-3 rounded-lg bg-blue-50 border border-blue-200 p-3 text-sm text-blue-900">FEBI / Syariah: artikel Word dan Cover CD otomatis diunduh bersama dalam ZIP 2 file.</p>}
           {templateSummary&&<p role="status" className="mt-3 rounded-lg bg-emerald-50 border border-emerald-200 p-3 text-sm text-emerald-900">{templateSummary}</p>}
           {templateBlock&&<p role="status" className="mt-3 rounded-lg bg-amber-50 border border-amber-200 p-3 text-sm text-amber-900">{templateBlock}</p>}
           {/* Submit Action */}
@@ -1163,7 +1167,7 @@ export const SkripsiUploader: React.FC<SkripsiUploaderProps> = ({
                 </>
               ) : (
                 <>
-                  <span>{outputMode==='word'?'Buat & Unduh Artikel Word':'Buat & Unduh Paket ZIP 5 File'}</span>
+                  <span>{outputMode==='word'?(articleCover?'Buat & Unduh Artikel + Cover CD':'Buat & Unduh Artikel Word'):'Buat & Unduh Paket ZIP 5 File'}</span>
                   <ArrowRight className="w-5 h-5" />
                 </>
               )}

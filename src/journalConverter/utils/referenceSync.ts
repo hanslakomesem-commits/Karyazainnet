@@ -1,3 +1,4 @@
+import {formatBibliographyEntries} from './bibliographyFormat';
 import type { JournalArticle } from '../types/journal';
 
 // Link 7 V6: match only final article citations against original bibliography.
@@ -84,7 +85,7 @@ export function syncArticleReferences(article:JournalArticle,source:string[]){
   if(ids.length===1)used.add(ids[0]);
   else if(!ids.every(i=>used.has(i))){unmatched.push('Sitasi '+key+' ambigu; periksa sumber asli.');unmatchedEvidence.push('inline:'+key);}
  }
- return {references:[...refs.filter((_,i)=>used.has(i)),...primary.values()],unmatched,unmatchedEvidence,primarySources:[...primary.values(),...field.values()]};
+ return {references:[...formatBibliographyEntries(refs.filter((_,i)=>used.has(i))),...primary.values()],unmatched,unmatchedEvidence,primarySources:[...primary.values(),...field.values()]};
 }
 export function assertSyncedArticleReferences(article:JournalArticle){
  const result=syncArticleReferences(article,article.sourceBibliography||article.daftarPustaka);

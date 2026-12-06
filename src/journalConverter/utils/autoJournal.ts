@@ -48,3 +48,19 @@ export function resolveAutoProgram(evidence:{prodi:string;coverProdi:string;hasS
  const cover=matchProgram(evidence.coverProdi),current=matchProgram(evidence.prodi);
  return cover&&current&&cover.prodi===current.prodi?cover:null;
 }
+
+// Faculty policy is independent of the journal manually chosen by the customer.
+export function requiresArticleCover(raw:string,prodi:string):boolean{
+ const front=raw.slice(0,9000).replace(/\r\n?/g,'\n').split('\n').map(x=>x.trim()).filter(Boolean);
+ const cover:string[]=[];
+ for(const line of front){
+  if(/^(?:---+\s*)?(?:halaman|page)\s+(?:[2-9]|\d{2,})(?:\s*---+)?$/i.test(line)||/^(?:lembar\s+(?:persetujuan|pengesahan)|halaman\s+(?:persetujuan|pengesahan)|persetujuan pembimbing|pengesahan|nota dinas|abstrak|abstract|kata pengantar|daftar isi|bab\s+i)\b/i.test(line))break;
+  cover.push(line);if(cover.length>=45)break;
+ }
+ const faculties=cover.flatMap((line,i)=>/^fakultas\b/i.test(line)?[normalize(line+' '+(/^(?:ekonomi dan bisnis islam|syariah|syari[’']ah|tarbiyah|ushuluddin dan dakwah)$/i.test(cover[i+1]||'')?cover[i+1]:''))]:[]);
+ if(faculties.length){
+  return faculties.some(f=>/^fakultas (?:ekonomi dan bisnis islam|febi|syariah|syariah dan hukum)(?:\s|$)/.test(f))&&!faculties.some(f=>/^fakultas (?:tarbiyah|ushuluddin|dakwah|sains|teknik|kedokteran|psikologi)(?:\s|$)/.test(f));
+ }
+ const faculty=matchProgram(prodi)?.faculty||'';
+ return /^Fakultas (?:Ekonomi dan Bisnis Islam|Syariah)\b/i.test(faculty);
+}

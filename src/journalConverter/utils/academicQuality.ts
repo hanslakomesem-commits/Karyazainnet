@@ -47,9 +47,17 @@ export function recoverCoverage<T extends QualityBlock>(pool:T[],selected:T[],se
  const matches=prose.filter(b=>pattern.test(b.text));const concrete=matches.filter(b=>/\b(?:penelitian ini|dilakukan|digunakan|dikumpulkan|melalui|terdiri|dipilih|diperoleh|diterapkan)\b/i.test(b.text));pick(concrete.length?concrete:matches);
  }
  if(section==='pendahuluan'){
+ // Preserve each original comparison of prior studies and its research gap,
+ // rather than selecting only one across the whole introduction.
+ for(let i=0;i<pool.length;i++){
+  const b=pool[i];
+  if(!eligible(b)||!/\b(?:research gap|kesenjangan penelitian|ketidak\s*konsistenan|perbedaan hasil penelitian|perbedaan hasil|inkonsistensi)\b/i.test(b.text))continue;
+  keep.add(b.sourceIndex);
+  if(/^(?:hal ini|perbedaan|hasil tersebut|temuan tersebut|ketidakkonsistenan)/i.test(b.text)&&i>0&&eligible(pool[i-1])&&theory(pool[i-1].text))keep.add(pool[i-1].sourceIndex);
+ }
  for(const pattern of [/\b(?:tujuan penelitian|untuk mengetahui|bertujuan|fokus penelitian)\b/i,/\b(?:penelitian terdahulu|penelitian sebelumnya|kesenjangan|belum banyak|belum diteliti|perbedaan penelitian)\b/i])pick(prose.filter(b=>pattern.test(b.text)));
  for(let i=0;i<pool.length;i++)if(/^(?:fokus penelitian|rumusan masalah|tujuan penelitian)$/i.test(plain(pool[i].text).replace(/:$/,''))){
- for(let j=i+1;j<Math.min(i+12,pool.length);j++){const b=pool[j];if(isThesisSubheading(b.text,section)||topicHeading(b.text))break;if(/^(?:\d+[.)]\s*)?(?:untuk |bagaimana |apa |mengapa |sejauh mana )/i.test(b.text))keep.add(b.sourceIndex);}
+ for(let j=i+1;j<Math.min(i+12,pool.length);j++){const b=pool[j];if(isThesisSubheading(b.text,section)||topicHeading(b.text))break;if(/^(?:\d+[.)]\s*)?(?:untuk |bagaimana |apakah |apa |mengapa |sejauh mana )/i.test(b.text))keep.add(b.sourceIndex);}
  }
  }
  if(['hasil','pembahasan','kesimpulan'].includes(section)){
@@ -58,10 +66,21 @@ export function recoverCoverage<T extends QualityBlock>(pool:T[],selected:T[],se
   pick(prose.filter(b=>field(b.text)));
   for(const pattern of [/\bwawancara\b/i,/\bobservasi\b/i,/\bdokumentasi\b/i])pick(prose.filter(b=>field(b.text)&&pattern.test(b.text)));
  }
- if(section==='kesimpulan'){pick(prose.filter(b=>!b.advice));pick(prose.filter(b=>b.advice));}
+ if(section==='kesimpulan'){
+  pick(prose.filter(b=>!b.advice));pick(prose.filter(b=>b.advice));
+  // Preserve source's SARAN boundary when recommendation prose was selected.
+  if(prose.some(b=>b.advice&&keep.has(b.sourceIndex))){
+   const heading=pool.find(b=>b.advice&&/^(?:saran(?:-saran)?|rekomendasi(?: penelitian)?)[:.]?$/i.test(plain(b.text)));
+   if(heading)keep.add(heading.sourceIndex);
+  }
+ }
  for(let i=0;i<pool.length;i++)if(topicHeading(pool[i].text)){
  let end=i+1;while(end<pool.length&&!topicHeading(pool[end].text))end++;
- const candidates=pool.slice(i+1,end).filter(eligible);if(candidates.length){pick(candidates);if(section==='pembahasan')pick(candidates.filter(b=>theory(b.text)&&!dependent(b.text)));if(section==='hasil')pick(candidates.filter(b=>field(b.text)));if(candidates.some(b=>keep.has(b.sourceIndex)))keep.add(pool[i].sourceIndex);}
+ const candidates=pool.slice(i+1,end).filter(eligible);if(candidates.length){pick(candidates);if(section==='pembahasan'){
+ pick(candidates.filter(b=>theory(b.text)&&!dependent(b.text)));
+ pick(candidates.filter(b=>/\b(?:uji [tF]|signifikansi|signifikan|hipotesis|hasil pengujian|hasil penelitian|temuan penelitian)\b/i.test(b.text)));
+ pick(candidates.filter(b=>/\b(?:penelitian terdahulu|penelitian sebelumnya|penelitian yang dilakukan|sejalan dengan penelitian|sesuai dengan penelitian|kesesuaian dengan penelitian|bertentangan dengan penelitian)\b/i.test(b.text)));
+ }if(section==='hasil')pick(candidates.filter(b=>field(b.text)));if(candidates.some(b=>keep.has(b.sourceIndex)))keep.add(pool[i].sourceIndex);}
  }
  }
  if(section==='pembahasan')for(let i=1;i<pool.length;i++)if(keep.has(pool[i].sourceIndex)&&dependent(pool[i].text)){

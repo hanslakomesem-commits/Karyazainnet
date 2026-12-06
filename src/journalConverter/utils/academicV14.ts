@@ -28,7 +28,13 @@ export function removableArticleHeading(s:string,section:string){
  const h=cleanHeading(s);
  if(section==='metode')return /^(?:rancangan penelitian|sampel|populasi(?: dan sampel)?|instrumen penelitian|uji kualitas data|pengumpulan data|analisis data)$/i.test(h);
  if(section==='pendahuluan')return /^(?:asumsi penelitian|kajian penelitian terdahulu)$/i.test(h);
- return section==='pembahasan'&&h.split(/\s+/).length<=24&&/^(?:pengaruh|hubungan)\s+.{2,120}\s+(?:terhadap|dengan)\s+.{2,80}$/i.test(h)&&!/[!?;:]$/.test(h)&&!/\b(?:adalah|merupakan|menunjukkan|berpengaruh|signifikan|karena|sebesar|yaitu|hasil penelitian)\b/i.test(h)&&!/\d/.test(h)&&!/[.]$/.test(s.trim());
+ return false;
+}
+// Latest approved article keeps the discussion subtopics, unlike the previous red-marked draft.
+export function isVariableDiscussionHeading(s:string){
+ if(marker(s)||isSourceTable(s))return false;
+ const h=cleanHeading(s);
+ return h.split(/\s+/).length<=24&&/^(?:pengaruh|hubungan)\s+.{2,120}\s+(?:terhadap|dengan)\s+.{2,80}$/i.test(h)&&!/[!?;:]$/.test(h)&&!/\b(?:adalah|merupakan|menunjukkan|berpengaruh|signifikan|karena|sebesar|yaitu|hasil penelitian)\b/i.test(h)&&!/\d/.test(h)&&!/[.]$/.test(s.trim());
 }
 const protectedBlock=(s:string,italic:JournalArticle['sourceItalicRanges'])=>marker(s)||isSourceTable(s)||!!italic?.[s.replace(/\[\^\d+\]/g,'')]?.length;
 const introLead=(s:string)=>/^(?:berdasarkan (?:latar belakang|permasalahan|rumusan masalah).{0,130}(?:rumusan masalah|tujuan penelitian).{0,60}(?:sebagai berikut|berikut ini)|(?:rumusan masalah|tujuan penelitian)\s*(?:dalam penelitian ini)?\s*(?:adalah )?(?:sebagai berikut|berikut ini))\s*[:.]?$/i.test(s);
@@ -44,7 +50,7 @@ function sentenceCaseObjective(s:string){
  const titleCase=/^(?:[A-Z][a-z]+\s+){3}/.test(start);
  return (titleCase?start.replace(/\b[A-Z][a-z]+\b/g,w=>w.toLowerCase()):lowerFirst(start)).replace(/^menganilis\b/i,'menganalisis')+tail.replace(/^pt\./i,'PT.').replace(/^cv\./i,'CV.');
 }
-export function narrativeObjectives(text:string,italic?:JournalArticle['sourceItalicRanges']){
+export function narrativeObjectives(text:string,italic?:JournalArticle['sourceItalicRanges'],abstractIndo=''){
  const blocks=text.split(/\n\s*\n/).filter(x=>x.trim());
  const ids=blocks.map((s,i)=>({s,i})).filter(x=>!protectedBlock(x.s,italic)&&objective(x.s));
  const q=blocks.map((s,i)=>({s,i})).filter(x=>!protectedBlock(x.s,italic)&&question(x.s));
@@ -57,12 +63,15 @@ export function narrativeObjectives(text:string,italic?:JournalArticle['sourceIt
  const drop=new Set<number>(ids.map(x=>x.i));
  const unmatched=q.filter(x=>!covered(x.s));
  q.forEach(x=>drop.add(x.i));
- const phrases=ids.map(x=>sentenceCaseObjective(x.s));
- for(const x of unmatched)phrases.push('mengkaji '+lowerFirst(x.s.replace(/^\d+[.)]\s*/,'').replace(/\?$/,'')));
- if(!phrases.length)return {text,changed:false};
+ // The approved introduction ends in research gaps; do not repeat an
+ // objective already fully expressed in the Indonesian abstract or narrative.
+ const existing=[abstractIndo,...blocks.filter((_,i)=>!drop.has(i)&&!introLead(blocks[i]))].filter(s=>/\b(?:bertujuan|tujuan|mengkaji|menguji|mengetahui|meneliti|menganalisis|diperlukan penelitian)\b/i.test(s));
+ const expressed=(s:string)=>{const a=tokens(s);return a.size>0&&existing.some(t=>{const b=tokens(t);return [...a].every(w=>b.has(w));});};
+ const phrases=ids.filter(x=>!expressed(x.s)).map(x=>sentenceCaseObjective(x.s));
+ for(const x of unmatched.filter(x=>!expressed(x.s)))phrases.push('mengkaji '+lowerFirst(x.s.replace(/^\d+[.)]\s*/,'').replace(/\?$/,'')));
  const first=Math.min(...drop);
  const out=blocks.flatMap((s,i)=>{
-  if(i===first)return ['Penelitian ini bertujuan untuk '+phrases.join('; serta ')+'.'];
+  if(i===first)return phrases.length?['Penelitian ini bertujuan untuk '+phrases.join('; serta ')+'.']:[];
   if(drop.has(i)||(!protectedBlock(s,italic)&&introLead(s)&&blocks.slice(i+1,i+3).some((_,j)=>drop.has(i+1+j))))return [];
   return [s];
  });
@@ -90,7 +99,7 @@ export function normalizeArticleTables(article:JournalArticle){
    if(!isSourceTable(table)){out.push(block);continue;}
    // Only exact cell/geometry duplicates without citations can be merged.
    const label=(m[2]+' '+(tableIndex===i+2?blocks[i+1]: '')).trim().toLowerCase();
-   const samePurpose=!!priorTable&&!!label&&!!priorTable.label&&(label===priorTable.label||(/regresi/.test(label)&&/\buji\s+t\b/i.test(priorTable.label))||(/regresi/.test(priorTable.label)&&/\buji\s+t\b/i.test(label)));
+   const samePurpose=!!priorTable&&!!label&&!!priorTable.label&&label===priorTable.label;
    const noInterveningTable=!!priorTable&&!blocks.slice(priorTable.index+1,i).some(isSourceTable);
    if(priorTable&&!marker(table)&&samePurpose&&noInterveningTable&&priorTable.encoded===table){map.set(m[1],priorTable.number);duplicates++;i=tableIndex;continue;}
    const n=String(++number);map.set(m[1],n);priorTable={encoded:table,number:n,label,index:tableIndex};
@@ -109,10 +118,18 @@ export function formatStatNotation(s:string){
 export function applyAcademicV14(article:JournalArticle){
  const warnings:string[]=[];
  article.metadata={...article.metadata,prodi:formatProgramName(article.metadata.prodi||'')};
- const narrative=narrativeObjectives(article.pendahuluan,article.sourceItalicRanges);
+ const narrative=narrativeObjectives(article.pendahuluan,article.sourceItalicRanges,article.abstract.abstrakIndo);
  article.pendahuluan=narrative.text;
- if(narrative.changed)warnings.push('V14: rumusan dan tujuan disajikan dalam narasi, bukan daftar skripsi.');
+ if(narrative.changed)warnings.push('V14.3: daftar rumusan/tujuan skripsi dihilangkan; tujuan yang belum tercakup dipertahankan dalam narasi.');
  for(const k of ['pendahuluan','metode','pembahasan'] as const)article[k]=article[k].split(/\n\s*\n/).filter(s=>protectedBlock(s,article.sourceItalicRanges)||!removableArticleHeading(s,k)).join('\n\n');
+ // Keep numbered discussion topics only if their own source prose follows.
+ const blocks=article.pembahasan.split(/\n\s*\n/);let ordinal=0;
+ article.pembahasan=blocks.flatMap((b,i)=>{
+  if(protectedBlock(b,article.sourceItalicRanges)||!isVariableDiscussionHeading(b))return [b];
+  let end=i+1;while(end<blocks.length&&!isVariableDiscussionHeading(blocks[end]))end++;
+  if(!blocks.slice(i+1,end).some(t=>isSourceTable(t)||t.trim().split(/\s+/).length>=8))return [];
+  return [String(++ordinal)+'. '+cleanHeading(b)];
+ }).join('\n\n');
  const tables=normalizeArticleTables(article);
  if(tables.protectedReferences)warnings.push('V14: penomoran tabel dipertahankan karena rujukan berada dalam teks yang dilindungi; periksa secara manual.');
  if(tables.renumbered)warnings.push('V14: penomoran tabel artikel disesuaikan; '+tables.duplicates+' tabel identik tanpa catatan kaki digabung.');

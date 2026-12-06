@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {academicSentences,formatProgramName,narrativeObjectives,removableArticleHeading,normalizeArticleTables,formatStatNotation,validateOrganizationNames} from '../src/journalConverter/utils/academicV14';
+import {academicSentences,formatProgramName,narrativeObjectives,removableArticleHeading,isVariableDiscussionHeading,normalizeArticleTables,formatStatNotation,validateOrganizationNames} from '../src/journalConverter/utils/academicV14';
 import {formatBibliographyEntry} from '../src/journalConverter/utils/bibliographyFormat';
 import {compactAbstract} from '../src/journalConverter/utils/academicQuality';
 import {encodeSourceTable} from '../src/journalConverter/utils/sourceTable';
@@ -8,7 +8,7 @@ import {syncArticleReferences} from '../src/journalConverter/utils/referenceSync
 test('V14 green program name and acronyms',()=>{assert.equal(formatProgramName('EKONOMI SYARIAH'),'Ekonomi Syariah');assert.equal(formatProgramName('PENDIDIKAN GURU MADRASAH IBTIDAIYAH (PGMI)'),'Pendidikan Guru Madrasah Ibtidaiyah (PGMI)');assert.equal(formatProgramName('PGMI'),'PGMI');});
 test('V14 removes exact red headings only, keeps method data and citations',()=>{
  for(const h of ['Rancangan penelitian','Sampel','Instrumen Penelitian','Uji Kualitas Data'])assert.equal(removableArticleHeading(h,'metode'),true);
- for(const h of ['Pengaruh Kualitas Pelayanan Terhadap Kepuasan Konsumen','Pengaruh Harga Terhadap Kepuasan Konsumen','Pengaruh Promosi Terhadap Kepuasan Konsumen'])assert.equal(removableArticleHeading(h,'pembahasan'),true);
+ for(const h of ['Pengaruh Kualitas Pelayanan Terhadap Kepuasan Konsumen','Pengaruh Harga Terhadap Kepuasan Konsumen','Pengaruh Promosi Terhadap Kepuasan Konsumen']){assert.equal(removableArticleHeading(h,'pembahasan'),false);assert.equal(isVariableDiscussionHeading(h),true);}
  for(const h of ['Sampel penelitian ini berjumlah 92 responden.','Sampel[^1]','Pengaruh harga terhadap kepuasan konsumen tidak signifikan.'])assert.equal(removableArticleHeading(h,'metode')||removableArticleHeading(h,'pembahasan'),false);
 });
 test('V14 objectives as narrative, preserve uncited and cited evidence',()=>{
@@ -28,10 +28,10 @@ test('V14 bibliography coauthor suffix; match authentic author and preserve orig
  const a={abstract:{abstrakIndo:'',abstrakEnglish:''},pendahuluan:'Teks[^1]',metode:'',hasil:'',pembahasan:'',kesimpulan:'',footnotes:[{id:'source_1',number:1,text:note}]} as any;
  const r=syncArticleReferences(a,[ref]);assert.match(r.references[0],/^Meysi Wulandari, dkk\./);assert.equal(a.footnotes[0].text,note);assert.deepEqual(r.unmatched,[]);
 });
-test('V14 exact duplicate table and caption only; retain distinct data and update references',()=>{
+test('V14.3 retains regression and t-test as distinct analytical presentations',()=>{
  const t=encodeSourceTable([[{text:'B',span:1},{text:'t',span:1}],[{text:'0.419',span:1},{text:'4.666',span:1}]]);
  const a={pendahuluan:'',metode:'',hasil:['Tabel 4.19','Uji Regresi Linier Berganda',t,'Berdasarkan Tabel 4.19 hasil penelitian menunjukkan pengaruh.','Tabel 4.20','HASIL UJI T',t,'Pada Tabel 4.20 nilai t hitung sebesar 4,666.','Tabel 4.21',encodeSourceTable([[{text:'F',span:1},{text:'45.059',span:1}]])].join('\n\n'),pembahasan:'Berdasarkan Tabel 4.20, hasil penelitian dijelaskan.',kesimpulan:''} as any;
- const r=normalizeArticleTables(a);assert.equal(r.duplicates,1);assert.equal((a.hasil.match(/\[\[ZAIN_TABLE\]\]/g)||[]).length,2);assert.match(a.hasil,/Tabel 2/);assert.match(a.pembahasan,/Tabel 1/);assert.match(a.hasil,/4,666/);
+ const r=normalizeArticleTables(a);assert.equal(r.duplicates,0);assert.equal((a.hasil.match(/\[\[ZAIN_TABLE\]\]/g)||[]).length,3);assert.match(a.hasil,/Tabel 3/);assert.match(a.pembahasan,/Tabel 2/);assert.match(a.hasil,/4,666/);
  assert.equal(formatStatNotation('t_hitung 4,666; t_tabel 1,987; R^2 0,592'),'t hitung 4,666; t tabel 1,987; R² 0,592');
 });
 
@@ -58,7 +58,7 @@ test('V14 integration applies same structure to Gemini and local output, retains
   assert.match(article.pendahuluan,/Penelitian ini bertujuan untuk/);
   assert.doesNotMatch(article.metode,/^Sampel$/m);
   assert.match(article.metode,/92 responden/);
-  assert.doesNotMatch(article.pembahasan,/^Pengaruh Harga Terhadap Kepuasan Konsumen$/m);
+  assert.match(article.pembahasan,/^1\. Pengaruh Harga Terhadap Kepuasan Konsumen$/m);
   assert.equal(article.footnotes.length,1);
   assert.match(article.footnotes[0].text,/2021\), 12/);
   assert.equal(article.daftarPustaka.length,1);
@@ -71,4 +71,24 @@ test('V14 identical values with different analytical meaning remain separate',()
  const a={pendahuluan:'',metode:'',hasil:['Tabel 4.1','Kelompok A',t,'Tabel 4.2','Kelompok B',t].join('\n\n'),pembahasan:'',kesimpulan:''} as any;
  assert.equal(normalizeArticleTables(a).duplicates,0);assert.equal((a.hasil.match(/\[\[ZAIN_TABLE\]\]/g)||[]).length,2);
  assert.equal(formatProgramName('TADRIS IPA'),'Tadris IPA');assert.equal(formatProgramName('ILMU AL-QURAN DAN TAFSIR'),'Ilmu Al-Quran dan Tafsir');
+});
+
+test('latest approved format: do not repeat objectives already stated in abstract',()=>{
+ const a='Penelitian ini bertujuan untuk mengetahui pengaruh harga dan promosi terhadap kepuasan konsumen.';
+ const p=['Apakah Harga Berpengaruh Terhadap Kepuasan Konsumen?','Apakah Promosi Berpengaruh Terhadap Kepuasan Konsumen?','Untuk Mengetahui Pengaruh Harga Terhadap Kepuasan Konsumen.','Untuk Mengetahui Pengaruh Promosi Terhadap Kepuasan Konsumen.','Perbedaan hasil penelitian menunjukkan adanya research gap.'].join('\n\n');
+ const result=narrativeObjectives(p,undefined,a);
+ assert.equal(result.text,'Perbedaan hasil penelitian menunjukkan adanya research gap.');
+});
+import {recoverCoverage} from '../src/journalConverter/utils/academicQuality';
+test('latest approved format preserves each research gap and source advice heading',()=>{
+ const b=(text:string,sourceIndex:number,advice=false)=>({text,sourceIndex,chapter:1,advice});
+ const intro=[b('Penelitian sebelumnya menjelaskan pengaruh variabel pertama pada objek yang berbeda dalam penelitian.',0),b('Perbedaan hasil penelitian mengenai variabel pertama menjadi research gap dalam penelitian ini.',1),b('Perbedaan hasil penelitian mengenai variabel kedua menjadi research gap yang perlu diteliti.',2)];
+ assert.deepEqual(recoverCoverage(intro,[intro[0]],'pendahuluan').map(x=>x.sourceIndex),[0,1,2]);
+ const end=[b('Hasil penelitian menunjukkan bahwa variabel independen memengaruhi variabel dependen secara signifikan.',0),b('SARAN',1,true),b('Peneliti selanjutnya diharapkan menggunakan jumlah responden yang berbeda sesuai kondisi penelitian.',2,true)];
+ assert.deepEqual(recoverCoverage(end,[end[0]],'kesimpulan').map(x=>x.sourceIndex),[0,1,2]);
+});
+test('latest format keeps genuinely repeated same-purpose table eligible for safe merge',()=>{
+ const t=encodeSourceTable([[{text:'Data',span:1}]]);
+ const a={pendahuluan:'',metode:'',hasil:['Tabel 4.1','Hasil Uji F',t,'Tabel 4.2','Hasil Uji F',t].join('\n\n'),pembahasan:'',kesimpulan:''} as any;
+ assert.equal(normalizeArticleTables(a).duplicates,1);
 });

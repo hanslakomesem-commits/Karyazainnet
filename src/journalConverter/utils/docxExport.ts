@@ -1,4 +1,4 @@
-import {formatProgramName} from './academicV14';
+import {formatProgramName,isVariableDiscussionHeading} from './academicV14';
 import {decodeSourceTable} from './sourceTable';
 import { assertArticleBodyStructure, cleanArticleResults } from '../../lib/articleStructureGuard';
 import {markedParagraphParts,validateLocalMarkers} from '../../lib/hybridArticle';
@@ -181,7 +181,9 @@ export async function buildJournalDocx(article: JournalArticle, options:{allowMi
           }
           else{const note=validFootnotes.find(n=>n.number===part.note&&n.sectionId===sectionKey);if(!note||attachedFootnoteNumbers.has(part.note))throw Error('Footnote lokal tidak cocok dengan posisi asli: '+part.note);children.push(new FootnoteReferenceRun(part.note));attachedFootnoteNumbers.add(part.note);}
         }
-        return new Paragraph({children,alignment:AlignmentType.JUSTIFIED,spacing:{line:360,after:120,lineRule:LineRuleType.AUTO}});
+        const topic=sectionKey==='pembahasan'&&isVariableDiscussionHeading(line);
+        const advice=sectionKey==='kesimpulan'&&/^SARAN$/i.test(line.trim());
+        return new Paragraph({children,alignment:topic||advice?AlignmentType.LEFT:AlignmentType.JUSTIFIED,spacing:{line:360,after:120,lineRule:LineRuleType.AUTO},...(topic||advice?{keepNext:true}:{} )});
       });
     }
     // Pre-calculate which paragraph index in this section should receive each footnote

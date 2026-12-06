@@ -1,3 +1,4 @@
+import {academicSentences,validateOrganizationNames} from './academicV14';
 import type {JournalAbstract} from '../types/journal';
 export type TranslationResult={abstractEn:string;keywordsEn:string[]};
 export async function translateInBrowser(abstract:JournalAbstract):Promise<TranslationResult>{
@@ -42,6 +43,7 @@ function normalizedNumbers(text: string, language: 'id' | 'en'): string[] {
 export function validateAbstractTranslation(source:Pick<JournalAbstract,'abstrakIndo'|'keywordsIndo'>,translated:TranslationResult):void{
  if(typeof translated?.abstractEn!=='string'||translated.abstractEn.trim().length<30||!Array.isArray(translated.keywordsEn)||translated.keywordsEn.length!==source.keywordsIndo.length||translated.keywordsEn.some(x=>typeof x!=='string'||!x.trim()))throw Error('Hasil penerjemahan tidak lengkap.');
  if(normalizedNumbers(source.abstrakIndo,'id').join('|')!==normalizedNumbers(translated.abstractEn,'en').join('|'))throw Error('Angka pada terjemahan berubah; perlu pemeriksaan manual.');
+ validateOrganizationNames(source.abstrakIndo,translated.abstractEn);
  if(source.abstrakIndo.trim()===translated.abstractEn.trim())throw Error('Penerjemah mengembalikan teks Indonesia tanpa perubahan.');
 }
 
@@ -62,7 +64,7 @@ export async function translateAbstractInParts(
   }
   for (const paragraph of sourceParagraphs) {
     const chunks: string[] = [];
-    for (const sentence of paragraph.trim().split(/(?<=[.!?])\s+(?=[\p{Lu}\d])/u)) {
+    for (const sentence of academicSentences(paragraph)) {
       const i = chunks.length - 1;
       if (i >= 0 && (chunks[i].length + sentence.length < 800 || chunks[i].length < 20 || sentence.length < 20)) chunks[i] += ' ' + sentence;
       else chunks.push(sentence);

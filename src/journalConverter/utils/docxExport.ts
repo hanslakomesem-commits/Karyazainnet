@@ -1,3 +1,4 @@
+import {formatProgramName} from './academicV14';
 import {decodeSourceTable} from './sourceTable';
 import { assertArticleBodyStructure, cleanArticleResults } from '../../lib/articleStructureGuard';
 import {markedParagraphParts,validateLocalMarkers} from '../../lib/hybridArticle';
@@ -346,7 +347,7 @@ export async function buildJournalDocx(article: JournalArticle, options:{allowMi
 
   // 2. METADATA PENULIS (Nama, Prodi, Instansi, Email)
   const namaClean = sanitizeXmlText(metadata?.nama || 'Penulis');
-  const prodiClean = sanitizeXmlText(metadata?.prodi || '');
+  const prodiClean = sanitizeXmlText(formatProgramName(metadata?.prodi || ''));
   const instansiClean = sanitizeXmlText(metadata?.instansi || '');
   const emailClean = sanitizeXmlText(metadata?.email || '');
 

@@ -10,8 +10,8 @@ const urls=(s:string)=>(s.match(/https?:\/\/[^\s<>"“”]+/gi)||[]).map(x=>x.re
 const doi=(s:string)=>s.match(/\b10\.\d{4,9}\/[^\s<>"“”]+/i)?.[0].replace(/[.,;)]+$/,'').toLowerCase();
 const stop=new Set(['dan','the','and','dalam','untuk','pada','oleh','dari','dengan','buku','jurnal','vol','nomor','hlm','hal','edisi','press','penerbit','penelitian']);
 function author(s:string){
- const head=s.split(/[,.(“"]|\s+\b(?:18|19|20)\d{2}\b/)[0]||'';
- return tokens(head).filter(t=>t.length>1);
+ const head=s.replace(/^dkk\.?\s*,\s*/i,'').split(/[,.(“"]|\s+\b(?:18|19|20)\d{2}\b/)[0]||'';
+ return tokens(head).filter(t=>t.length>1&&t!=='dkk');
 }
 function score(note:string,ref:string):number{
  const d=doi(note),rd=doi(ref);

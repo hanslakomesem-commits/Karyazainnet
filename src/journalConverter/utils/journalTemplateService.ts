@@ -1,3 +1,4 @@
+import {formatProgramName} from './academicV14';
 import {publicationPlaceholder} from './academicQuality';
 import {articleSourceTables,isSourceTable} from './sourceTable';
 // ZAINNET_LINK7_DUA_MODE_TEMPLATE_V1
@@ -128,7 +129,7 @@ export async function buildTemplateArticleWord(
   if(!journal)throw Error('Jurnal tidak dikenal.');
   const result=await applyJournalMasterToWord(await buildJournalDocx(article,{allowMissingEnglish:journal.abstractLanguage==='id-only'}), templateId, {
     titleEn, title: article.metadata.judul || '', author: article.metadata.nama || '',
-    affiliation: [article.metadata.prodi, article.metadata.instansi].filter(Boolean).join(', '),
+    affiliation: [formatProgramName(article.metadata.prodi||''), article.metadata.instansi].filter(Boolean).join(', '),
     email: article.metadata.email || '', abstractId: article.abstract.abstrakIndo || '',
     abstractEn: article.abstract.abstrakEnglish || '', keywordsId: (article.abstract.keywordsIndo || []).join(', '),
     keywordsEn: (article.abstract.keywordsEnglish || []).join(', '),

@@ -18,6 +18,7 @@ on:
       - 'tests/link7-academic-quality.test.ts'
       - 'tests/link7-auto-journal.test.ts'
       - 'tests/link7-bibliography-cover.test.ts'
+      - 'tests/link7-v14.test.ts'
       - 'src/lib/**'
       - 'src/components/ArtikelGeminiView.tsx'
       - 'public/hardcover-link2/**'
@@ -41,6 +42,7 @@ on:
       - 'tests/link7-academic-quality.test.ts'
       - 'tests/link7-auto-journal.test.ts'
       - 'tests/link7-bibliography-cover.test.ts'
+      - 'tests/link7-v14.test.ts'
       - 'src/lib/**'
       - 'src/components/ArtikelGeminiView.tsx'
       - 'public/hardcover-link2/**'
@@ -57,7 +59,7 @@ jobs:
         with:
           node-version: '22'
       - run: npm ci --no-audit --no-fund
-      - run: node --import tsx --test tests/link7-quality-control.test.ts tests/hybrid-article.test.ts tests/local-first-regression.test.ts tests/link7-v456.test.ts tests/link7-v7-quality.test.ts tests/link7-v8-tables.test.ts tests/link7-gemini-plan.test.ts tests/link7-academic-quality.test.ts tests/link7-auto-journal.test.ts tests/link7-bibliography-cover.test.ts
+      - run: node --import tsx --test tests/link7-quality-control.test.ts tests/hybrid-article.test.ts tests/local-first-regression.test.ts tests/link7-v456.test.ts tests/link7-v7-quality.test.ts tests/link7-v8-tables.test.ts tests/link7-gemini-plan.test.ts tests/link7-academic-quality.test.ts tests/link7-auto-journal.test.ts tests/link7-bibliography-cover.test.ts tests/link7-v14.test.ts
       - run: node --test tests/oregon-bridge.test.mjs
       - run: node --check public/articleTemplates/js/docx-engine.js
       - run: npm run build

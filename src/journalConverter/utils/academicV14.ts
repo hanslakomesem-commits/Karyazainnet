@@ -1,0 +1,111 @@
+import type {JournalArticle} from '../types/journal';
+import {isSourceTable} from './sourceTable';
+const marker=(s:string)=>/\[\^\d+\]/.test(s);
+const cleanHeading=(s:string)=>s.trim().replace(/^(?:[A-Z][.)]|\d+(?:\.\d+)*[.)])\s+/i,'').replace(/[:.]$/,'');
+export function formatProgramName(prodi:string){
+ const words=prodi.trim().replace(/^program studi\s+/i,'').split(/\s+/);
+ return words.map(w=>/^(?:PAI|PGMI|PIAUD|PGSD|MPI|TBI|TPI|ES|PBS|HES|HKI|HTN|IAT|ILHA|MBS|AS|BKPI|TBIN|TIPA|TIPS|TM|PBA|KPI|UIN|IAIN|S1|S2|S3)$/i.test(w)?w.toUpperCase():/^(?:dan|di|dari|ke|untuk|dengan)$/i.test(w)?w.toLowerCase():w.toLocaleLowerCase('id-ID').replace(/^\p{L}/u,c=>c.toLocaleUpperCase('id-ID'))).join(' ');
+}
+// Abbreviations belong to the following name, not to a sentence boundary.
+export function academicSentences(text:string){
+ const pieces=text.trim().split(/(?<=[.!?])\s+(?=[\p{Lu}\d])/u);
+ const out:string[]=[];
+ for(const p of pieces){
+  if(out.length&&/\b(?:PT|CV|UD|Dr|Prof|No|Vol|Dkk|etc|Mr|Mrs|Ms|St|e\.g|i\.e|[A-Z])\.$/i.test(out[out.length-1]))out[out.length-1]+=' '+p;
+  else out.push(p);
+ }
+ return out.filter(Boolean);
+}
+const orgs=(s:string)=>[...s.matchAll(/\bPT\.\s*([\p{Lu}][\p{L}-]*(?:\s+[\p{Lu}][\p{L}-]*){1,6})(?:\s*\([\p{L}\d-]+\))?/gu)].map(m=>m[1].toLowerCase().replace(/\s+/g,' '));
+export function validateOrganizationNames(source:string,target:string){
+ const names=[...new Set(orgs(source))];
+ const norm=target.toLowerCase().replace(/\s+/g,' ');
+ if(names.length&&names.some(n=>!norm.includes(n)))throw Error('Nama perusahaan dari abstrak asli tidak lengkap pada terjemahan.');
+ if(names.length&&/\bPT\.\s*(?:This|The|In|It|Data|Research|Meanwhile|Simultaneously|$)/i.test(target))throw Error('Nama perusahaan pada terjemahan terpotong setelah PT.');
+}
+export function removableArticleHeading(s:string,section:string){
+ if(marker(s)||isSourceTable(s))return false;
+ const h=cleanHeading(s);
+ if(section==='metode')return /^(?:rancangan penelitian|sampel|populasi(?: dan sampel)?|instrumen penelitian|uji kualitas data|pengumpulan data|analisis data)$/i.test(h);
+ if(section==='pendahuluan')return /^(?:asumsi penelitian|kajian penelitian terdahulu)$/i.test(h);
+ return section==='pembahasan'&&h.split(/\s+/).length<=24&&/^(?:pengaruh|hubungan)\s+.{2,120}\s+(?:terhadap|dengan)\s+.{2,80}$/i.test(h)&&!/[!?;:]$/.test(h)&&!/\b(?:adalah|merupakan|menunjukkan|berpengaruh|signifikan|karena|sebesar|yaitu|hasil penelitian)\b/i.test(h)&&!/\d/.test(h)&&!/[.]$/.test(s.trim());
+}
+const protectedBlock=(s:string,italic:JournalArticle['sourceItalicRanges'])=>marker(s)||isSourceTable(s)||!!italic?.[s.replace(/\[\^\d+\]/g,'')]?.length;
+const introLead=(s:string)=>/^(?:berdasarkan (?:latar belakang|permasalahan|rumusan masalah).{0,130}(?:rumusan masalah|tujuan penelitian).{0,60}(?:sebagai berikut|berikut ini)|(?:rumusan masalah|tujuan penelitian)\s*(?:dalam penelitian ini)?\s*(?:adalah )?(?:sebagai berikut|berikut ini))\s*[:.]?$/i.test(s);
+const objective=(s:string)=>/^(?:\d+[.)]\s*)?untuk\s+(?:menganalisis|menganilis|mengetahui|menguji|mengidentifikasi|mendeskripsikan|memahami|menjelaskan|menentukan|menilai|mengukur|mengkaji)\b/i.test(s);
+const question=(s:string)=>/^(?:\d+[.)]\s*)?(?:apakah|bagaimana|mengapa|sejauh mana|apa)\s+.+\?\s*$/i.test(s);
+const lowerFirst=(s:string)=>s.replace(/^\p{L}/u,c=>c.toLocaleLowerCase('id-ID'));
+function sentenceCaseObjective(s:string){
+ const t=s.replace(/^\d+[.)]\s*/,'').replace(/^untuk\s+/i,'').replace(/[.?!]+$/,'').replace(/^menganilis\b/i,'menganalisis');
+ // The source uses Title Case for every word. Lowercase only ordinary words
+ // in that case; preserve acronyms and the tail after a named organization.
+ const org=t.search(/\b(?:PT\.|CV\.|UD\.|SDN\b|SMPN\b|SMAN\b|UIN\b|IAIN\b)/i);
+ const start=org<0?t:t.slice(0,org),tail=org<0?'':t.slice(org);
+ const titleCase=/^(?:[A-Z][a-z]+\s+){3}/.test(start);
+ return (titleCase?start.replace(/\b[A-Z][a-z]+\b/g,w=>w.toLowerCase()):lowerFirst(start))+tail;
+}
+export function narrativeObjectives(text:string,italic?:JournalArticle['sourceItalicRanges']){
+ const blocks=text.split(/\n\s*\n/).filter(x=>x.trim());
+ const ids=blocks.map((s,i)=>({s,i})).filter(x=>!protectedBlock(x.s,italic)&&objective(x.s));
+ const q=blocks.map((s,i)=>({s,i})).filter(x=>!protectedBlock(x.s,italic)&&question(x.s));
+ // Do not silently delete unanswered research questions. Match their
+ // distinctive words to the objectives before suppressing the repeated list.
+ const tokens=(s:string)=>new Set(s.toLowerCase().match(/[\p{L}\d]+/gu)?.filter(w=>w.length>2&&!['apakah','bagaimana','untuk','menganalisis','menganilis','mengetahui','menguji','berpengaruh','pengaruh','terhadap','pada','dalam','dan','yang'].includes(w))||[]);
+ const covered=(s:string)=>ids.some(x=>{const a=tokens(s),b=tokens(x.s);return a.size>0&&[...a].filter(w=>b.has(w)).length/a.size>=.85;});
+ if(!ids.length&&!q.length)return {text,changed:false};
+ const drop=new Set<number>(ids.map(x=>x.i));
+ const unmatched=q.filter(x=>!covered(x.s));
+ q.forEach(x=>drop.add(x.i));
+ const phrases=ids.map(x=>sentenceCaseObjective(x.s));
+ for(const x of unmatched)phrases.push('mengkaji '+lowerFirst(x.s.replace(/^\d+[.)]\s*/,'').replace(/\?$/,'')));
+ if(!phrases.length)return {text,changed:false};
+ const first=Math.min(...drop);
+ const out=blocks.flatMap((s,i)=>{
+  if(i===first)return ['Penelitian ini bertujuan untuk '+phrases.join('; serta ')+'.'];
+  if(drop.has(i)||(!protectedBlock(s,italic)&&introLead(s)&&blocks.slice(i+1,i+3).some((_,j)=>drop.has(i+1+j))))return [];
+  return [s];
+ });
+ return {text:out.join('\n\n'),changed:true};
+}
+const caption=/^Tabel\s+(\d+(?:\.\d+)+)(?:\s*[:.\-–]\s*|\s+|$)(.*)$/i;
+export function normalizeArticleTables(article:JournalArticle){
+ const sections=['pendahuluan','metode','hasil','pembahasan','kesimpulan'] as const;
+ const map=new Map<string,string>(),seen=new Map<string,string>(),blocksBySection=new Map<string,string[]>();
+ let number=0,duplicates=0;
+ for(const k of sections){
+  const blocks=article[k].split(/\n\s*\n/);const out:string[]=[];
+  for(let i=0;i<blocks.length;i++){
+   const block=blocks[i],m=caption.exec(block.trim());
+   if(!m||protectedBlock(block,article.sourceItalicRanges)||map.has(m[1])){out.push(block);continue;}
+   let tableIndex=i+1;
+   if(!isSourceTable(blocks[tableIndex]||'')&&blocks[tableIndex]&&blocks[tableIndex].split(/\s+/).length<=12&&!/[.!?]$/.test(blocks[tableIndex])&&!protectedBlock(blocks[tableIndex],article.sourceItalicRanges))tableIndex++;
+   const table=blocks[tableIndex]||'';
+   if(!isSourceTable(table)){out.push(block);continue;}
+   // Only exact cell/geometry duplicates without citations can be merged.
+   const prior=!marker(table)?seen.get(table):undefined;
+   if(prior){map.set(m[1],prior);duplicates++;i=tableIndex;continue;}
+   const n=String(++number);map.set(m[1],n);if(!marker(table))seen.set(table,n);
+   out.push(block); 
+  }
+  blocksBySection.set(k,out);
+ }
+ for(const k of sections)article[k]=blocksBySection.get(k)!.map(s=>isSourceTable(s)||protectedBlock(s,article.sourceItalicRanges)?s:s.replace(/\bTabel\s+(\d+(?:\.\d+)+)\b/gi,(full,id)=>map.has(id)?full.replace(id,map.get(id)!):full)).join('\n\n');
+ return {renumbered:map.size,duplicates};
+}
+// Readable typography only; leave statistical values, citation text and
+// source table cells untouched. R² is equivalent to the source's R^2.
+export function formatStatNotation(s:string){
+ return s.replace(/\b([tF])_(hitung|tabel)\b/gi,'$1 $2').replace(/\bR\^2\b/g,'R²');
+}
+export function applyAcademicV14(article:JournalArticle){
+ const warnings:string[]=[];
+ article.metadata={...article.metadata,prodi:formatProgramName(article.metadata.prodi||'')};
+ const narrative=narrativeObjectives(article.pendahuluan,article.sourceItalicRanges);
+ article.pendahuluan=narrative.text;
+ if(narrative.changed)warnings.push('V14: rumusan dan tujuan disajikan dalam narasi, bukan daftar skripsi.');
+ for(const k of ['pendahuluan','metode','pembahasan'] as const)article[k]=article[k].split(/\n\s*\n/).filter(s=>protectedBlock(s,article.sourceItalicRanges)||!removableArticleHeading(s,k)).join('\n\n');
+ const tables=normalizeArticleTables(article);
+ if(tables.renumbered)warnings.push('V14: penomoran tabel artikel disesuaikan; '+tables.duplicates+' tabel identik tanpa catatan kaki digabung.');
+ for(const k of ['pendahuluan','metode','hasil','pembahasan','kesimpulan'] as const)article[k]=article[k].split(/\n\s*\n/).map(s=>protectedBlock(s,article.sourceItalicRanges)?s:formatStatNotation(s)).join('\n\n');
+ return warnings;
+}

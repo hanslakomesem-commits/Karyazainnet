@@ -1,3 +1,4 @@
+import {academicSentences,removableArticleHeading} from './academicV14';
 import type {JournalArticle} from '../types/journal';
 import {JOURNAL_MASTER_CATALOG,findJournalMaster} from '../data/journalTemplatesCatalog';
 import {isSourceTable} from './sourceTable';
@@ -20,6 +21,7 @@ export function topicHeading(s:string){
 }
 export function isThesisSubheading(s:string,section:string){
  if(marked(s)||isSourceTable(s))return false;
+ if(section==='metode'&&removableArticleHeading(s,section))return true;
  const h=plain(s).replace(/[:.]$/,'');
  return section==='pendahuluan'&&/^(?:konteks penelitian|latar belakang(?: masalah)?|rumusan masalah|fokus penelitian|tujuan penelitian|manfaat penelitian|kegunaan penelitian)$/i.test(h)||
  section==='metode'&&/^(?:kehadiran peneliti|jenis dan pendekatan penelitian|pendekatan dan jenis penelitian|lokasi penelitian|sumber data|teknik pengumpulan data|teknik analisis data|pengecekan keabsahan data|keabsahan data|triangulasi(?: metode| sumber| teknik| waktu)?)$/i.test(h);
@@ -73,7 +75,7 @@ export function compactAbstract(text:string,range?:number[]|null){
  if(!range||range.length!==2||wordCount(text)<=range[1])return {text,changed:false,warning:''};
  const fail=(warning:string)=>({text,changed:false,warning});
  if(marked(text))return fail('Abstrak dengan catatan kaki tidak dipadatkan otomatis.');
- const parts=text.trim().split(/(?<=[.!?])\s+(?=[\p{Lu}])/u);
+ const parts=academicSentences(text);
  if(parts.length<3||parts.some(p=>/\b(?:Dr|Prof|No|Vol|dkk|etc|e\.g|i\.e)\.$/i.test(p)))return fail('Batas kalimat belum pasti; periksa batas kata jurnal.');
  const keep=new Set<number>();for(const pattern of roles){const i=parts.findIndex(p=>pattern.test(p));if(i>=0)keep.add(i);}
  for(let i=0;i<parts.length;i++)if(nums(parts[i]).length||/\b(?:hasil penelitian|temuan|results?|findings?|inhibiting|supporting|penghambat|pendukung|tidak signifikan|not significant)\b/i.test(parts[i]))keep.add(i);

@@ -1,7 +1,20 @@
+// Correct only the misplaced coauthor abbreviation; no invented names.
+export function moveLeadingCoauthors(value:string):string{
+ const m=value.match(/^dkk\.?\s*,\s*(.+)$/i);if(!m)return value;
+ const text=m[1];if(/\bdkk\.?\b/i.test(text))return text;
+ const quote=text.search(/[“"]/);
+ let cut=quote>0?quote:text.search(/[,.](?:\s|$)/);
+ // No reliable author/title delimiter: leave source visible for review.
+ if(cut<1)return value;
+ const author=text.slice(0,cut).trim().replace(/[.,;]+$/,'');
+ const tail=text.slice(cut).replace(/^[.,]\s*/,'').trim();
+ if(!author||!tail)return value;
+ return author+', dkk. '+tail;
+}
 // Clean publication metadata, never the original footnote or source pool.
 // A book's pinpoint page differs from an article's published page range.
 export function formatBibliographyEntry(value:string):string{
- const text=value.trim();
+ const text=moveLeadingCoauthors(value.trim());
  if(!text||/\b(?:jurnal|journal|proceedings|prosiding|vol(?:ume)?\.?|no\.?\s*\d)\b/i.test(text)||/https?:\/\/|\b10\.\d{4,9}\//i.test(text))return text;
  // A conservative recognizer: title/author, city : publisher, publication year.
  // Require a publication location and publisher; don't interpret arbitrary trailing

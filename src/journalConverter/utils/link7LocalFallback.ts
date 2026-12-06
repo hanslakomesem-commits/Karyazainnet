@@ -1,3 +1,4 @@
+import {applyAcademicV14} from './academicV14';
 import {compactAbstract,correctAcademicSpelling,journalCompatibility} from './academicQuality';
 import {syncArticleReferences,assertSelectionDoesNotWorsenReferences} from './referenceSync';
 import {planOrLocal,isEntitlementFailure,type PlanningCandidate,type GeminiSelection} from './geminiPlan';
@@ -129,6 +130,7 @@ export async function buildLink7LocalFallback(input:SkripsiInput,options:{academ
    }
    a.qualityEdits=[...new Set(edits)];
   }
+  if(options.academicQuality){warnings.push(...applyAcademicV14(a));}
   const synced=syncArticleReferences(a,a.sourceBibliography||a.daftarPustaka);
   a.daftarPustaka=synced.references;
   a.selectedModel=engine;a.translationEngine=translationEngine;

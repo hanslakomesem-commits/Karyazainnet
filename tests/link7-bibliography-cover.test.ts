@@ -8,6 +8,7 @@ import {articleOutputPlan,matchesArticleOutput} from '../src/journalConverter/ut
 import {packArticleAndCover} from '../src/journalConverter/utils/bundleExport';
 test('book pinpoint pages removed, no changes to journal publication ranges or URLs',()=>{
  const pairs=[
+ ['Muhammad Syakroni, “Manajemen Sumber Daya Manusia Dalam Meningkatkan Mutu Pendidikan di Madrasah”, (Jawa Barat: PT. Arr Rad Pratama,2023). 1-9.','Muhammad Syakroni, “Manajemen Sumber Daya Manusia Dalam Meningkatkan Mutu Pendidikan di Madrasah”. Jawa Barat: PT. Arr Rad Pratama, 2023.'],
  ['Oemar Hamalik, Proses Belajar Mengajar (Jakarta: Bumi Aksara, 2020). 14.','Oemar Hamalik, Proses Belajar Mengajar. Jakarta: Bumi Aksara, 2020.'],
  ['Mohammad Syarif Sumantri, Strategi Pembelajaran: Teori dan Praktik di Tingkat Pendidikan Dasar. Jakarta: Rajagrafindo Persada, 2015. 210-215.','Mohammad Syarif Sumantri, Strategi Pembelajaran: Teori dan Praktik di Tingkat Pendidikan Dasar. Jakarta: Rajagrafindo Persada, 2015.'],
  ['Elfrianto dan Gusman Lesmana, Metodologi Penelitian Pendidikan. Medan: Umsu Press,2022. 144.','Elfrianto dan Gusman Lesmana, Metodologi Penelitian Pendidikan. Medan: Umsu Press, 2022.'],

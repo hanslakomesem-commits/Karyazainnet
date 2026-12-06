@@ -28,7 +28,7 @@ test('UI selects before generation and blocks missing masters, preserving manual
  assert.match(app,/setSelectedJournalId\(autoJournalId\)/);assert.match(app,/if\(templateBlock\)\{setErrorMsg/);assert.match(app,/verifyAdditionalJournalsReady\(\)/);
  assert.match(app,/Pilih manual/);assert.match(app,/onProgramChange=\{setProgramEvidence\}/);
  assert.match(uploader,/readCoverProgram\(extractedText\)/);assert.match(uploader,/disabled=\{isLoading \|\| uploadingFile \|\| !!templateBlock\}/);
- assert.match(app,/articleOutputPlan\(outputMode\)/);
+ assert.match(app,/articleOutputPlan\(outputMode,includeCover\)/);
 });
 
 test('unverified later metadata cannot silently select a journal; confirmed corrections can',()=>{

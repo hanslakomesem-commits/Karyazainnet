@@ -1,4 +1,4 @@
-import {formatBibliographyEntries} from './bibliographyFormat';
+import {formatBibliographyEntries,formatBibliographyEntry} from './bibliographyFormat';
 import type { JournalArticle } from '../types/journal';
 
 // Link 7 V6: match only final article citations against original bibliography.
@@ -66,7 +66,7 @@ export function syncArticleReferences(article:JournalArticle,source:string[]){
    primary.set(normalize(note.text),note.text.trim());
    continue;
   }
-  if(!ranks.length||ranks[0].s===ranks[1]?.s){unmatched.push('Footnote '+id+' belum memiliki pasangan daftar pustaka yang pasti.');unmatchedEvidence.push(note.id.replace(/_occ\d+$/,'')+':'+normalize(note.text));continue;}
+  if(!ranks.length||(ranks[0].s===ranks[1]?.s&&ranks.filter(r=>r.s===ranks[0].s).some(r=>normalize(formatBibliographyEntry(refs[r.i]))!==normalize(formatBibliographyEntry(refs[ranks[0].i]))))){unmatched.push('Footnote '+id+' belum memiliki pasangan daftar pustaka yang pasti.');unmatchedEvidence.push(note.id.replace(/_occ\d+$/,'')+':'+normalize(note.text));continue;}
   used.add(ranks[0].i);
  }
  // Author-year citations are allowed only in explicitly delimited citation syntax.

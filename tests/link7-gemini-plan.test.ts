@@ -73,3 +73,22 @@ test('V10 short exact title, author and year can match; uncertain title cannot',
  assert.deepEqual(syncArticleReferences(doc,refs).references,refs);
  assert.equal(syncArticleReferences({...doc,footnotes:[{...doc.footnotes[0],text:'Sari, Buku Lain (Bandung, 2021), 12.'}]},refs).references.length,0);
 });
+
+test('V11 source route retains valid IDs if optional boundary invalid; cold-start budget is bounded',async()=>{
+ const {readFileSync}=await import('node:fs');
+ const router=readFileSync(new URL('../server/journal7/router.ts',import.meta.url),'utf8');
+ const app=readFileSync(new URL('../src/journalConverter/App.tsx',import.meta.url),'utf8');
+ assert.match(router,/discussionStartId:validBoundary\?boundary:null/);
+ assert.match(router,/AbortSignal\.timeout\(75000\)/);
+ assert.match(app,/'Gemini Oregon',1,85000/);
+ assert.match(router,/router\.post\('\/translate-abstract-gemini',authorizeJournal7/);
+});
+test('V11 Gemini translates before local fallback and verifies source numbers',async()=>{
+ const fixture={...input('Pembahasan'),rawText:['ABSTRAK','Penelitian ini menggunakan sampel 12 peserta untuk menilai kegiatan literasi di kelas.','Kata Kunci: literasi',raw('Pembahasan')].join('\n\n')};
+ let called=0,localCalls=0;
+ const doc=await buildLink7LocalFallback(fixture,{geminiTranslate:async a=>{called++;assert.match(a.abstrakIndo,/12/);return {abstractEn:'This study uses a sample of 12 participants to assess classroom literacy activities.',keywordsEn:a.keywordsIndo.map(()=> 'literacy')};},translate:async()=>{localCalls++;throw Error('unexpected fallback')}});
+ assert.equal(called,1);assert.equal(localCalls,0);assert.equal(doc.article.translationEngine,'gemini');
+ assert.match(doc.article.abstract.abstrakEnglish,/12 participants/);
+ const invalid=await buildLink7LocalFallback(fixture,{geminiTranslate:async a=>({abstractEn:'This study uses a sample of 99 participants to assess classroom literacy activities.',keywordsEn:a.keywordsIndo.map(()=> 'literacy')}),translate:async a=>({abstractEn:'This study uses a sample of 12 participants to assess classroom literacy activities.',keywordsEn:a.keywordsIndo.map(()=> 'literacy')})});
+ assert.equal(invalid.article.translationEngine,'fallback');assert.doesNotMatch(invalid.article.abstract.abstrakEnglish,/99 participants/);
+});

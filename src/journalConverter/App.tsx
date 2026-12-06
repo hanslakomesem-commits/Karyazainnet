@@ -473,8 +473,9 @@ export default function App({ onGenerationStarted, onArticleComplete, onDownload
       setGenerationStatus({ stage: 2, percent: 50, message: 'Menyusun artikel dan mencocokkan referensi asli...' });
       const rendered = new WeakMap<JournalArticle, { word: Blob; pdf: Blob }>();
       const local = await buildLink7LocalFallback({...input,selectedModel:'local-link7'}, {
-        geminiPlan: async candidates => safeFetchJson('/api/journal7/gemini-oregon-plan', {method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({candidates})}, 'Gemini Oregon',1,35000),
+        geminiPlan: async candidates => safeFetchJson('/api/journal7/gemini-oregon-plan', {method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({candidates})}, 'Gemini Oregon',1,85000),
         allowMissingEnglish: articleMode === 'template' && findJournalMaster(selectedJournalId)?.abstractLanguage === 'id-only',
+        geminiTranslate: async a => safeFetchJson('/api/journal7/translate-abstract-gemini', {method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({abstractId:a.abstrakIndo,keywordsId:a.keywordsIndo})},'Terjemahan Gemini',1,40000),
         translate: async a => safeFetchJson('/api/journal7/translate-abstract-local', {
           method: 'POST', headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({ abstractId: a.abstrakIndo, keywordsId: a.keywordsIndo }),
@@ -863,7 +864,7 @@ export default function App({ onGenerationStarted, onArticleComplete, onDownload
           </div>
         )}
 
-        {article&&activeTab!=='upload'&&<div className="mb-3"><AiEngineIndicator engine={engineFromModel(article.selectedModel)} scope="Penyusunan artikel"/></div>}
+        {article&&activeTab!=='upload'&&<div className="mb-3"><AiEngineIndicator engine={engineFromModel(article.selectedModel)} scope="Penyusunan artikel"/>{article.translationEngine&&<AiEngineIndicator engine={article.translationEngine} scope="Abstrak Inggris"/>}</div>}
         {/* Tab 2: Journal Article Preview & Editor */}
         {activeTab === 'preview' && article && (
           <JournalPreview

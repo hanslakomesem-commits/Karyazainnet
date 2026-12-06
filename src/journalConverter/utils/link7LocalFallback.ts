@@ -1,5 +1,5 @@
 import {syncArticleReferences,assertSelectionDoesNotWorsenReferences} from './referenceSync';
-import {planOrLocal,type PlanningCandidate,type GeminiSelection} from './geminiPlan';
+import {planOrLocal,isEntitlementFailure,type PlanningCandidate,type GeminiSelection} from './geminiPlan';
 import {nextMeasuredBudgetScale,recoverLocalAbstract} from '../../lib/articleFallbackGuards';
 import {translateAbstractInParts,translateInBrowser,validateAbstractTranslation,type TranslationResult} from './localAbstractTranslation';
 import type {JournalArticle,JournalAbstract} from '../types/journal';
@@ -11,7 +11,7 @@ import { validateLocalMarkers } from '../../lib/hybridArticle';
 import { assertArticleBodyStructure } from '../../lib/articleStructureGuard';
 import type { SkripsiInput } from '../types/journal';
 const norm=(v:string)=>v.replace(/\s+/g,' ').trim().toLocaleLowerCase('id-ID');
-export async function buildLink7LocalFallback(input:SkripsiInput,options:{geminiPlan?:(candidates:PlanningCandidate[])=>Promise<unknown>;translate?:(a:JournalAbstract)=>Promise<TranslationResult>;measure?:(a:JournalArticle)=>Promise<number>;allowMissingEnglish?:boolean;status?:(m:string)=>void}={}){
+export async function buildLink7LocalFallback(input:SkripsiInput,options:{geminiPlan?:(candidates:PlanningCandidate[])=>Promise<unknown>;geminiTranslate?:(a:JournalAbstract)=>Promise<TranslationResult>;translate?:(a:JournalAbstract)=>Promise<TranslationResult>;measure?:(a:JournalArticle)=>Promise<number>;allowMissingEnglish?:boolean;status?:(m:string)=>void}={}){
  let source=input;
  const warnings:string[]=[];
  let preferredParagraphs:Record<string,Set<string>>|undefined;
@@ -77,13 +77,26 @@ export async function buildLink7LocalFallback(input:SkripsiInput,options:{gemini
  if(!geminiPriority&&!options.geminiPlan)warnings.push('MODE LOKAL — seluruh artikel disusun dari sumber asli tanpa Gemini.');
 
  let translation:TranslationResult|undefined;
+ let translationEngine:JournalArticle['translationEngine']=result.article.abstract.abstrakEnglish?.trim()?'source':undefined;
  if(result.article.abstract.abstrakIndo?.trim()&&!result.article.abstract.abstrakEnglish?.trim()&&!options.allowMissingEnglish){
-  options.status?.('Mencoba penerjemah cadangan untuk abstrak dan kata kunci...');
-  try{
-   try{translation=await translateInBrowser(result.article.abstract);validateAbstractTranslation(result.article.abstract,translation);}
-   catch{if(!options.translate)throw Error('Penerjemah cadangan belum tersedia.');translation=await translateAbstractInParts(result.article.abstract,options.translate);}
-   warnings.push('Abstract Inggris dan Keywords diterjemahkan dari abstrak asli melalui penerjemah cadangan. Periksa terjemahan sebelum publikasi.');
-  }catch(error){translation=undefined;warnings.push('Penerjemah cadangan belum berhasil: '+String((error as Error)?.message||error));}
+  if(options.geminiTranslate){
+   options.status?.('Gemini Oregon — menerjemahkan abstrak asli dan kata kunci...');
+   try{
+    const candidate=await options.geminiTranslate(result.article.abstract);
+    validateAbstractTranslation(result.article.abstract,candidate);
+    translation=candidate;translationEngine='gemini';
+    warnings.push('Abstract Inggris diterjemahkan Gemini dari abstrak asli dan angka diperiksa. Periksa makna sebelum publikasi.');
+   }catch(error){if(isEntitlementFailure(error))throw error;warnings.push('Terjemahan Gemini belum valid atau tidak tersedia; mencoba penerjemah lokal.');}
+  }
+  if(!translation){
+   options.status?.('Mencoba penerjemah cadangan untuk abstrak dan kata kunci...');
+   try{
+    try{const candidate=await translateInBrowser(result.article.abstract);validateAbstractTranslation(result.article.abstract,candidate);translation=candidate;}
+    catch{if(!options.translate)throw Error('Penerjemah cadangan belum tersedia.');translation=await translateAbstractInParts(result.article.abstract,options.translate);}
+    translationEngine='fallback';
+    warnings.push('Abstract Inggris dan Keywords diterjemahkan dari abstrak asli melalui penerjemah cadangan. Periksa terjemahan sebelum publikasi.');
+   }catch(error){if(isEntitlementFailure(error))throw error;translation=undefined;warnings.push('Penerjemah cadangan belum berhasil: '+String((error as Error)?.message||error));}
+  }
  }
  const applyTranslation=(a:JournalArticle)=>{
   if(translation){a.abstract.abstrakEnglish=translation.abstractEn;a.abstract.keywordsEnglish=translation.keywordsEn;}
@@ -97,7 +110,7 @@ export async function buildLink7LocalFallback(input:SkripsiInput,options:{gemini
   }
   const synced=syncArticleReferences(a,a.sourceBibliography||a.daftarPustaka);
   a.daftarPustaka=synced.references;
-  a.selectedModel=engine;
+  a.selectedModel=engine;a.translationEngine=translationEngine;
  };
  applyTranslation(result.article);
  let pageCount:number|null=null;

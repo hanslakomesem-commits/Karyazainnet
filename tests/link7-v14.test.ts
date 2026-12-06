@@ -45,3 +45,23 @@ test('V14 inverted author uses original note evidence',()=>{
  const note='Anastasia Suci Sukmawti, Dkk, Metode Penelitian Kuantitatif, (Jambi: PT. Sonpedia Publishing Indonesia, 2023), 38';
  assert.equal(formatBibliographyEntry(ref,note),'Sukmawati, Anastasia Suci, dkk. Metode Penelitian Kuantitatif, Jambi: PT. Sonpedia Publishing Indonesia, 2023.');
 });
+
+import {buildLink7LocalFallback} from '../src/journalConverter/utils/link7LocalFallback';
+test('V14 integration applies same structure to Gemini and local output, retains source note and metadata',async()=>{
+ const raw=['BAB I PENDAHULUAN','Penelitian ini membahas pelayanan dan kepuasan konsumen pada layanan televisi kabel.','B. Rumusan Masalah','Apakah Harga Berpengaruh Terhadap Kepuasan Konsumen?','Apakah Promosi Berpengaruh Terhadap Kepuasan Konsumen?','C. Tujuan Penelitian','Untuk Menganalisis Pengaruh Harga Terhadap Kepuasan Konsumen.','Untuk Menganalisis Pengaruh Promosi Terhadap Kepuasan Konsumen.','BAB III METODE PENELITIAN','Rancangan Penelitian','Penelitian ini menggunakan pendekatan kuantitatif dengan analisis regresi linier berganda.','Sampel','Data penelitian diperoleh dari 92 responden melalui kuesioner dan dokumentasi.','BAB IV HASIL PENELITIAN','Hasil penelitian menunjukkan harga tidak berpengaruh signifikan terhadap kepuasan konsumen.','PEMBAHASAN','Pengaruh Harga Terhadap Kepuasan Konsumen','Menurut teori pemasaran, harga adalah salah satu faktor dalam keputusan pembelian konsumen.[^1]','Hasil penelitian menunjukkan bahwa promosi berkaitan dengan kepuasan konsumen dalam penelitian ini.','BAB V PENUTUP','Harga tidak berpengaruh signifikan sedangkan promosi berpengaruh terhadap kepuasan konsumen.','DAFTAR PUSTAKA','Sari. Teori Pemasaran. Jakarta: Penerbit Nusantara, 2021.'].join('\n\n');
+ const input={rawText:raw,metadata:{judul:'Pengaruh Harga dan Promosi',nama:'Penulis',prodi:'EKONOMI SYARIAH',email:''},footnoteStyle:'custom_footnote' as const,sourceFootnotes:{'1':'Sari, Teori Pemasaran (Jakarta: Penerbit Nusantara, 2021), 12.'}};
+ const a=await buildLink7LocalFallback(input,{academicQuality:true,allowMissingEnglish:true});
+ const b=await buildLink7LocalFallback(input,{academicQuality:true,allowMissingEnglish:true,geminiPlan:async candidates=>({ids:[candidates[0].id]})});
+ for(const {article} of [a,b]){
+  assert.equal(article.metadata.prodi,'Ekonomi Syariah');
+  assert.doesNotMatch(article.pendahuluan,/\?/);
+  assert.match(article.pendahuluan,/Penelitian ini bertujuan untuk/);
+  assert.doesNotMatch(article.metode,/^Sampel$/m);
+  assert.match(article.metode,/92 responden/);
+  assert.doesNotMatch(article.pembahasan,/^Pengaruh Harga Terhadap Kepuasan Konsumen$/m);
+  assert.equal(article.footnotes.length,1);
+  assert.match(article.footnotes[0].text,/2021\), 12/);
+  assert.equal(article.daftarPustaka.length,1);
+ }
+ assert.equal(b.article.selectedModel,'local-hybrid-gemini-oregon');
+});

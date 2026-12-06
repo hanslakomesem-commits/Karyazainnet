@@ -36,13 +36,13 @@ const objective=(s:string)=>/^(?:\d+[.)]\s*)?untuk\s+(?:menganalisis|menganilis|
 const question=(s:string)=>/^(?:\d+[.)]\s*)?(?:apakah|bagaimana|mengapa|sejauh mana|apa)\s+.+\?\s*$/i.test(s);
 const lowerFirst=(s:string)=>s.replace(/^\p{L}/u,c=>c.toLocaleLowerCase('id-ID'));
 function sentenceCaseObjective(s:string){
- const t=s.replace(/^\d+[.)]\s*/,'').replace(/^untuk\s+/i,'').replace(/[.?!]+$/,'').replace(/^menganilis\b/i,'menganalisis');
+ const t=s.replace(/^\d+[.)]\s*/,'').replace(/^untuk\s+/i,'').replace(/[.?!]+$/,'');
  // The source uses Title Case for every word. Lowercase only ordinary words
  // in that case; preserve acronyms and the tail after a named organization.
  const org=t.search(/\b(?:PT\.|CV\.|UD\.|SDN\b|SMPN\b|SMAN\b|UIN\b|IAIN\b)/i);
  const start=org<0?t:t.slice(0,org),tail=org<0?'':t.slice(org);
  const titleCase=/^(?:[A-Z][a-z]+\s+){3}/.test(start);
- return (titleCase?start.replace(/\b[A-Z][a-z]+\b/g,w=>w.toLowerCase()):lowerFirst(start))+tail;
+ return (titleCase?start.replace(/\b[A-Z][a-z]+\b/g,w=>w.toLowerCase()):lowerFirst(start)).replace(/^menganilis\b/i,'menganalisis')+tail.replace(/^pt\./i,'PT.').replace(/^cv\./i,'CV.');
 }
 export function narrativeObjectives(text:string,italic?:JournalArticle['sourceItalicRanges']){
  const blocks=text.split(/\n\s*\n/).filter(x=>x.trim());

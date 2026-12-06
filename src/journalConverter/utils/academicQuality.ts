@@ -1,4 +1,4 @@
-import {academicSentences,removableArticleHeading} from './academicV14';
+import {academicSentences,removableArticleHeading,validateOrganizationNames} from './academicV14';
 import type {JournalArticle} from '../types/journal';
 import {JOURNAL_MASTER_CATALOG,findJournalMaster} from '../data/journalTemplatesCatalog';
 import {isSourceTable} from './sourceTable';
@@ -84,6 +84,7 @@ export function compactAbstract(text:string,range?:number[]|null){
  if(!keep.size||wordCount(output())>range[1])return fail('Bukti inti melebihi batas kata; pemadatan manual diperlukan.');
  for(let i=0;i<parts.length&&wordCount(output())<range[0];i++){if(keep.has(i))continue;keep.add(i);if(wordCount(output())>range[1])keep.delete(i);}
  if(wordCount(output())<range[0]||nums(text).join('|')!==nums(output()).join('|'))return fail('Abstrak tidak dapat dipadatkan tanpa kehilangan data.');
+ try{validateOrganizationNames(text,output());}catch{return fail('Nama perusahaan tidak boleh hilang saat abstrak dipadatkan.');}
  return {text:output(),changed:output()!==text,warning:''};
 }
 const spelling:Record<string,string>={stratei:'strategi',jenih:'jenis',kualitataif:'kualitatif',sikep:'sikap',soisal:'sosial',kesempatam:'kesempatan',kebupaten:'kabupaten',mengoprasikan:'mengoperasikan',koorporatif:'kooperatif',inquiri:'inkuiri',pelaksanakan:'pelaksanaan',fahami:'pahami'};

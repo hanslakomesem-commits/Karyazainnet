@@ -9,6 +9,8 @@ import { cleanSectionContent } from '../utils/textCleaner';
 interface JournalPreviewProps {
   article: JournalArticle;
   showWordDownload?:boolean;
+  exportError?:string;
+  manualAsset?:{url:string;filename:string}|null;
   onUpdateArticle: (updatedArticle: JournalArticle) => void;
   onDownloadDocx: () => void;
   onDownloadCoverCd?: () => void;
@@ -22,7 +24,7 @@ interface JournalPreviewProps {
 }
 
 export const JournalPreview: React.FC<JournalPreviewProps> = ({
-  article,actualPages,targetPages=16,showWordDownload=true,
+  article,actualPages,targetPages=16,showWordDownload=true,exportError,manualAsset,
   onUpdateArticle,
   onDownloadDocx,
   onDownloadCoverCd,
@@ -137,7 +139,7 @@ export const JournalPreview: React.FC<JournalPreviewProps> = ({
     <div className="max-w-6xl mx-auto py-8 px-4 sm:px-6 lg:px-8 space-y-6">
       
       {/* Top Controls Bar */}
-      <div className="bg-white rounded-2xl p-4 shadow-sm border border-slate-200/80 flex flex-col sm:flex-row items-center justify-between gap-4 sticky top-20 z-30">
+      <div className="bg-white rounded-2xl p-4 shadow-sm border border-slate-200/80 flex flex-col sm:flex-row items-center justify-between gap-4 relative z-10">
         <div className="flex flex-wrap items-center gap-2.5">
           <span className="inline-flex items-center space-x-1.5 bg-emerald-50 text-emerald-800 text-xs px-3 py-1 rounded-full font-bold border border-emerald-200/60">
             <Check className="w-3.5 h-3.5 text-emerald-600" />
@@ -201,6 +203,8 @@ export const JournalPreview: React.FC<JournalPreviewProps> = ({
         </div>
       </div>
 
+      {exportError&&<div role="alert" className="rounded-lg border border-red-300 bg-red-50 p-3 text-sm text-red-900 break-words">{exportError} Jangan membeli ulang; perbaiki kendala atau coba unduh kembali pada sesi ini.</div>}
+      {manualAsset&&<a href={manualAsset.url} download={manualAsset.filename} className="block rounded-xl bg-blue-700 text-white p-3 text-center text-sm font-bold">Simpan berkas langsung</a>}
       {/* Cover CD Synchronization Banner */}
       {onDownloadCoverCd&&<div className="bg-emerald-50 border border-emerald-200 rounded-2xl p-4 sm:p-5 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 shadow-xs">
         <div className="flex items-center space-x-3.5">

@@ -1,0 +1,19 @@
+import type {JournalArticle} from '../types/journal';
+import {checkDraftExportReferences} from './referenceSync';
+import {validateLocalMarkers} from '../../lib/hybridArticle';
+import {assertArticleBodyStructure} from '../../lib/articleStructureGuard';
+export function exportReadiness(article:JournalArticle,requireEnglish=true){
+ const warnings:string[]=[];
+ if(article.extractive){
+  const body={pendahuluan:article.pendahuluan,metode:article.metode,hasil:article.hasil,pembahasan:article.pembahasan,kesimpulan:article.kesimpulan};
+  validateLocalMarkers(body,article.footnotes);
+  assertArticleBodyStructure(body);
+  warnings.push(...checkDraftExportReferences(article));
+  const missing=Object.entries(body).filter(([,text])=>!text.trim()).map(([key])=>key);
+  if(missing.length)warnings.push('Bagian sumber belum lengkap: '+missing.join(', ')+'.');
+  if(!article.daftarPustaka.length)warnings.push('Daftar pustaka belum terverifikasi.');
+ }
+ if(!article.abstract.abstrakIndo?.trim()||!article.abstract.keywordsIndo?.length)warnings.push('Abstrak Indonesia atau kata kunci belum lengkap.');
+ if(requireEnglish&&(!article.abstract.abstrakEnglish?.trim()||!article.abstract.keywordsEnglish?.length))warnings.push('Abstract atau Keywords Inggris belum lengkap.');
+ return {draft:warnings.length>0,warnings};
+}

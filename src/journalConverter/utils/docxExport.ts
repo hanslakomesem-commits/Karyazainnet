@@ -35,7 +35,7 @@ function sanitizeXmlText(str: string | undefined | null): string {
  * WPS Office, LibreOffice, and Word Online).
  * Standard: Times New Roman 12pt, 1.5 Line Spacing, 3cm Margins, Native Page Footnotes.
  */
-export async function buildJournalDocx(article: JournalArticle, options:{allowMissingEnglish?:boolean}={}): Promise<Blob> {
+export async function buildJournalDocx(article: JournalArticle, options:{allowMissingEnglish?:boolean;draftWarnings?:string[]}={}): Promise<Blob> {
   article=cleanArticleResults(article);
   assertArticleBodyStructure(article);
   const {
@@ -326,6 +326,7 @@ export async function buildJournalDocx(article: JournalArticle, options:{allowMi
   // Build document body elements
   const docChildren: (Paragraph|Table)[] = [];
 
+  if(options.draftWarnings?.length)docChildren.push(new Paragraph({children:[new TextRun({text:'DRAF — PERLU PEMERIKSAAN SUMBER. '+options.draftWarnings.join(' '),bold:true,size:20,color:'92400E',font:'Times New Roman'})],spacing:{after:180}}));
   // 1. JUDUL ARTIKEL
   const judulClean = sanitizeXmlText(metadata?.judul || 'ARTIKEL ILMIAH');
   docChildren.push(

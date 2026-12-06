@@ -1,3 +1,4 @@
+import {exportReadiness} from './utils/exportReadiness';
 import {AiEngineIndicator,engineFromModel} from '../components/AiEngineIndicator';
 import {assertSyncedArticleReferences} from './utils/referenceSync';
 import {articleOutputPlan,matchesArticleOutput,type ArticleOutputMode} from './utils/outputMode';
@@ -43,6 +44,11 @@ export default function App({ onGenerationStarted, onArticleComplete, onDownload
   const [reviewRequired,setReviewRequired]=useState(false);
   const readyDownload=useRef<{blob:Blob;filename:string;revision:number}|null>(null);
   const [downloadConfirmed,setDownloadConfirmed]=useState(false);
+  const [manualAsset,setManualAsset]=useState<{url:string;filename:string}|null>(null);
+  const manualUrl=useRef<string|null>(null);
+  const clearManualAsset=()=>{if(manualUrl.current)URL.revokeObjectURL(manualUrl.current);manualUrl.current=null;setManualAsset(null);};
+  useEffect(()=>()=>{if(manualUrl.current)URL.revokeObjectURL(manualUrl.current);},[]);
+  const [exportError,setExportError]=useState('');
   const [confirmingDownload,setConfirmingDownload]=useState(false);
   const [confirmError,setConfirmError]=useState('');
   const confirmBusy=useRef(false);
@@ -61,8 +67,10 @@ export default function App({ onGenerationStarted, onArticleComplete, onDownload
     const revision=articleRevision.current;
     await verifyDownloadReservation();
     if(revision!==articleRevision.current)throw Error('Artikel berubah; buat ulang file terbaru.');
-    triggerBundleDownload(blob,filename);
+    // Retain validated bytes before asking the browser to dispatch a download.
     readyDownload.current={blob,filename,revision};
+    clearManualAsset();const url=URL.createObjectURL(blob);manualUrl.current=url;setManualAsset({url,filename});
+    triggerBundleDownload(blob,filename);
     requestedRevision.current=revision;
     setDownloadRequested(filename);
     setConfirmError('');
@@ -110,13 +118,10 @@ export default function App({ onGenerationStarted, onArticleComplete, onDownload
   const [templateWarnings, setTemplateWarnings] = useState<string[]>([]);
   const templateCache = useRef<{ key: string; blob: Blob } | null>(null);
 
+  const readiness=(a:JournalArticle)=>exportReadiness(a,articleMode!=='template'||findJournalMaster(selectedJournalId)?.abstractLanguage!=='id-only');
   const getArticleWord = async (readyArticle: JournalArticle): Promise<Blob> => {
-    if (readyArticle.extractive) {
-      assertSyncedArticleReferences(readyArticle);
-      const missing = missingArticleSections(readyArticle);
-      if (missing.length) throw new Error('Lengkapi bagian berikut dari sumber asli sebelum mengunduh: ' + missing.join(', ') + '.');
-    }
-    if (articleMode !== 'template') return buildJournalDocx(readyArticle);
+    const quality=readiness(readyArticle);
+    if (articleMode !== 'template') return buildJournalDocx(readyArticle,{draftWarnings:quality.warnings});
     if (!findJournalMaster(selectedJournalId)) throw new Error('Jurnal belum dipilih.');
     const key = selectedJournalId + ':' + journalTitleEn + ':' + JSON.stringify(readyArticle);
     if (templateCache.current?.key === key) return templateCache.current.blob;
@@ -328,11 +333,7 @@ export default function App({ onGenerationStarted, onArticleComplete, onDownload
         if(thesisPdfJob.current?.file===originalWord){setWordPairMessage('Menunggu konversi PDF skripsi selesai sebelum membuat PDF artikel...');await thesisPdfJob.current.promise;}
         setWordPairMessage('Penyusunan artikel selesai. Menyiapkan Word artikel dan Cover CD...');
         const measured = measuredArticle.current?.templateId === templateId && measuredArticle.current.article === readyArticle ? measuredArticle.current : null;
-        if(readyArticle.extractive){
-          assertSyncedArticleReferences(readyArticle);
-          const missing=missingArticleSections(readyArticle);
-          if(missing.length)throw Error('Bagian artikel belum lengkap: '+missing.join(', '));
-        }
+        readiness(readyArticle);
         const [word, cover] = await Promise.all([
           measured?.word ?? getArticleWord(readyArticle), buildCoverCdDocx(readyArticle),
         ]);
@@ -369,7 +370,7 @@ export default function App({ onGenerationStarted, onArticleComplete, onDownload
         { word: originalWord },
         setZipMessage,
         assets.word,
-        { thesisPdf: existingThesisPdf, articlePdf: assets.pdf, coverWord: assets.cover, lightCompression },
+        { thesisPdf: existingThesisPdf, articlePdf: assets.pdf, coverWord: assets.cover, lightCompression, draftArticle:readiness(readyArticle).draft },
       );
       setZipLayoutWarnings(layoutWarnings);
       setZipAutoFixed(n=>Math.max(n,fixedCount+autoFixedCount));
@@ -440,7 +441,7 @@ export default function App({ onGenerationStarted, onArticleComplete, onDownload
     // Starting a genuinely new generation opens a new transaction. Merely
     // opening the module or retrying the existing ZIP does not.
     onGenerationStarted?.();
-    articleRevision.current++;requestedRevision.current=-1;setActualPages(null);readyDownload.current=null;setReviewRequired(false);setSourceNoteEvidence(input.sourceFootnotes||{});
+    articleRevision.current++;requestedRevision.current=-1;setActualPages(null);clearManualAsset();setExportError('');readyDownload.current=null;setReviewRequired(false);setSourceNoteEvidence(input.sourceFootnotes||{});
     setSourceThesis({
       word: original?.name.toLowerCase().endsWith('.docx') ? original : null,
       pdf: original?.name.toLowerCase().endsWith('.pdf') ? original : null,
@@ -520,22 +521,19 @@ export default function App({ onGenerationStarted, onArticleComplete, onDownload
     if(outputModeRef.current!=='word'||wordBusy.current||zipBusy.current||confirmBusy.current)return false;
     wordBusy.current=true;
     const revision=articleRevision.current;
-    setIsDownloadingDocx(true);
+    setIsDownloadingDocx(true);setExportError('');
     setWordPairMessage('Menyiapkan artikel Word saja...');
     try {
       const formatted=await getArticleWord(ready);
       if(revision!==articleRevision.current)throw Error('Artikel berubah saat ekspor; unduh ulang.');
       const selected=articleMode==='template'?findJournalMaster(selectedJournalId):null;
-      const filename=selected&&selected.abstractLanguage!=='id-only'&&(!ready.abstract.abstrakEnglish?.trim()||!ready.abstract.keywordsEnglish?.length)
-        ? 'Draf_Artikel_'+selected.name.replace(/[^a-zA-Z0-9_-]+/g,'_')+'_'+makeSafeWordFileName(ready.metadata.nama)+'.docx'
-        : selected
-        ? 'Artikel_'+selected.name.replace(/[^a-zA-Z0-9_-]+/g,'_')+'_'+makeSafeWordFileName(ready.metadata.nama)+'.docx'
-        : 'Artikel_'+makeSafeWordFileName(ready.metadata.nama)+'.docx';
+      const prefix=readiness(ready).draft?'Draf_Artikel_':'Artikel_';
+      const filename=prefix+(selected?selected.name.replace(/[^a-zA-Z0-9_-]+/g,'_')+'_':'')+makeSafeWordFileName(ready.metadata.nama)+'.docx';
       await requestDownload(formatted,filename);
       setWordPairPhase('requested');setWordPairMessage('Unduhan artikel Word dimulai otomatis. Periksa folder Download.');return true;
     } catch (err: any) {
       console.error('Docx Export Error:', err);
-      setWordPairPhase('error');setWordPairMessage('Gagal mengunduh artikel Word: '+(err?.message||'Harap coba lagi.'));return false;
+      const message='Gagal mengunduh artikel Word: '+(err?.message||'Harap coba lagi.');setExportError(message);setWordPairPhase('error');setWordPairMessage(message);return false;
     } finally {
       wordBusy.current=false;setIsDownloadingDocx(false);
     }
@@ -600,7 +598,7 @@ export default function App({ onGenerationStarted, onArticleComplete, onDownload
 
   // Save edited section
   const invalidateExport=()=>{
-    articleRevision.current++;requestedRevision.current=-1;setDownloadRequested('');setDownloadConfirmed(false);setConfirmError('');setActualPages(null);readyDownload.current=null;zipReadyAssets.current=null;articleReadyAssets.current=null;measuredArticle.current=null;templateCache.current=null;setWordPairPhase('idle');setWordPairMessage('Artikel telah direvisi. Unduh ulang versi terbaru.');
+    articleRevision.current++;requestedRevision.current=-1;setDownloadRequested('');setDownloadConfirmed(false);setConfirmError('');setActualPages(null);clearManualAsset();setExportError('');readyDownload.current=null;zipReadyAssets.current=null;articleReadyAssets.current=null;measuredArticle.current=null;templateCache.current=null;setWordPairPhase('idle');setWordPairMessage('Artikel telah direvisi. Unduh ulang versi terbaru.');
   };
   const handleSaveSection = (sectionKey: string, newContent: string) => {
     if (!article||confirmBusy.current||zipBusy.current||isDownloadingDocx||downloadConfirmed) return;
@@ -706,8 +704,9 @@ export default function App({ onGenerationStarted, onArticleComplete, onDownload
               {confirmingDownload&&<p role="status" className="text-sm text-cyan-200">Menyimpan transaksi otomatis...</p>}
               {downloadConfirmed&&<p role="status" className="text-sm text-emerald-300">Transaksi selesai. Unduh ulang tersedia pada sesi ini.</p>}
             </div>
+            {downloadConfirmed&&manualAsset&&<a href={manualAsset.url} download={manualAsset.filename} className="mt-2 block rounded-lg bg-blue-700 text-white px-4 py-3 text-center font-bold text-sm">Simpan berkas langsung ({wordOnly?'Word':'ZIP'})</a>}
             {downloadRequested&&<p className="mt-2 text-xs text-cyan-200 break-words">Berkas yang diminta: {downloadRequested}</p>}
-            {reviewRequired&&<div className="mt-3 space-y-2 text-sm"><p>Catatan pemeriksaan sumber tersedia; tidak menghalangi unduhan. Periksa sebelum publikasi.</p><button type="button" onClick={()=>handleTabChange('footnotes')} className="rounded-lg border border-cyan-400 px-3 py-2 text-cyan-100">Periksa catatan kaki sumber</button></div>}
+            {reviewRequired&&<div className="mt-3 space-y-2 text-sm"><p>Catatan sumber tersedia. Jika belum lengkap, berkas diberi nama Draf. Kerusakan posisi footnote atau file tetap diblokir. Periksa sebelum publikasi.</p><button type="button" onClick={()=>handleTabChange('footnotes')} className="rounded-lg border border-cyan-400 px-3 py-2 text-cyan-100">Periksa catatan kaki sumber</button></div>}
             {!wordOnly&&!sourceThesis.word&&<label className="block mt-3 text-sm">Unggah Word skripsi asli untuk ZIP lengkap<input type="file" accept=".docx" onChange={e=>void handleThesisWordPick(e.target.files?.[0])} className="block mt-2 w-full text-xs"/></label>}
             {actualPages!==null&&<p className="mt-2 text-sm">Jumlah halaman PDF aktual: {actualPages}. {articleMode==='template'?'Periksa batas jurnal terpilih.':'Target artikel biasa: '+(lastGenerationInput.current?.targetLengthPages||16)+' halaman (tidak dipaksa dengan mengarang data).'}</p>}
             {confirmError&&<p className="mt-2 text-xs text-red-300">{confirmError}</p>}
@@ -873,6 +872,8 @@ export default function App({ onGenerationStarted, onArticleComplete, onDownload
             targetPages={lastGenerationInput.current?.targetLengthPages || 16}
             actualPages={actualPages}
             onDownloadDocx={handleDownloadDocx}
+            exportError={exportError||confirmError}
+            manualAsset={downloadConfirmed?manualAsset:null}
             showWordDownload={wordOnly}
             onDownloadCoverCd={wordOnly?undefined:handleDownloadCoverCd}
             onDownloadBundle={wordOnly?undefined:handleDownloadZip}

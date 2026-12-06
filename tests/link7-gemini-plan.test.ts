@@ -92,3 +92,18 @@ test('V11 Gemini translates before local fallback and verifies source numbers',a
  const invalid=await buildLink7LocalFallback(fixture,{geminiTranslate:async a=>({abstractEn:'This study uses a sample of 99 participants to assess classroom literacy activities.',keywordsEn:a.keywordsIndo.map(()=> 'literacy')}),translate:async a=>({abstractEn:'This study uses a sample of 12 participants to assess classroom literacy activities.',keywordsEn:a.keywordsIndo.map(()=> 'literacy')})});
  assert.equal(invalid.article.translationEngine,'fallback');assert.doesNotMatch(invalid.article.abstract.abstrakEnglish,/99 participants/);
 });
+
+import {exportReadiness} from '../src/journalConverter/utils/exportReadiness';
+import {buildJournalDocx} from '../src/journalConverter/utils/docxExport';
+import JSZip from 'jszip';
+test('V12 draft Word export retains native note with unresolved bibliography and labels draft',async()=>{
+ const d=await buildLink7LocalFallback(input('Pembahasan'),{allowMissingEnglish:true});
+ const q=exportReadiness(d.article,false);
+ assert.equal(q.draft,true);assert.ok(q.warnings.some(w=>w.includes('Footnote')));
+ const blob=await buildJournalDocx(d.article,{draftWarnings:q.warnings});
+ const zip=await JSZip.loadAsync(await blob.arrayBuffer());
+ const xml=await zip.file('word/document.xml')!.async('string');
+ const notes=await zip.file('word/footnotes.xml')!.async('string');
+ assert.match(xml,/DRAF/);assert.match(xml,/footnoteReference/);assert.match(notes,/Sari/);
+ assert.throws(()=>exportReadiness({...d.article,footnotes:[]},false),/catatan kaki/i);
+});

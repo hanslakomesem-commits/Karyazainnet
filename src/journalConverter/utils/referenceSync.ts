@@ -92,3 +92,12 @@ export function assertSelectionDoesNotWorsenReferences(baseline:JournalArticle,c
  if(after.unmatchedEvidence.some(key=>!known.has(key)))throw Error('Seleksi memperkenalkan rujukan sumber yang belum terverifikasi.');
  if(after.references.length!==candidate.daftarPustaka.length||after.references.some((r,i)=>r!==candidate.daftarPustaka[i]))throw Error('Daftar pustaka hasil seleksi tidak sinkron.');
 }
+
+// A draft may retain genuine source notes without an unambiguous bibliography match.
+// Never permit missing native note definitions or an altered/uncited bibliography.
+export function checkDraftExportReferences(article:JournalArticle):string[]{
+ const result=syncArticleReferences(article,article.sourceBibliography||article.daftarPustaka);
+ if(result.unmatchedEvidence.some(x=>x.startsWith('missing-marker:')))throw Error('Catatan kaki tidak memiliki sumber asli.');
+ if(result.references.length!==article.daftarPustaka.length||result.references.some((r,i)=>r!==article.daftarPustaka[i]))throw Error('Daftar pustaka tidak sesuai kutipan artikel. Susun ulang dari sumber asli.');
+ return result.unmatched;
+}

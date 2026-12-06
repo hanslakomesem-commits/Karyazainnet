@@ -79,10 +79,11 @@ async function handlePlan(req,res){
   const out=(cand.content?.parts||[]).filter(x=>!x.thought).map(x=>x.text||'').join('');
   const parsed=JSON.parse(out),ids=parsed.ids, allowed=new Set(c.map(x=>x.id));
   if(!Array.isArray(ids)||!ids.length||ids.length>35||ids.some(x=>!Number.isSafeInteger(x)||!allowed.has(x))||new Set(ids).size!==ids.length)throw Error('invalid plan');
-  console.log('[link7-plan] success; selected '+ids.length+' source IDs');
   const boundary=parsed.discussionStartId;
-  if(boundary!=null&&(!Number.isSafeInteger(boundary)||!c.some(x=>x.id===boundary&&x.section==='hasil'&&x.discussionBoundary===true)))return reply(res,503,{error:'Invalid discussion boundary'});
-  return reply(res,200,{ids,discussionStartId:boundary??null,model});
+  const validBoundary=Number.isSafeInteger(boundary)&&c.some(x=>x.id===boundary&&x.section==='hasil'&&x.discussionBoundary===true);
+  if(boundary!=null&&!validBoundary)console.log('[link7-plan] optional boundary ignored; source ID selection retained');
+  console.log('[link7-plan] success; selected '+ids.length+' source IDs');
+  return reply(res,200,{ids,discussionStartId:validBoundary?boundary:null,model});
  }catch{console.log('[link7-plan] failed or invalid response');if(!res.headersSent)reply(res,503,{error:'Gemini unavailable'});}
  finally{active--;}
 }

@@ -11,7 +11,7 @@ interface JournalPreviewProps {
   showWordDownload?:boolean;
   wordWithCover?:boolean;
   exportError?:string;
-  manualAsset?:{url:string;filename:string}|null;
+  manualAssets?:{url:string;filename:string}[];
   onUpdateArticle: (updatedArticle: JournalArticle) => void;
   onDownloadDocx: () => void;
   onDownloadCoverCd?: () => void;
@@ -25,7 +25,7 @@ interface JournalPreviewProps {
 }
 
 export const JournalPreview: React.FC<JournalPreviewProps> = ({
-  article,actualPages,targetPages=16,showWordDownload=true,wordWithCover=false,exportError,manualAsset,
+  article,actualPages,targetPages=16,showWordDownload=true,wordWithCover=false,exportError,manualAssets=[],
   onUpdateArticle,
   onDownloadDocx,
   onDownloadCoverCd,
@@ -175,7 +175,7 @@ export const JournalPreview: React.FC<JournalPreviewProps> = ({
             title="Unduh Naskah Artikel Ilmiah (.docx)"
           >
             <Download className="w-4 h-4" />
-            <span>{isDownloading ? 'Menyiapkan berkas...' : wordWithCover?'Download Artikel + Cover CD (.zip)':'Download (.docx)'}</span>
+            <span>{isDownloading ? 'Menyiapkan berkas...' : wordWithCover?'Download 2 Word':'Download (.docx)'}</span>
           </button>}
 
           {onDownloadCoverCd && (
@@ -205,7 +205,7 @@ export const JournalPreview: React.FC<JournalPreviewProps> = ({
       </div>
 
       {exportError&&<div role="alert" className="rounded-lg border border-red-300 bg-red-50 p-3 text-sm text-red-900 break-words">{exportError} Jangan membeli ulang; perbaiki kendala atau coba unduh kembali pada sesi ini.</div>}
-      {manualAsset&&<a href={manualAsset.url} download={manualAsset.filename} className="block rounded-xl bg-blue-700 text-white p-3 text-center text-sm font-bold">Simpan berkas langsung</a>}
+      {manualAssets.map(asset=><a key={asset.filename} href={asset.url} download={asset.filename} className="block rounded-xl bg-blue-700 text-white p-3 text-center text-sm font-bold break-all">Simpan {asset.filename}</a>)}
       {/* Cover CD Synchronization Banner */}
       {onDownloadCoverCd&&<div className="bg-emerald-50 border border-emerald-200 rounded-2xl p-4 sm:p-5 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 shadow-xs">
         <div className="flex items-center space-x-3.5">

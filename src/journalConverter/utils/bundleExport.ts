@@ -12,7 +12,17 @@ export async function buildJournalBundle(article: JournalArticle): Promise<{ blo
   return packArticleAndCover(articleBlob,coverBlob,`Artikel_Jurnal_${safeName(article.metadata.nama)}.docx`,article.metadata.nama);
 }
 
-// Use the already formatted article, not a second standard-format generation.
+// Validate both native DOCX files before dispatch or billing.
+export async function prepareArticleAndCoverFiles(articleWord:Blob,coverWord:Blob,articleFilename:string,studentName:string){
+ if(!articleWord.size||!coverWord.size||!/^(?:Draf_)?Artikel_[^/\\]+\.docx$/i.test(articleFilename))throw Error('Artikel atau Cover CD tidak valid.');
+ const assets=[{blob:articleWord,filename:articleFilename},{blob:coverWord,filename:'Cover_CD_'+safeName(studentName)+'.docx'}];
+ for(const {blob} of assets){
+  const doc=await JSZip.loadAsync(await blob.arrayBuffer());
+  if(!doc.file('word/document.xml')||!doc.file('[Content_Types].xml'))throw Error('Berkas Word artikel atau Cover CD tidak valid.');
+ }
+ return assets;
+}
+// Legacy explicit ZIP helper remains for other callers.
 export async function packArticleAndCover(articleWord:Blob,coverWord:Blob,articleFilename:string,studentName:string){
  if(!articleWord.size||!coverWord.size||!/^[^/\\]+\.docx$/i.test(articleFilename))throw Error('Artikel atau Cover CD tidak valid.');
  const zip=new JSZip(),name=safeName(studentName);

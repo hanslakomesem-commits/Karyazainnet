@@ -43,7 +43,7 @@ export const Header: React.FC<HeaderProps> = ({
                   ZAIN.NET <span className="text-blue-400">BUAT ARTIKEL</span>
                 </h1>
                 <span className="inline-flex items-center text-[11px] bg-blue-500/15 text-blue-300 border border-blue-500/20 px-2.5 py-0.5 rounded-full font-medium">
-                  {wordOnly?(wordWithCover?'Artikel + Cover CD (ZIP)':'Artikel Word (.docx)'):'Paket lengkap 5 file'}
+                  {wordOnly?(wordWithCover?'Artikel + Cover CD (2 Word)':'Artikel Word (.docx)'):'Paket lengkap 5 file'}
                 </span>
               </div>
               <p className="text-xs text-slate-400 hidden sm:block mt-0.5">

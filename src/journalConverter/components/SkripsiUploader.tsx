@@ -1146,7 +1146,7 @@ export const SkripsiUploader: React.FC<SkripsiUploaderProps> = ({
           )}
 
           {!coverProdi&&rawText.trim()&&templateBlock&&<button type="button" disabled={isLoading||uploadingFile||!metadata.prodi.trim()} onClick={()=>setProgramConfirmed(true)} className="mt-3 rounded-lg border border-slate-300 px-3 py-2 text-sm font-semibold">Konfirmasi prodi yang tertera pada formulir</button>}
-          {outputMode==='word'&&articleCover&&<p role="status" className="mt-3 rounded-lg bg-blue-50 border border-blue-200 p-3 text-sm text-blue-900">FEBI / Syariah: artikel Word dan Cover CD otomatis diunduh bersama dalam ZIP 2 file.</p>}
+          {outputMode==='word'&&articleCover&&<p role="status" className="mt-3 rounded-lg bg-blue-50 border border-blue-200 p-3 text-sm text-blue-900">FEBI / Syariah: artikel Word dan Cover CD otomatis diunduh sebagai dua file Word (.docx) terpisah.</p>}
           {templateSummary&&<p role="status" className="mt-3 rounded-lg bg-emerald-50 border border-emerald-200 p-3 text-sm text-emerald-900">{templateSummary}</p>}
           {templateBlock&&<p role="status" className="mt-3 rounded-lg bg-amber-50 border border-amber-200 p-3 text-sm text-amber-900">{templateBlock}</p>}
           {/* Submit Action */}

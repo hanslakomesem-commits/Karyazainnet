@@ -4,8 +4,8 @@ import JSZip from 'jszip';
 import {formatBibliographyEntry,formatBibliographyEntries} from '../src/journalConverter/utils/bibliographyFormat';
 import {syncArticleReferences,checkDraftExportReferences} from '../src/journalConverter/utils/referenceSync';
 import {requiresArticleCover} from '../src/journalConverter/utils/autoJournal';
-import {articleOutputPlan,matchesArticleOutput} from '../src/journalConverter/utils/outputMode';
-import {packArticleAndCover} from '../src/journalConverter/utils/bundleExport';
+import {articleOutputPlan,matchesArticleOutput,matchesArticleOutputs,dispatchArticleOutputs} from '../src/journalConverter/utils/outputMode';
+import {prepareArticleAndCoverFiles} from '../src/journalConverter/utils/bundleExport';
 test('book pinpoint pages removed, no changes to journal publication ranges or URLs',()=>{
  const pairs=[
  ['Muhammad Syakroni, “Manajemen Sumber Daya Manusia Dalam Meningkatkan Mutu Pendidikan di Madrasah”, (Jawa Barat: PT. Arr Rad Pratama,2023). 1-9.','Muhammad Syakroni, “Manajemen Sumber Daya Manusia Dalam Meningkatkan Mutu Pendidikan di Madrasah”. Jawa Barat: PT. Arr Rad Pratama, 2023.'],
@@ -34,16 +34,21 @@ test('faculty policy uses cover or known program, never a selected journal',()=>
  assert.equal(requiresArticleCover('SKRIPSI\nFAKULTAS TARBIYAH','HES'),false);
  assert.equal(requiresArticleCover('SKRIPSI\nABSTRAK\nFAKULTAS SYARIAH','PGMI'),false);
 });
-test('two-file package distinct from five-file package, retains formatted DOCX bytes',async()=>{
- const z=new JSZip();z.file('word/document.xml','<document>formatted</document>');const word=new Blob([await z.generateAsync({type:'uint8array'})]);
- const result=await packArticleAndCover(word,word,'Artikel_MUBTADI_Test.docx','Test');
- const zip=await JSZip.loadAsync(await result.blob.arrayBuffer());
- assert.deepEqual(Object.keys(zip.files).sort(),['Artikel_MUBTADI_Test.docx','Cover_CD_Test.docx']);
- assert.deepEqual(await zip.file('Artikel_MUBTADI_Test.docx')!.async('uint8array'),new Uint8Array(await word.arrayBuffer()));
- assert.equal(matchesArticleOutput('word',result.filename,true),true);
- assert.equal(matchesArticleOutput('word',result.filename),false);
- assert.equal(matchesArticleOutput('word','ZAINNET_Paket_Lengkap_Test.zip',true),false);
+test('two separate Word files retain formatted bytes; single file or ZIP rejected',async()=>{
+ const z=new JSZip();z.file('word/document.xml','<document>formatted</document>');z.file('[Content_Types].xml','<Types/>');const word=new Blob([await z.generateAsync({type:'uint8array'})]);
+ const assets=await prepareArticleAndCoverFiles(word,word,'Artikel_MUBTADI_Test.docx','Test');
+ assert.deepEqual(assets.map(a=>a.filename),['Artikel_MUBTADI_Test.docx','Cover_CD_Test.docx']);
+ assert.equal(assets[0].blob,word);
+ assert.equal(matchesArticleOutputs('word',assets.map(a=>a.filename),true),true);
+ assert.equal(matchesArticleOutputs('word',[assets[0].filename],true),false);
+ assert.equal(matchesArticleOutputs('word',['ZAINNET_Artikel_dan_Cover_CD_Test.zip'],true),false);
+ assert.equal(matchesArticleOutputs('word',[assets[1].filename,assets[1].filename],true),false);
+ assert.equal(matchesArticleOutput('word',assets[0].filename),true);
  assert.deepEqual(articleOutputPlan('word',true),{thesisPdf:false,articlePdf:false,coverCd:true,zip:false});
  assert.equal(articleOutputPlan('zip').zip,true);
- await assert.rejects(packArticleAndCover(word,new Blob([]),'Artikel_Test.docx','Test'));
+ const dispatched:string[]=[];
+ dispatchArticleOutputs(assets,(_,name)=>dispatched.push(name));
+ assert.deepEqual(dispatched,assets.map(a=>a.filename));
+ await assert.rejects(prepareArticleAndCoverFiles(word,new Blob([]),'Artikel_Test.docx','Test'));
+ await assert.rejects(prepareArticleAndCoverFiles(word,new Blob(['not a docx']),'Artikel_Test.docx','Test'));
 });

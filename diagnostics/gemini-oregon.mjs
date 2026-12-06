@@ -8,6 +8,7 @@ const report={version:2,slot:2,model,transport:'REST',state:key?'pending':'missi
 const server=http.createServer(async(req,res)=>{
  res.setHeader('Cache-Control','no-store');
  res.setHeader('Content-Type','application/json; charset=utf-8');
+ if(req.method==='POST'&&req.url==='/internal/ai/generate'){await handleGenerate(req,res);return;}
  if(req.method==='POST'&&req.url==='/internal/link7/plan'){await handlePlan(req,res);return;}
  if(req.method!=='GET'||!['/','/health'].includes(req.url)){res.writeHead(404);res.end(JSON.stringify({error:'Not found'}));return;}
  res.writeHead(200);res.end(JSON.stringify({service:'zainnet-gemini-diagnostic',status:'online',probe:report.state}));
@@ -81,5 +82,49 @@ async function handlePlan(req,res){
   console.log('[link7-plan] success; selected '+ids.length+' source IDs');
   return reply(res,200,{ids,model});
  }catch{console.log('[link7-plan] failed or invalid response');if(!res.headersSent)reply(res,503,{error:'Gemini unavailable'});}
+ finally{active--;}
+}
+
+// Fixed-model, authenticated backend-to-backend inference. No browser credentials,
+// arbitrary URLs, uploaded files on disk, or raw provider error logging.
+let generationWindow=0,generationCount=0;
+async function handleGenerate(req,res){
+ if(!secret||secret.length<32||!equal(req.headers.authorization||'','Bearer '+secret))return reply(res,401,{error:'Unauthorized'});
+ if(!key||Date.now()<blockedUntil||active>=2)return reply(res,503,{error:'Gemini unavailable'});
+ if(Date.now()-generationWindow>=60000){generationWindow=Date.now();generationCount=0;}
+ if(generationCount>=12)return reply(res,503,{error:'Gateway busy'});
+ active++;
+ try{
+  let size=0;const parts=[];
+  for await(const chunk of req){size+=chunk.length;if(size>6_000_000){reply(res,413,{error:'Payload too large'});return;}parts.push(chunk);}
+  const data=JSON.parse(Buffer.concat(parts).toString('utf8'));
+  const contents=data.contents;
+  if(!Array.isArray(contents)||!contents.length||contents.length>20)return reply(res,400,{error:'Invalid contents'});
+  const all=contents.flatMap(c=>Array.isArray(c?.parts)?c.parts:[null]);
+  if(all.length>50||all.some(p=>!p||!(typeof p.text==='string'&&p.text.length<=300000||p.inlineData&&['image/jpeg','image/png','image/webp','image/gif'].includes(p.inlineData.mimeType)&&typeof p.inlineData.data==='string'&&/^[A-Za-z0-9+/=]+$/.test(p.inlineData.data))))return reply(res,400,{error:'Invalid parts'});
+  if(contents.some(c=>!['user','model'].includes(c.role)||!Array.isArray(c.parts)))return reply(res,400,{error:'Invalid role'});
+  const config=data.generationConfig||{};
+  const allowed=['temperature','topP','topK','maxOutputTokens','responseMimeType','responseSchema','stopSequences'];
+  const generationConfig=Object.fromEntries(Object.entries(config).filter(([k])=>allowed.includes(k)));
+  generationConfig.maxOutputTokens=Math.max(1,Math.min(16384,Number(generationConfig.maxOutputTokens)||8192));
+  if(generationConfig.responseMimeType&&!['application/json','text/plain'].includes(generationConfig.responseMimeType))return reply(res,400,{error:'Invalid response format'});
+  const instruction=data.systemInstruction;
+  if(instruction!==undefined&&(!Array.isArray(instruction.parts)||instruction.parts.some(p=>typeof p?.text!=='string')||JSON.stringify(instruction).length>30000))return reply(res,400,{error:'Invalid instruction'});
+  generationCount++;
+  const response=await fetch('https://generativelanguage.googleapis.com/v1beta/models/'+model+':generateContent',{
+   method:'POST',redirect:'error',headers:{'Content-Type':'application/json','x-goog-api-key':key},
+   body:JSON.stringify({contents,generationConfig,...(instruction?{systemInstruction:instruction}:{})}),signal:AbortSignal.timeout(22000)
+  });
+  if(!response.ok){
+   if([400,401,403,429,503].includes(response.status))blockedUntil=Date.now()+(response.status===429?600000:60000);
+   console.log('[ai-gateway] provider HTTP '+response.status);
+   return reply(res,response.status===429?429:503,{error:'Gemini unavailable'});
+  }
+  const raw=await response.json(),candidate=raw.candidates?.[0];
+  const output=(candidate?.content?.parts||[]).filter(p=>!p.thought).map(p=>typeof p.text==='string'?p.text:'').join('');
+  if(candidate?.finishReason!=='STOP'||!output.trim())return reply(res,503,{error:'Incomplete Gemini response'});
+  console.log('[ai-gateway] success; output chars '+output.length);
+  return reply(res,200,{text:output,candidates:[{finishReason:'STOP',content:{role:'model',parts:[{text:output}]}}],model});
+ }catch{if(!res.headersSent)reply(res,503,{error:'Gemini unavailable'});}
  finally{active--;}
 }

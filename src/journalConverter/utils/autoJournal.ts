@@ -41,3 +41,10 @@ export function readCoverProgram(raw:string):string{
  }
  return found.size===1?[...found.values()][0]:'';
 }
+
+export function resolveAutoProgram(evidence:{prodi:string;coverProdi:string;hasSource:boolean;confirmed?:boolean}){
+ if(!evidence.hasSource)return null;
+ if(evidence.confirmed)return matchProgram(evidence.prodi);
+ const cover=matchProgram(evidence.coverProdi),current=matchProgram(evidence.prodi);
+ return cover&&current&&cover.prodi===current.prodi?cover:null;
+}

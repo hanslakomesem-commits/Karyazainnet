@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {matchProgram,readCoverProgram} from '../src/journalConverter/utils/autoJournal';
+import {matchProgram,readCoverProgram,resolveAutoProgram} from '../src/journalConverter/utils/autoJournal';
 import {JOURNAL_FACULTY_GROUPS,findJournalMaster} from '../src/journalConverter/data/journalTemplatesCatalog';
 import {readFileSync} from 'node:fs';
 test('all specific catalogue programs resolve to their declared master or explicit unavailable state',()=>{
@@ -29,4 +29,12 @@ test('UI selects before generation and blocks missing masters, preserving manual
  assert.match(app,/Pilih manual/);assert.match(app,/onProgramChange=\{setProgramEvidence\}/);
  assert.match(uploader,/readCoverProgram\(extractedText\)/);assert.match(uploader,/disabled=\{isLoading \|\| uploadingFile \|\| !!templateBlock\}/);
  assert.match(app,/articleOutputPlan\(outputMode\)/);
+});
+
+test('unverified later metadata cannot silently select a journal; confirmed corrections can',()=>{
+ assert.equal(resolveAutoProgram({prodi:'PGMI',coverProdi:'',hasSource:true}),null);
+ assert.equal(resolveAutoProgram({prodi:'PGMI',coverProdi:'PAI',hasSource:true}),null);
+ assert.equal(resolveAutoProgram({prodi:'PGMI',coverProdi:'Pendidikan Guru Madrasah Ibtidaiyah',hasSource:true})?.templateId,'mubtadi');
+ assert.equal(resolveAutoProgram({prodi:'PGMI',coverProdi:'',hasSource:true,confirmed:true})?.templateId,'mubtadi');
+ assert.equal(resolveAutoProgram({prodi:'PGMI',coverProdi:'PGMI',hasSource:false,confirmed:true}),null);
 });

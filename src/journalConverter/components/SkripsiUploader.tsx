@@ -13,7 +13,7 @@ import { detectResearchMethodology, MethodologyDetectionResult } from '../utils/
 
 interface SkripsiUploaderProps {
   outputMode:ArticleOutputMode;
-  onProgramChange?:(value:{prodi:string;coverProdi:string;hasSource:boolean})=>void;
+  onProgramChange?:(value:{prodi:string;coverProdi:string;hasSource:boolean;confirmed:boolean})=>void;
   templateBlock?:string;
   templateSummary?:string;
   onSubmit: (input: SkripsiInput) => void;
@@ -363,8 +363,9 @@ export const SkripsiUploader: React.FC<SkripsiUploaderProps> = ({
     instansi: '',
   });
 
+  const [programConfirmed,setProgramConfirmed]=useState(false);
   const coverProdi=useMemo(()=>readCoverProgram(rawText),[rawText]);
-  useEffect(()=>{onProgramChange?.({prodi:metadata.prodi||'',coverProdi,hasSource:!!rawText.trim()&&!uploadingFile});},[onProgramChange,metadata.prodi,coverProdi,rawText,uploadingFile]);
+  useEffect(()=>{onProgramChange?.({prodi:metadata.prodi||'',coverProdi,hasSource:!!rawText.trim()&&!uploadingFile,confirmed:programConfirmed});},[onProgramChange,metadata.prodi,coverProdi,rawText,uploadingFile,programConfirmed]);
   const [footnoteStyle, setFootnoteStyle] = useState<'custom_footnote' | 'chicago' | 'apa'>('custom_footnote');
   const [targetLengthPages, setTargetLengthPages] = useState<number>(16);
   const [detectedMethod, setDetectedMethod] = useState<MethodologyDetectionResult | null>(null);
@@ -372,7 +373,7 @@ export const SkripsiUploader: React.FC<SkripsiUploaderProps> = ({
 
   // Load sample skripsi
   const handleLoadSample = () => {
-    setRawText(SAMPLE_SKRIPSI.rawText);setSourceFootnotes({});
+    setProgramConfirmed(false);setRawText(SAMPLE_SKRIPSI.rawText);setSourceFootnotes({});
     setMetadata(SAMPLE_SKRIPSI.metadata);
     setSelectedFile(null);
     setUploadError(null);
@@ -417,7 +418,7 @@ export const SkripsiUploader: React.FC<SkripsiUploaderProps> = ({
     const file = e.target.files?.[0];
     if (!file || uploadingFile) return;
     e.target.value='';
-    setRawText('');setSourceFootnotes({});
+    setProgramConfirmed(false);setRawText('');setSourceFootnotes({});
     setDetectedMethod(null);
     setIsAutoExtractedName(false);
     setMetadata(prev=>({...prev,judul:'',judulEnglish:'',nama:'',nim:'',email:'',prodi:'',instansi:'',bulanTahun:''}));
@@ -741,7 +742,7 @@ export const SkripsiUploader: React.FC<SkripsiUploaderProps> = ({
                 value={rawText}
                 onChange={(e) => {
                   const val = e.target.value;
-                  setRawText(val);setSourceFootnotes({});setSelectedFile(null);
+                  setProgramConfirmed(false);setRawText(val);setSourceFootnotes({});setSelectedFile(null);
                   if (val.length > 80) {
                     const detected = detectResearchMethodology(val);
                     setDetectedMethod(detected);
@@ -939,7 +940,7 @@ export const SkripsiUploader: React.FC<SkripsiUploaderProps> = ({
               <input
                 type="text"
                 value={metadata.prodi}
-                onChange={(e) => setMetadata({ ...metadata, prodi: e.target.value })}
+                onChange={(e) => {setProgramConfirmed(true);setMetadata({ ...metadata, prodi: e.target.value });}}
                 placeholder="Contoh: Program Studi Manajemen Bisnis Digital"
                 className="w-full text-sm px-4 py-2.5 border border-slate-200 rounded-xl focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500 text-slate-900 bg-white transition-all shadow-sm"
                 required
@@ -1141,6 +1142,7 @@ export const SkripsiUploader: React.FC<SkripsiUploaderProps> = ({
             </div>
           )}
 
+          {!coverProdi&&rawText.trim()&&templateBlock&&<button type="button" disabled={isLoading||uploadingFile||!metadata.prodi.trim()} onClick={()=>setProgramConfirmed(true)} className="mt-3 rounded-lg border border-slate-300 px-3 py-2 text-sm font-semibold">Konfirmasi prodi yang tertera pada formulir</button>}
           {templateSummary&&<p role="status" className="mt-3 rounded-lg bg-emerald-50 border border-emerald-200 p-3 text-sm text-emerald-900">{templateSummary}</p>}
           {templateBlock&&<p role="status" className="mt-3 rounded-lg bg-amber-50 border border-amber-200 p-3 text-sm text-amber-900">{templateBlock}</p>}
           {/* Submit Action */}

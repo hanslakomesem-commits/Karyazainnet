@@ -65,3 +65,10 @@ test('V14 integration applies same structure to Gemini and local output, retains
  }
  assert.equal(b.article.selectedModel,'local-hybrid-gemini-oregon');
 });
+
+test('V14 identical values with different analytical meaning remain separate',()=>{
+ const t=encodeSourceTable([[{text:'Data',span:1}]]);
+ const a={pendahuluan:'',metode:'',hasil:['Tabel 4.1','Kelompok A',t,'Tabel 4.2','Kelompok B',t].join('\n\n'),pembahasan:'',kesimpulan:''} as any;
+ assert.equal(normalizeArticleTables(a).duplicates,0);assert.equal((a.hasil.match(/\[\[ZAIN_TABLE\]\]/g)||[]).length,2);
+ assert.equal(formatProgramName('TADRIS IPA'),'Tadris IPA');assert.equal(formatProgramName('ILMU AL-QURAN DAN TAFSIR'),'Ilmu Al-Quran dan Tafsir');
+});

@@ -4,7 +4,7 @@ const marker=(s:string)=>/\[\^\d+\]/.test(s);
 const cleanHeading=(s:string)=>s.trim().replace(/^(?:[A-Z][.)]|\d+(?:\.\d+)*[.)])\s+/i,'').replace(/[:.]$/,'');
 export function formatProgramName(prodi:string){
  const words=prodi.trim().replace(/^program studi\s+/i,'').split(/\s+/);
- return words.map(w=>/^(?:PAI|PGMI|PIAUD|PGSD|MPI|TBI|TPI|ES|PBS|HES|HKI|HTN|IAT|ILHA|MBS|AS|BKPI|TBIN|TIPA|TIPS|TM|PBA|KPI|UIN|IAIN|S1|S2|S3)$/i.test(w.replace(/^\(/,'').replace(/\)$/,''))?w.toUpperCase():/^(?:dan|di|dari|ke|untuk|dengan)$/i.test(w)?w.toLowerCase():w.toLocaleLowerCase('id-ID').replace(/^\p{L}/u,c=>c.toLocaleUpperCase('id-ID'))).join(' ');
+ return words.map(w=>/^(?:PAI|PGMI|PIAUD|PGSD|MPI|TBI|TPI|ES|PBS|HES|HKI|HTN|IAT|ILHA|MBS|AS|BKPI|TBIN|TIPA|TIPS|TM|PBA|KPI|IPA|IPS|UIN|IAIN|S1|S2|S3)$/i.test(w.replace(/^\(/,'').replace(/\)$/,''))?w.toUpperCase():/^(?:dan|di|dari|ke|untuk|dengan)$/i.test(w)?w.toLowerCase():(/[a-z]/.test(w)&&/[A-Z]/.test(w)?w:w.toLocaleLowerCase('id-ID').replace(/(^|[-(])\p{L}/gu,c=>c.toLocaleUpperCase('id-ID')))).join(' ');
 }
 // Abbreviations belong to the following name, not to a sentence boundary.
 export function academicSentences(text:string){
@@ -74,10 +74,13 @@ export function normalizeArticleTables(article:JournalArticle){
  // Never create dangling references in protected quotations or italic spans.
  const all=sections.flatMap(k=>article[k].split(/\n\s*\n/));
  if(all.some(s=>!isSourceTable(s)&&protectedBlock(s,article.sourceItalicRanges)&&/\bTabel\s+\d+(?:\.\d+)+\b/i.test(s)))return {renumbered:0,duplicates:0,protectedReferences:true};
- const map=new Map<string,string>(),seen=new Map<string,string>(),blocksBySection=new Map<string,string[]>();
+ const sourceNumbers=all.map(s=>caption.exec(s.trim())?.[1]).filter(Boolean);
+ if(new Set(sourceNumbers).size!==sourceNumbers.length||all.some(s=>/^Tabel\s+\d+(?:\s|$|:)/i.test(s.trim())))return {renumbered:0,duplicates:0,protectedReferences:true};
+ const map=new Map<string,string>(),blocksBySection=new Map<string,string[]>();
  let number=0,duplicates=0;
  for(const k of sections){
   const blocks=article[k].split(/\n\s*\n/);const out:string[]=[];
+  let priorTable:{encoded:string;number:string;label:string;index:number}|undefined;
   for(let i=0;i<blocks.length;i++){
    const block=blocks[i],m=caption.exec(block.trim());
    if(!m||protectedBlock(block,article.sourceItalicRanges)||map.has(m[1])){out.push(block);continue;}
@@ -86,9 +89,11 @@ export function normalizeArticleTables(article:JournalArticle){
    const table=blocks[tableIndex]||'';
    if(!isSourceTable(table)){out.push(block);continue;}
    // Only exact cell/geometry duplicates without citations can be merged.
-   const prior=!marker(table)?seen.get(table):undefined;
-   if(prior){map.set(m[1],prior);duplicates++;i=tableIndex;continue;}
-   const n=String(++number);map.set(m[1],n);if(!marker(table))seen.set(table,n);
+   const label=(m[2]+' '+(tableIndex===i+2?blocks[i+1]: '')).trim().toLowerCase();
+   const samePurpose=!!priorTable&&!!label&&!!priorTable.label&&(label===priorTable.label||(/regresi/.test(label)&&/\buji\s+t\b/i.test(priorTable.label))||(/regresi/.test(priorTable.label)&&/\buji\s+t\b/i.test(label)));
+   const noInterveningTable=!!priorTable&&!blocks.slice(priorTable.index+1,i).some(isSourceTable);
+   if(priorTable&&!marker(table)&&samePurpose&&noInterveningTable&&priorTable.encoded===table){map.set(m[1],priorTable.number);duplicates++;i=tableIndex;continue;}
+   const n=String(++number);map.set(m[1],n);priorTable={encoded:table,number:n,label,index:tableIndex};
    out.push(block); 
   }
   blocksBySection.set(k,out);

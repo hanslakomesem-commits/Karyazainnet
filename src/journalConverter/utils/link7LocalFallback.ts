@@ -1,3 +1,4 @@
+import {articleIntegrityWarnings,cleanInstitution} from './documentReconstruction';
 import {applyAcademicV14} from './academicV14';
 import {compactAbstract,correctAcademicSpelling,journalCompatibility} from './academicQuality';
 import {syncArticleReferences,assertSelectionDoesNotWorsenReferences} from './referenceSync';
@@ -22,7 +23,7 @@ export async function buildLink7LocalFallback(input:SkripsiInput,options:{academ
  if(input.originalFile?.name.toLowerCase().endsWith('.docx')){
   // Use actual native source and the Link6 analysis/selection, not its UI or checkout.
   const native=await extractDocxSource(input.originalFile);
-  source={...input,rawText:native.rawText,sourceFootnotes:native.sourceFootnotes};
+  source={...input,metadata:{...input.metadata,instansi:cleanInstitution(input.metadata.instansi||'')},rawText:native.rawText,sourceFootnotes:native.sourceFootnotes};
   nativeItalics=native.sourceItalicRanges;
   warnings.push(...native.tableWarnings);
   try{
@@ -47,7 +48,7 @@ export async function buildLink7LocalFallback(input:SkripsiInput,options:{academ
  let scale=1;
  const restoreUploadedAbstract=(candidate:ReturnType<typeof buildExtractiveArticle>)=>{
   if(!candidate.article.abstract.abstrakIndo.trim()||candidate.warnings.some(w=>w.startsWith('DRAF ABSTRAK INDONESIA'))){
-   const recovered=recoverLocalAbstract(input.rawText||'',input.metadata.nama,'abstrakIndo');
+   const recovered=recoverLocalAbstract(source.rawText||'',input.metadata.nama,'abstrakIndo');
    // Only use raw upload extraction for abstract, never to overwrite native note anchors.
    if(recovered.body&&!/\[\^\d+\]/.test(recovered.body)){
     candidate.article.abstract.abstrakIndo=recovered.body;
@@ -163,6 +164,7 @@ export async function buildLink7LocalFallback(input:SkripsiInput,options:{academ
  const finalReferences=syncArticleReferences(article,article.sourceBibliography||article.daftarPustaka);
  article.daftarPustaka=finalReferences.references;
  warnings.push(...finalReferences.unmatched);
+ if(options.academicQuality)warnings.push(...articleIntegrityWarnings(article));
  if(article.qualityEdits?.length)warnings.push('Koreksi ejaan terbatas: '+article.qualityEdits.join('; ')+'. Kutipan, angka, footnote dan judul pustaka tidak dikoreksi otomatis.');
  article.selectedModel=engine;
  const body={pendahuluan:article.pendahuluan,metode:article.metode,hasil:article.hasil,pembahasan:article.pembahasan,kesimpulan:article.kesimpulan};

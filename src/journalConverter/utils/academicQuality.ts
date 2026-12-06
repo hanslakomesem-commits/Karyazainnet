@@ -1,3 +1,4 @@
+import {interviewLead,verseLead} from './documentReconstruction';
 import {academicSentences,removableArticleHeading,validateOrganizationNames} from './academicV14';
 import type {JournalArticle} from '../types/journal';
 import {JOURNAL_MASTER_CATALOG,findJournalMaster} from '../data/journalTemplatesCatalog';
@@ -24,7 +25,7 @@ export function isThesisSubheading(s:string,section:string){
  if(section==='metode'&&removableArticleHeading(s,section))return true;
  const h=plain(s).replace(/[:.]$/,'');
  return section==='pendahuluan'&&/^(?:konteks penelitian|latar belakang(?: masalah)?|rumusan masalah|fokus penelitian|tujuan penelitian|manfaat penelitian|kegunaan penelitian)$/i.test(h)||
- section==='metode'&&/^(?:kehadiran peneliti|jenis dan pendekatan penelitian|pendekatan dan jenis penelitian|lokasi penelitian|sumber data|teknik pengumpulan data|teknik analisis data|pengecekan keabsahan data|keabsahan data|triangulasi(?: metode| sumber| teknik| waktu)?)$/i.test(h);
+ section==='metode'&&/^(?:kehadiran peneliti|jenis dan pendekatan penelitian|pendekatan dan jenis penelitian|lokasi penelitian|sumber data|(?:teknik|prosedur) pengumpulan data|sumber data primer|sumber data sekunder|teknik analisis data|pengecekan keabsahan data|keabsahan data|triangulasi(?: metode| sumber| teknik| waktu)?)$/i.test(h);
 }
 export const dependent=(s:string)=>/^(?:hal (?:tersebut|ini)|temuan (?:tersebut|ini)|hasil (?:tersebut|ini)|pernyataan (?:tersebut|ini))\b.{0,100}\b(?:sejalan|sesuai|selaras|mendukung|bertentangan|berbeda|konsisten)/i.test(s);
 export const theory=(s:string)=>marked(s)||/\b(?:menurut|teori|penelitian terdahulu|penelitian sebelumnya|literatur|konsep)\b/i.test(s);
@@ -86,6 +87,12 @@ export function recoverCoverage<T extends QualityBlock>(pool:T[],selected:T[],se
  if(section==='pembahasan')for(let i=1;i<pool.length;i++)if(keep.has(pool[i].sourceIndex)&&dependent(pool[i].text)){
  for(let j=i-1;j>=Math.max(0,i-4);j--){const prev=pool[j];if(topicHeading(prev.text)||prev.chapter!==pool[i].chapter)break;if(eligible(prev)&&!dependent(prev.text)&&theory(prev.text)){keep.add(prev.sourceIndex);break;}}
  }
+ // Preserve short source evidence adjacent to a selected lead-in.
+ for(let i=0;i<pool.length-1;i++)if(keep.has(pool[i].sourceIndex)&&pool[i+1].chapter===pool[i].chapter){
+  if(interviewLead(pool[i].text)&&/^[“"‘]/.test(pool[i+1].text))keep.add(pool[i+1].sourceIndex);
+  if(verseLead(pool[i].text)&&/\p{Script=Arabic}/u.test(pool[i+1].text)){keep.add(pool[i+1].sourceIndex);if(/^Artinya\s*:/i.test(pool[i+2]?.text||''))keep.add(pool[i+2].sourceIndex);}
+ }
+ if(section==='pembahasan')for(const pattern of [/\b(?:KHES|Kompilasi Hukum Ekonomi Syariah|pasal\s+\d+)\b/i,/\b(?:rukun|syarat)\s+(?:akad|jual beli)\b/i,/\b(?:gharar|tadlis|khiyar)\b/i,/\b(?:kerelaan|an.taradhin|keadilan|keterbukaan)\b/i])pick(prose.filter(b=>pattern.test(b.text)));
  return pool.filter((b,i)=>keep.has(b.sourceIndex)&&!isThesisSubheading(b.text,section)&&(!topicHeading(b.text)||pool.slice(i+1).some((n,j,rest)=>keep.has(n.sourceIndex)&&eligible(n)&&!rest.slice(0,j).some(x=>topicHeading(x.text)))));
 }
 const roles=[/\b(?:latar belakang|dilatarbelakangi|motivated|background|importance|penting)\b/i,/\b(?:bertujuan|tujuan|aims?|objective|purpose)\b/i,/\b(?:metode|method|approach|pendekatan|qualitative|quantitative|kualitatif|kuantitatif|data collection|pengumpulan data)\b/i,/\b(?:hasil penelitian|temuan|results?|findings?|showed|menunjukkan)\b/i,/\b(?:kesimpulan|conclusion|thus|therefore|dengan demikian|oleh karena itu)\b/i];
@@ -99,6 +106,9 @@ export function compactAbstract(text:string,range?:number[]|null){
  const keep=new Set<number>();for(const pattern of roles){const i=parts.findIndex(p=>pattern.test(p));if(i>=0)keep.add(i);}
  for(let i=0;i<parts.length;i++)if(nums(parts[i]).length||/\b(?:hasil penelitian|temuan|results?|findings?|inhibiting|supporting|penghambat|pendukung|tidak signifikan|not significant)\b/i.test(parts[i]))keep.add(i);
  for(const category of focusCategories(text)){const i=parts.findIndex(p=>focus[category].test(p));if(i>=0)keep.add(i);}
+ // Ordered findings are a single evidence chain, not independent sentences.
+ const results=parts.findIndex(p=>/\b(?:hasil penelitian|temuan penelitian|results?|findings?)\b/i.test(p));
+ if(results>=0&&parts.slice(results).some(p=>/\b(?:pertama|kedua|ketiga|first|second|third)\b/i.test(p)))for(let i=results;i<parts.length;i++)keep.add(i);
  const output=()=>parts.filter((_,i)=>keep.has(i)).join(' ');
  if(!keep.size||wordCount(output())>range[1])return fail('Bukti inti melebihi batas kata; pemadatan manual diperlukan.');
  for(let i=0;i<parts.length&&wordCount(output())<range[0];i++){if(keep.has(i))continue;keep.add(i);if(wordCount(output())>range[1])keep.delete(i);}

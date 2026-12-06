@@ -1,3 +1,4 @@
+import {samplePublicationMetadata} from './documentReconstruction';
 import {formatProgramName} from './academicV14';
 import {publicationPlaceholder} from './academicQuality';
 import {articleSourceTables,isSourceTable} from './sourceTable';
@@ -115,7 +116,7 @@ async function cleanPublicationMetadata(blob:Blob,journalId:string,hasEmail:bool
    const text=runs.map(n=>n.textContent||'').join('').trim();
    if(part==='front'&&/^(?:PENDAHULUAN|INTRODUCTION|METODE PENELITIAN)$/i.test(text))break;
    if(part==='front'&&hasEmail&&/^\*?Corresponding author/i.test(text))continue;
-   if(publicationPlaceholder(text,part,journalId)){for(const run of runs)run.textContent='';count++;changed=true;}
+   if(publicationPlaceholder(text,part,journalId)||samplePublicationMetadata(text,part,journalId)){for(const run of runs)run.textContent='';count++;changed=true;}
   }
   if(changed)zip.file(name,new XMLSerializer().serializeToString(doc));
  }
@@ -147,6 +148,8 @@ export async function buildTemplateArticleWord(
     const normalize=(s:string)=>s.replace(/\[\^\d+\]/g,'').normalize('NFKC').replace(/[^\p{L}\p{N},.%+-]/gu,'').toLowerCase();
     const textOf=(el:Element)=>Array.from(el.getElementsByTagNameNS(ns,'t')).map(n=>n.textContent||'').join('');
     const allText=normalize(textOf(doc.documentElement));
+    const expectedAbstracts=journal.abstractLanguage==='id-only'?[article.abstract.abstrakIndo]:journal.abstractLanguage==='en-only'?[article.abstract.abstrakEnglish]:[article.abstract.abstrakIndo,article.abstract.abstrakEnglish];
+    for(const abstract of expectedAbstracts)if(abstract?.trim()&&!allText.includes(normalize(abstract)))throw Error('Validasi template: abstrak lengkap tidak ditemukan; jangan unduh hasil terpotong.');
     const sections=[article.pendahuluan,article.metode,article.hasil,article.pembahasan,article.kesimpulan];
     for(const block of sections.flatMap(s=>s.split(/\n+/))){
       if(isSourceTable(block)||block.trim().split(/\s+/).length<7)continue;

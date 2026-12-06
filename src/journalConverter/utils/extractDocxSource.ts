@@ -1,3 +1,4 @@
+import {noteDefinition,reconstructLayout,type LayoutBlock} from './documentReconstruction';
 import {encodeSourceTable,respondentMatrix,type SourceTable} from './sourceTable';
 import JSZip from 'jszip';
 
@@ -65,6 +66,29 @@ export async function extractDocxSource(file: File): Promise<{
       default: throw Error('unsupported math operator');
     }
   };
+  const reconstructedNotes:Record<string,string>={};
+  const noteParagraphs=new Map<Element,string>();
+  const superscript=(el:Element)=>el.getElementsByTagNameNS(NS,'vertAlign')[0]?.getAttributeNS(NS,'val')==='superscript';
+  const runText=(el:Element)=>Array.from(el.getElementsByTagNameNS(NS,'t')).map(t=>t.textContent||'').join('');
+  const bodyParagraphs=Array.from(doc.getElementsByTagNameNS(NS,'body')[0]?.children||[]).filter(el=>el.namespaceURI===NS&&el.localName==='p');
+  if(!zip.file('word/footnotes.xml')){
+   const definitions=new Map<string,{p:Element;text:string}[]>();
+   const anchors=new Set<string>();
+   for(const p of bodyParagraphs){
+    const runs=Array.from(p.getElementsByTagNameNS(NS,'r')).filter(r=>runText(r).trim());
+    const first=runs[0];if(!first)continue;
+    const sizes=runs.map(r=>r.getElementsByTagNameNS(NS,'sz')[0]?.getAttributeNS(NS,'val')||'');
+    const found=superscript(first)?noteDefinition(runText(first),runText(p).trim(),sizes):null;
+    if(found){definitions.set(found.id,[...(definitions.get(found.id)||[]),{p,text:found.text}]);}
+    else for(const r of runs)if(superscript(r)&&/^[1-9]\d{0,3}$/.test(runText(r).trim()))anchors.add(runText(r).trim());
+   }
+   for(const [id,defs] of definitions)if(defs.length===1&&anchors.has(id)){reconstructedNotes[id]=defs[0].text;noteParagraphs.set(defs[0].p,id);}
+   if(Object.keys(reconstructedNotes).length>=2&&Object.keys(reconstructedNotes).length/Math.max(1,anchors.size)>=.6){
+    tableWarnings.push('V15: dokumen Word hasil konversi terdeteksi; '+Object.keys(reconstructedNotes).length+' definisi catatan kaki dicocokkan dengan superscript asli.');
+    const unresolved=[...anchors].filter(id=>!reconstructedNotes[id]);if(unresolved.length)tableWarnings.push('V15: '+unresolved.length+' superscript belum dapat dipastikan sebagai footnote; angka sumber dipertahankan untuk pemeriksaan.');
+   }else{for(const id of Object.keys(reconstructedNotes))delete reconstructedNotes[id];noteParagraphs.clear();}
+  }
+  const converted=noteParagraphs.size>0;
   const paragraphText = (p: Element, withMarkers: boolean, onText?: (text: string, italic: boolean) => void) => {
     const chunks: string[] = [];
     const append = (text: string, italic = false) => {
@@ -85,6 +109,10 @@ export async function extractDocxSource(file: File): Promise<{
       let italic = inheritedItalic;
       if (el.namespaceURI === NS) {
         if (['rPr', 'pPr', 'del', 'delText', 'moveFrom'].includes(el.localName)) return;
+        if(withMarkers&&converted&&el.localName==='r'&&superscript(el)){
+          const id=runText(el).trim();
+          if(reconstructedNotes[id]&&!noteParagraphs.has(p)){chunks.push('[^'+id+']');return;}
+        }
         if (el.localName === 'r' && onText) {
           const props = Array.from(el.children).find(child => child.namespaceURI === NS && child.localName === 'rPr');
           italic = !!props && Array.from(props.children).some(child => {
@@ -126,9 +154,20 @@ export async function extractDocxSource(file: File): Promise<{
   const direct=(el:Element,name:string)=>Array.from(el.children).filter(x=>x.namespaceURI===NS&&x.localName===name);
   const matrices = new Map<string, string>();
   const blocks:string[]=[];
+  const layout:LayoutBlock[]=[];
   const walkBody=(el:Element)=>{
     if(el.namespaceURI!==NS)return;
-    if(el.localName==='p'){const t=paragraphBlock(el);if(t)blocks.push(t);return;}
+    if(el.localName==='p'){
+      if(converted&&noteParagraphs.has(el)){layout.push({text:runText(el),noteId:noteParagraphs.get(el)});return;}
+      const t=paragraphBlock(el);
+      if(t){
+       blocks.push(t);
+       const style=el.getElementsByTagNameNS(NS,'pStyle')[0]?.getAttributeNS(NS,'val')||'';
+       const indent=el.getElementsByTagNameNS(NS,'ind')[0]?.getAttributeNS(NS,'firstLine');
+       layout.push({text:t,heading:/^Heading/i.test(style),firstLine:!!indent&&Number(indent)>0,page:converted&&/^\d{1,3}$/.test(t)});
+      }
+      return;
+    }
     if(el.localName==='tbl'){
       const rows:SourceTable=direct(el,'tr').map(tr=>direct(tr,'tc').map(tc=>{
         const props=direct(tc,'tcPr')[0];const span=props&&direct(props,'gridSpan')[0];
@@ -146,17 +185,19 @@ export async function extractDocxSource(file: File): Promise<{
             matrices.set(matrix.signature, matrix.variable);
           }
         }
-        blocks.push(encodeSourceTable(rows));
+        const encoded=encodeSourceTable(rows);blocks.push(encoded);layout.push({text:encoded});
       }
       return;
     }
     if(['sdt','sdtContent','customXml','ins'].includes(el.localName))Array.from(el.children).forEach(walkBody);
   };
   Array.from(body.children).forEach(walkBody);
-  const paragraphs=blocks.filter(Boolean);
+  const repaired=converted?reconstructLayout(layout):null;
+  const paragraphs=(repaired?repaired.blocks.map(b=>b.text):blocks).filter(Boolean);
+  if(repaired?.joins)tableWarnings.push('V15: '+repaired.joins+' sambungan paragraf/bukti dipulihkan dari tata letak asli.');
   if (!paragraphs.length) throw new Error('Dokumen Word tidak memuat teks yang bisa dibaca.');
 
-  const sourceFootnotes: Record<string, string> = {};
+  const sourceFootnotes: Record<string, string> = {...reconstructedNotes};
   const footnotesEntry = zip.file('word/footnotes.xml');
   if (footnotesEntry) {
     const notesDoc = await parseXml(footnotesEntry);
@@ -169,6 +210,7 @@ export async function extractDocxSource(file: File): Promise<{
       if (lines.length) sourceFootnotes[id] = lines.join('\n');
     }
   }
+  if(repaired){for(const value of paragraphs){const key=value.replace(/\[\^\d+\]/g,'').replace(/\s+/g,' ').trim();if(seen.has(key))continue;const ranges:Array<[number,number]>=[];for(const [part,spans] of seen){if(!spans?.length||part.length<4)continue;const pos=key.indexOf(part);if(pos>=0&&key.indexOf(part,pos+1)<0)for(const [a,b] of spans)ranges.push([pos+a,pos+b]);}if(ranges.length)seen.set(key,ranges.sort((a,b)=>a[0]-b[0]));}}
   const sourceItalicRanges = Object.fromEntries([...seen].filter((entry): entry is [string, Array<[number, number]>] => !!entry[1]?.length));
   return { rawText: paragraphs.join('\n\n'), sourceFootnotes, sourceItalicRanges,tableWarnings:[...new Set(tableWarnings)] };
 }

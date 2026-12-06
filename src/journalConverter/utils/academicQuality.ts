@@ -1,5 +1,5 @@
 import {interviewLead,verseLead,qualitativeTopic} from './documentReconstruction';
-import {academicSentences,removableArticleHeading,validateOrganizationNames} from './academicV14';
+import {academicSentences,removableArticleHeading,validateOrganizationNames,genericLiteratureLead} from './academicV14';
 import type {JournalArticle} from '../types/journal';
 import {JOURNAL_MASTER_CATALOG,findJournalMaster} from '../data/journalTemplatesCatalog';
 import {isSourceTable} from './sourceTable';
@@ -23,6 +23,7 @@ export function topicHeading(s:string){
 export function isThesisSubheading(s:string,section:string){
  if(marked(s)||isSourceTable(s))return false;
  if(section==='metode'&&removableArticleHeading(s,section))return true;
+ if(section==='pendahuluan'&&genericLiteratureLead(s))return true;
  const h=plain(s).replace(/[:.]$/,'');
  return section==='pendahuluan'&&/^(?:konteks penelitian|latar belakang(?: masalah)?|rumusan masalah|fokus penelitian|tujuan penelitian|manfaat penelitian|kegunaan penelitian)$/i.test(h)||
  section==='metode'&&/^(?:kehadiran peneliti|jenis dan pendekatan penelitian|pendekatan dan jenis penelitian|lokasi penelitian|sumber data|(?:teknik|prosedur) pengumpulan data|sumber data primer|sumber data sekunder|teknik analisis data|pengecekan keabsahan data|keabsahan data|triangulasi(?: metode| sumber| teknik| waktu)?)$/i.test(h);

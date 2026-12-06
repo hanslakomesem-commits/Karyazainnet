@@ -85,3 +85,47 @@ test('V15 converted DOCX XML end-to-end: original superscript notes become linke
  const {article}=buildExtractiveArticle({rawText:recovered.rawText,sourceFootnotes:recovered.sourceFootnotes,metadata:{judul:'Contoh',nama:'Anonim',prodi:'HES',email:''},footnoteStyle:'custom_footnote'},{academicQuality:true});
  assert.equal(article.footnotes.length,2);assert.equal(article.daftarPustaka.length,2);
 });
+
+import {genericLiteratureLead,applyAcademicV14,emptyObjectiveLead} from '../src/journalConverter/utils/academicV14';
+import {recoverCoverage} from '../src/journalConverter/utils/academicQuality';
+test('V15.2 remove generic literature review definition and dangling list intro, preserve actual prior findings',()=>{
+ const filler='Kajian terdahulu ialah penulusuran terhadap karya ilmiah yang pernah dilakukan oleh orang lain. Keberadaan kajian terdahulu ini bagaimana kemudian peneliti dapat membandingkan persamaan dan perbedaan karya ilmiah orang lain dengan karya ilmiah peneliti. Adapun penelitian terdahulu yang berkaitan dengan komunikasi organisasi sebagai berikut:';
+ const lead='Adapun penelitian terdahulu yang berkaitan dengan komunikasi organisasi sebagai berikut:';
+ const evidence='Penelitian terdahulu oleh penulis A menunjukkan bahwa komunikasi kelompok memperkuat koordinasi kerja.[^1]';
+ const gap='Perbedaan hasil penelitian mengenai komunikasi organisasi menunjukkan adanya research gap.';
+ const intro='Penelitian ini mengkaji praktik komunikasi dalam organisasi masyarakat.';
+ assert.equal(genericLiteratureLead(filler),true);
+ assert.equal(genericLiteratureLead(lead),true);
+ for(const text of [evidence,gap,filler+'[^2]',filler+' Penelitian Sari (2023).',filler+' Hasil penelitian menunjukkan perbedaan.'])assert.equal(genericLiteratureLead(text),false);
+ const a={metadata:{prodi:'KPI'},abstract:{abstrakIndo:''},pendahuluan:[intro,evidence,gap,filler,lead].join('\n\n'),metode:'Metode penelitian menggunakan wawancara.',hasil:'',pembahasan:'',kesimpulan:''} as any;
+ applyAcademicV14(a);
+ assert.equal(a.pendahuluan,[intro,evidence,gap].join('\n\n'));
+ const pool=[filler,evidence,gap].map((text,sourceIndex)=>({text,sourceIndex,chapter:1}));
+ assert.deepEqual(recoverCoverage(pool,[pool[0]],'pendahuluan').map(b=>b.sourceIndex),[1,2]);
+});
+test('V15.2 Meyarsa alternating sample issue labels removed only outside manuscript body',()=>{
+ for(const volume of [1,18]){
+ const text='Meyarsa: Jurnal Ilmu Komunikasi dan Dakwah, '+volume+' (1), 2023: 1-25';
+ assert.equal(samplePublicationMetadata(text,'footer','meyarsa'),true);
+ assert.equal(samplePublicationMetadata(text,'front','meyarsa'),false);
+ }
+ assert.equal(samplePublicationMetadata('Meyarsa: Jurnal Ilmu Komunikasi dan Dakwah','footer','meyarsa'),false);
+});
+
+test('V15.3 anonymous MUBTADI revision: five red labels removed without losing research prose or source notes',()=>{
+ const empty1='Berdasarkan batasan masalah dan fokus, maka masalah yang diteliti dapat dirumuskan sebagai berikut:';
+ const empty2='Berdasarkan rumusan masalah di atas, maka tujuan penelitian ini adalah:';
+ const empty3='Kajian penelitian terdahulu merupakan penjelasan singkat tentang hasil penelitian yang telah dilakukan oleh peneliti sebelumnya yang berkaitan dengan topik yang akan dikaji. Tujuannya untuk memastikan bahwa penelitian ini bukan merupakan pengulangan dari penelitian yang sudah ada. Adapun kajian terdahulu yang dijadikan rujukan adalah sebagai berikut:';
+ const title='Strategi Guru Dalam Mengatasi Kebosanan Belajar Siswa di Sekolah Contoh';
+ const intro='Penelitian ini mengkaji strategi pembelajaran dan faktor pelaksanaannya.[^1]';
+ const result='Berdasarkan hasil observasi, guru menggunakan metode yang bervariasi untuk meningkatkan partisipasi siswa dalam pembelajaran.[^2]';
+ const analysis='Hal ini relevan dengan pendapat yang dikemukakan oleh penulis tentang pentingnya keterlibatan siswa dalam proses belajar.[^3]';
+ const advice='Penelitian ini diharapkan menjadi referensi bagi peneliti selanjutnya yang ingin mengkaji tema serupa.';
+ const a={metadata:{judul:title,prodi:'PGMI'},abstract:{abstrakIndo:''},pendahuluan:[intro,empty1,empty2,empty3].join('\n\n'),metode:'Penelitian ini menggunakan wawancara.',hasil:['1. '+title+'.',result].join('\n\n'),pembahasan:['1. '+title,analysis,'Faktor pendukung dan penghambat pembelajaran','Guru dan siswa berperan dalam penerapan strategi belajar di kelas.'].join('\n\n'),kesimpulan:['Hasil penelitian menunjukkan strategi pembelajaran bervariasi.','SARAN','4. Bagi Peneliti Selanjutnya',advice].join('\n\n')} as any;
+ assert.equal(emptyObjectiveLead(empty1),true);assert.equal(emptyObjectiveLead(empty2),true);assert.equal(genericLiteratureLead(empty3),true);
+ applyAcademicV14(a);
+ assert.equal(a.pendahuluan,intro);assert.equal(a.hasil,result);assert.ok(a.pembahasan.startsWith(analysis));assert.match(a.pembahasan,/Faktor pendukung dan penghambat/);
+ assert.match(a.kesimpulan,/SARAN/);assert.match(a.kesimpulan,/Penelitian ini diharapkan/);assert.doesNotMatch(a.kesimpulan,/4\. Bagi/);
+ assert.deepEqual([a.pendahuluan,a.hasil,a.pembahasan].join(' ').match(/\[\^\d+\]/g),['[^1]','[^2]','[^3]']);
+ assert.equal(emptyObjectiveLead(empty1+'[^1]'),false);assert.equal(genericLiteratureLead(empty3+' Hasil studi menunjukkan temuan baru.'),false);
+});

@@ -24,11 +24,25 @@ export function validateOrganizationNames(source:string,target:string){
  if(names.length&&names.some(n=>!norm.includes(n)))throw Error('Nama perusahaan dari abstrak asli tidak lengkap pada terjemahan.');
  if(names.length&&/\bPT\.\s*(?:This|The|In|It|Data|Research|Meanwhile|Simultaneously|$)/i.test(target))throw Error('Nama perusahaan pada terjemahan terpotong setelah PT.');
 }
+// A thesis-style definition of literature review is not a comparison of studies.
+ // Preserve every paragraph with citation anchors, concrete findings or research gaps.
+export function genericLiteratureLead(s:string){
+ if(marker(s)||isSourceTable(s))return false;
+ const t=s.trim().replace(/\s+/g,' ');
+ // A second common definition mentions "hasil penelitian" without giving any
+ // actual results. Match only the entire generic passage, not mixed evidence.
+ if(/^(?:kajian (?:penelitian )?terdahulu|penelitian terdahulu)\s+(?:merupakan|adalah|ialah)\s+penjelasan singkat tentang hasil penelitian yang telah dilakukan oleh peneliti sebelumnya yang berkaitan dengan topik yang akan dikaji[.]\s+Tujuannya untuk memastikan bahwa penelitian ini bukan merupakan pengulangan dari penelitian yang sudah ada[.]\s+Adapun kajian terdahulu yang dijadikan rujukan adalah sebagai berikut\s*[:.]?$/i.test(t))return true;
+ if(/\b(?:18|19|20)\d{2}\b|https?:\/\/|\b10\.\d{4,9}\/|\b(?:hasil penelitian|hasil studi|temuan|menemukan|menunjukkan|menyimpulkan|research gap|kesenjangan penelitian|belum diteliti|belum banyak|belum dikaji|inkonsistensi|ketidakkonsistenan|perbedaan hasil|sejalan dengan|bertentangan dengan|signifikan|responden|informan|sampel)\b/i.test(t))return false;
+ const definition=/^(?:(?:kajian|penelitian|studi|tinjauan|telaah)\s+(?:penelitian\s+)?terdahulu|kajian pustaka)\s+(?:ialah|adalah|merupakan|yaitu)\s+(?:suatu\s+|proses\s+)?(?:pen[eu]lusuran|penelusuran|pencarian|pengkajian|kajian|telaah)\b/i.test(t);
+ const genericComparison=/\b(?:karya ilmiah|penelitian)\s+(?:(?:yang\s+)?(?:pernah|telah|sudah)\s+)?(?:dilakukan|dibuat|ditulis)\b/i.test(t)&&/\b(?:orang lain|peneliti lain|sebelumnya)\b/i.test(t);
+ const dangling=/^(?:adapun\s+)?(?:kajian|penelitian|studi|tinjauan)\s+(?:penelitian\s+)?terdahulu\b.{0,420}\b(?:sebagai berikut|berikut ini)\s*[:：.]?$/i.test(t)&&!/[.!?]\s+(?!(?:Adapun|Keberadaan)\b)/.test(t);
+ return (definition&&genericComparison)||dangling;
+}
 export function removableArticleHeading(s:string,section:string){
  if(marker(s)||isSourceTable(s))return false;
  const h=cleanHeading(s);
  if(section==='metode')return /^(?:rancangan penelitian|sampel|populasi(?: dan sampel)?|instrumen penelitian|uji kualitas data|pengumpulan data|analisis data)$/i.test(h);
- if(section==='pendahuluan')return /^(?:asumsi penelitian|kajian penelitian terdahulu)$/i.test(h);
+ if(section==='pendahuluan')return /^(?:asumsi penelitian|kajian penelitian terdahulu)$/i.test(h)||genericLiteratureLead(s);
  return false;
 }
 // Latest approved article keeps the discussion subtopics, unlike the previous red-marked draft.
@@ -116,13 +130,47 @@ export function normalizeArticleTables(article:JournalArticle){
 export function formatStatNotation(s:string){
  return s.replace(/\b([tF])_(hitung|tabel)\b/gi,'$1 $2').replace(/\bR\^2\b/g,'R²');
 }
+export function emptyObjectiveLead(s:string){
+ const t=s.trim().replace(/\s+/g,' ');
+ return /^(?:berdasarkan (?:batasan masalah dan fokus|rumusan masalah di atas|latar belakang di atas|fokus penelitian|rumusan masalah),?\s*maka\s+(?:masalah yang diteliti dapat dirumuskan|rumusan masalah(?: penelitian ini)? (?:adalah|dirumuskan)|tujuan penelitian ini adalah)(?:\s+sebagai berikut)?|(?:rumusan masalah|tujuan penelitian)(?: dalam penelitian ini)?(?: adalah)?\s+sebagai berikut)\s*[:：.]?$/i.test(t);
+}
+const titleKey=(s:string)=>cleanHeading(s).normalize('NFKC').toLowerCase().replace(/[^\p{L}\p{N}]+/gu,' ').trim();
+export function cleanRedundantThesisLabels(article:JournalArticle){
+ let removed=0;
+ const title=titleKey(article.metadata.judul||'');
+ for(const k of ['hasil','pembahasan'] as const){
+  const blocks=article[k].split(/\n\s*\n/);
+  article[k]=blocks.filter((b,i)=>{
+   if(protectedBlock(b,article.sourceItalicRanges)||!title||title.split(' ').length<5||titleKey(b)!==title)return true;
+   // Preserve distinct research focus headings; only remove exact repetition
+   // of article title with substantive prose already following it.
+   if(!blocks[i+1]||blocks[i+1].trim().split(/\s+/).length<12)return true;
+   removed++;return false;
+  }).join('\n\n');
+ }
+ const blocks=article.kesimpulan.split(/\n\s*\n/);
+ let advice=false;
+ article.kesimpulan=blocks.filter((b,i)=>{
+  if(/^SARAN\s*[:.]?$/i.test(b.trim()))advice=true;
+  if(!advice||protectedBlock(b,article.sourceItalicRanges))return true;
+  const h=cleanHeading(b).toLowerCase(),next=blocks[i+1]||'';
+  if(/^bagi peneliti (?:selanjutnya|berikutnya)$/i.test(h)&&/\bpeneliti (?:selanjutnya|berikutnya)\b/i.test(next)&&next.trim().split(/\s+/).length>=8){removed++;return false;}
+  return true;
+ }).join('\n\n');
+ return removed;
+}
 export function applyAcademicV14(article:JournalArticle){
  const warnings:string[]=[];
  article.metadata={...article.metadata,prodi:formatProgramName(article.metadata.prodi||'')};
  const narrative=narrativeObjectives(article.pendahuluan,article.sourceItalicRanges,article.abstract.abstrakIndo);
  article.pendahuluan=narrative.text;
+ const introBlocks=article.pendahuluan.split(/\n\s*\n/);
+ const cleanIntro=introBlocks.filter(b=>protectedBlock(b,article.sourceItalicRanges)||!(genericLiteratureLead(b)||emptyObjectiveLead(b)));
+ if(cleanIntro.length<introBlocks.length){article.pendahuluan=cleanIntro.join('\n\n');warnings.push('V15.2: pengantar kosong rumusan, tujuan atau kajian terdahulu dihapus.');}
  if(narrative.changed)warnings.push('V14.3: daftar rumusan/tujuan skripsi dihilangkan; tujuan yang belum tercakup dipertahankan dalam narasi.');
  for(const k of ['pendahuluan','metode','pembahasan'] as const)article[k]=article[k].split(/\n\s*\n/).filter(s=>protectedBlock(s,article.sourceItalicRanges)||!removableArticleHeading(s,k)).join('\n\n');
+ const redundant=cleanRedundantThesisLabels(article);
+ if(redundant)warnings.push('V15.3: '+redundant+' label skripsi yang berulang dihilangkan; isi dan saran tetap dipertahankan.');
  // Keep numbered discussion topics only if their own source prose follows.
  const blocks=article.pembahasan.split(/\n\s*\n/);let ordinal=0;
  article.pembahasan=blocks.flatMap((b,i)=>{

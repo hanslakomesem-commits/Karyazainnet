@@ -48,6 +48,8 @@ export function articleIntegrityWarnings(article:{pendahuluan:string;metode:stri
 }
 export function samplePublicationMetadata(text:string,part:'header'|'footer'|'front',journalId:string){
  const t=text.trim();
+ // Meyarsa's master has different sample issue strings on alternating pages.
+ if(part!=='front'&&journalId.toLowerCase()==='meyarsa'&&/^Meyarsa\s*:\s*Jurnal Ilmu Komunikasi dan Dakwah\s*,\s*\d+\s*\(\d+\)\s*,\s*(?:19|20)\d{2}\s*:\s*\d+\s*[-–]\s*\d+$/i.test(t))return true;
  if(/^DOI\s*:\s*(?:https?:\/\/\S+|10\.\d{4,9}\/\S+)$/i.test(t))return true;
  if(/^(?:email\s+koresproden|email\s+koresponden|corresponding author(?: email)?|e-?mail)\s*:\s*(?:address@mail\.ac\.id|email@example\.com|author@example\.com)$/i.test(t))return true;
  if(/^Copyright\s*(?:\(c\)|©)\s*(?:19|20)\d{2}\s+by\b/i.test(t))return true;

@@ -1,3 +1,4 @@
+import {AiEngineIndicator,engineFromModel,type AiEngine} from '../../components/AiEngineIndicator';
 import React, { useState } from 'react';
 import { FileText, X, Check, Sparkles, Filter, Loader2 } from 'lucide-react';
 
@@ -14,6 +15,7 @@ export const WordFilterModal: React.FC<WordFilterModalProps> = ({
 }) => {
   const [inputText, setInputText] = useState('');
   const [filteredNames, setFilteredNames] = useState<string[]>([]);
+  const [engine,setEngine]=useState<AiEngine|null>(null);
   const [isAiLoading, setIsAiLoading] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
 
@@ -23,7 +25,7 @@ export const WordFilterModal: React.FC<WordFilterModalProps> = ({
   const handleLocalFilter = () => {
     if (!inputText.trim()) return;
 
-    setErrorMessage(null);
+    setErrorMessage(null);setEngine(null);setFilteredNames([]);
     const lines = inputText.split(/\r?\n/);
     const result: string[] = [];
 
@@ -52,7 +54,7 @@ export const WordFilterModal: React.FC<WordFilterModalProps> = ({
     if (result.length === 0) {
       setErrorMessage('Tidak ditemukan nama yang valid setelah penyaringan.');
     } else {
-      setFilteredNames(result);
+      setFilteredNames(result);setEngine('local');
     }
   };
 
@@ -61,7 +63,7 @@ export const WordFilterModal: React.FC<WordFilterModalProps> = ({
     if (!inputText.trim()) return;
 
     setIsAiLoading(true);
-    setErrorMessage(null);
+    setErrorMessage(null);setEngine(null);setFilteredNames([]);
 
     try {
       const response = await fetch('/api/clean-word-text', {
@@ -75,7 +77,7 @@ export const WordFilterModal: React.FC<WordFilterModalProps> = ({
         throw new Error(data.error || 'Gagal memproses dengan AI');
       }
 
-      setFilteredNames(data.names || []);
+      setFilteredNames(data.names || []);setEngine(data.names?.length?engineFromModel(data.modelUsed||data.method):null);
     } catch (err: any) {
       setErrorMessage(err.message || 'Gagal menyaring teks. Coba gunakan Penyaringan Cepat.');
     } finally {
@@ -87,7 +89,7 @@ export const WordFilterModal: React.FC<WordFilterModalProps> = ({
     if (filteredNames.length === 0) return;
     onApplyNames(filteredNames, mode);
     setInputText('');
-    setFilteredNames([]);
+    setFilteredNames([]);setEngine(null);
     onClose();
   };
 
@@ -189,6 +191,7 @@ export const WordFilterModal: React.FC<WordFilterModalProps> = ({
                 </span>
               </div>
 
+              {engine&&<AiEngineIndicator engine={engine} scope="Penyaringan nama"/>}
               <div className="max-h-44 overflow-y-auto space-y-1 text-xs pr-1">
                 {filteredNames.map((name, idx) => (
                   <div

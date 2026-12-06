@@ -7,7 +7,8 @@ const b=(text:string,sourceIndex:number,advice=false)=>({text,sourceIndex,chapte
 test('V13 01 recommendation respects selected master and PGMI topic',()=>{assert.match(journalCompatibility('Pendidikan Guru Madrasah Ibtidaiyah','iqtishadia','Strategi guru mengatasi kebosanan siswa'),/MUBTADI/);assert.equal(journalCompatibility('PGMI','mubtadi','Strategi guru'),'');});
 test('V13 02 abstract retains exact sentences and figures; impossible limit is warning',()=>{
  const source='This study is motivated by the importance of learning in primary schools. This study aims to identify strategies used by teachers. The method uses interviews with 12 students in the school. The results show increased student participation during classroom activities. The school has various rooms and many different kinds of furniture that are used on different days. The conclusion emphasizes the value of classroom engagement.';
- const r=compactAbstract(source,[40,65]);assert.equal(r.changed,true);assert.match(r.text,/12 students/);assert.doesNotMatch(r.text,/furniture/);
+ assert.equal(compactAbstract(source,[40,65]).changed,false);
+ const r=compactAbstract(source,[40,60]);assert.equal(r.changed,true);assert.match(r.text,/12 students/);assert.doesNotMatch(r.text,/furniture/);
  assert.equal(compactAbstract(source,[10,15]).changed,false);
 });
 test('V13 03 removes thesis headings but not notes',()=>{assert.equal(isThesisSubheading('C. Tujuan Penelitian','pendahuluan'),true);assert.equal(isThesisSubheading('2. Triangulasi Metode','metode'),true);assert.equal(isThesisSubheading('C. Tujuan Penelitian[^4]','pendahuluan'),false);});
@@ -40,4 +41,20 @@ test('V13 14 metadata placeholders only, 15 actual render for Word and ZIP',()=>
  assert.equal(publicationPlaceholder('10.1905/iqtishadia.v6i1.1234','front','iqtishadia'),false);
  assert.equal(publicationPlaceholder('Vol. 10 No. 2 December 2024','front','iqtishadia'),false);
  const app=readFileSync(new URL('../src/journalConverter/App.tsx',import.meta.url),'utf8');assert.match(app,/measure: async candidate/);assert.match(app,/PDFDocument\.load\(await pdf\.arrayBuffer\(\)\)/);assert.match(app,/getArticleWord\(candidate\)/);assert.match(app,/geminiPlan:/);assert.match(app,/geminiTranslate:/);
+});
+
+import {buildExtractiveArticle,assertArticleFromSource} from '../src/journalConverter/utils/extractiveArticle';
+test('V13 integration: source-only article retains both objectives, method categories, native evidence and recommendation',()=>{
+ const a='Penelitian ini mengkaji strategi guru untuk mengatasi kebosanan siswa pada kegiatan pembelajaran di sekolah.';
+ const theory='Menurut teori pembelajaran, media yang sesuai dengan karakter siswa dapat mendukung keterlibatan selama pembelajaran.[^1]';
+ const observation='Hasil observasi menunjukkan guru menggunakan media pembelajaran yang sesuai untuk meningkatkan perhatian siswa.[^2]';
+ const analysis='Hal tersebut sangat sejalan dengan hasil penelitian mengenai penerapan strategi guru di sekolah dasar.';
+ const raw=['BAB I PENDAHULUAN',a,'C. Tujuan Penelitian','Untuk mengetahui strategi guru dalam mengatasi kebosanan belajar siswa.','Untuk mengetahui faktor penghambat pelaksanaan strategi pembelajaran guru.','BAB III METODE PENELITIAN','Penelitian ini menggunakan pendekatan kualitatif deskriptif untuk mengkaji kegiatan belajar siswa.','B. Lokasi Penelitian','Penelitian dilakukan di sekolah dasar pada lokasi penelitian yang telah ditentukan.','Sumber data terdiri atas kepala sekolah, guru dan siswa kelas tiga.','Data dikumpulkan melalui wawancara, observasi dan dokumentasi kegiatan pembelajaran.','Analisis data dilakukan melalui reduksi data, penyajian data dan penarikan kesimpulan.','Keabsahan data diperiksa menggunakan triangulasi sumber pada temuan penelitian.','2. Triangulasi Metode','BAB IV HASIL PENELITIAN',observation,'Faktor penghambat mencakup keterbatasan komputer dan waktu belajar yang tersedia.','PEMBAHASAN',theory,analysis,'BAB V PENUTUP','Strategi pembelajaran yang bervariasi diterapkan guru dalam kegiatan pembelajaran di kelas.','SARAN','Guru diharapkan meningkatkan kreativitas dalam merancang pembelajaran yang menarik dan menyenangkan.','DAFTAR PUSTAKA','Sari. Media Pembelajaran. Bandung: Penerbit Nusantara, 2021.'].join('\n\n');
+ const sourceFootnotes={'1':'Sari, Media Pembelajaran (Bandung: Penerbit Nusantara, 2021), 12.','2':'Hasil Observasi Di SDN Contoh (6 Juni 2026).'};
+ const {article}=buildExtractiveArticle({rawText:raw,metadata:{judul:'Strategi Guru',nama:'Penulis',prodi:'PGMI',email:''},footnoteStyle:'custom_footnote',targetLengthPages:8,sourceFootnotes},{academicQuality:true});
+ assert.match(article.pendahuluan,/Untuk mengetahui faktor penghambat/);assert.doesNotMatch(article.pendahuluan,/C\. Tujuan Penelitian/);
+ assert.equal(methodCoverage(article.metode).length,6);assert.doesNotMatch(article.metode,/2\. Triangulasi Metode/);
+ assert.match(article.hasil,/Hasil observasi/);assert.match(article.pembahasan,/Menurut teori pembelajaran/);assert.match(article.kesimpulan,/Guru diharapkan/);
+ assert.ok(article.footnotes.some(n=>n.text.includes('Hasil Observasi')));assert.equal(article.daftarPustaka.length,1);
+ assert.doesNotThrow(()=>assertArticleFromSource(article,raw,sourceFootnotes));
 });

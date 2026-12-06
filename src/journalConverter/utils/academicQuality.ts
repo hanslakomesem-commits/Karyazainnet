@@ -52,11 +52,14 @@ export function recoverCoverage<T extends QualityBlock>(pool:T[],selected:T[],se
  }
  if(['hasil','pembahasan','kesimpulan'].includes(section)){
  for(const category of focusCategories(prose.map(b=>b.text).join(' ')))pick(prose.filter(b=>focus[category].test(b.text)));
- if(section==='hasil')pick(prose.filter(b=>field(b.text)));
+ if(section==='hasil'){
+  pick(prose.filter(b=>field(b.text)));
+  for(const pattern of [/\bwawancara\b/i,/\bobservasi\b/i,/\bdokumentasi\b/i])pick(prose.filter(b=>field(b.text)&&pattern.test(b.text)));
+ }
  if(section==='kesimpulan'){pick(prose.filter(b=>!b.advice));pick(prose.filter(b=>b.advice));}
  for(let i=0;i<pool.length;i++)if(topicHeading(pool[i].text)){
  let end=i+1;while(end<pool.length&&!topicHeading(pool[end].text))end++;
- const candidates=pool.slice(i+1,end).filter(eligible);if(candidates.length){pick(candidates);if(candidates.some(b=>keep.has(b.sourceIndex)))keep.add(pool[i].sourceIndex);}
+ const candidates=pool.slice(i+1,end).filter(eligible);if(candidates.length){pick(candidates);if(section==='pembahasan')pick(candidates.filter(b=>theory(b.text)&&!dependent(b.text)));if(section==='hasil')pick(candidates.filter(b=>field(b.text)));if(candidates.some(b=>keep.has(b.sourceIndex)))keep.add(pool[i].sourceIndex);}
  }
  }
  if(section==='pembahasan')for(let i=1;i<pool.length;i++)if(keep.has(pool[i].sourceIndex)&&dependent(pool[i].text)){

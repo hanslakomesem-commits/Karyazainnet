@@ -107,6 +107,11 @@ export async function buildLink7LocalFallback(input:SkripsiInput,options:{academ
    }catch(error){if(isEntitlementFailure(error))throw error;translation=undefined;warnings.push('Penerjemah cadangan belum berhasil: '+String((error as Error)?.message||error));}
   }
  }
+ if(translation&&options.academicQuality&&options.abstractWords){
+  const compact=compactAbstract(translation.abstractEn,options.abstractWords);
+  if(compact.changed){translation={...translation,abstractEn:compact.text};warnings.push('Terjemahan abstrak dipadatkan sesuai batas kata jurnal dengan mempertahankan angka.');}
+  if(compact.warning)warnings.push('Abstract Inggris: '+compact.warning);
+ }
  const applyTranslation=(a:JournalArticle)=>{
   if(translation){a.abstract.abstrakEnglish=translation.abstractEn;a.abstract.keywordsEnglish=translation.keywordsEn;}
   if(nativeItalics){

@@ -91,6 +91,7 @@
    <p id="dummyAbstractStatus" class="micro-note" role="status" aria-live="polite">Belum ada abstrak.</p>
    <p class="micro-note"><b>Penting:</b> PDF scan tanpa teks dan dokumen yang tidak memiliki pemisah paragraf perlu dikoreksi manual. Periksa semua paragraf dan posisi teks sebelum mencetak 100%.</p>
   </section>
+  <div id="ocrEngineResult" role="status" class="batch-note hidden" style="font-weight:700;margin:8px 0;overflow-wrap:anywhere"></div>
   <div id="ocrWarnings" class="warnings hidden"></div>
   <div class="editor-actions"><button type="button" class="btn btn-success" id="approveOrder">✓ Tandai data sudah diperiksa</button><button type="button" class="btn btn-outline" id="fillExample">Isi Contoh Untuk Tes</button><button type="button" class="btn btn-quiet" id="resetForm">Kosongkan isian aktif</button></div>
  </section>
@@ -174,7 +175,7 @@
   });
 </script>
 <script type="module">
-import('./app.js?v=local1').catch(error=>{
+import('./app.js?v=engine11').catch(error=>{
  const notice=document.getElementById('notice');
  if(notice){notice.className='notice error';notice.textContent='Gagal memuat aplikasi V4.59: '+String(error?.stack||error?.message||error);}
  window.__zainnetAppBooted=true;

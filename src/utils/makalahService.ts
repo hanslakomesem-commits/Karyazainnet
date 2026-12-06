@@ -350,6 +350,7 @@ export async function analyzeMakalahWithAI(rawText: string, htmlContent: string,
       author: 'Tim Penulis Mahasiswa',
       institution: '',
       readingTimeMinutes: Math.max(3, Math.ceil(wordCount / 200)),
+      method: 'client_heuristic',
       formattedHtml: htmlContent || `<p class="text-black leading-relaxed">${rawText.replace(/\n/g, '<br/>')}</p>`
     };
   }

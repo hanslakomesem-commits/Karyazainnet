@@ -1,3 +1,4 @@
+import {AiEngineIndicator,type AiEngine} from '../../components/AiEngineIndicator';
 import {readNamesFromPhoto} from '../utils/namePhotoOcr';
 import React, { useState, useRef } from 'react';
 import { Camera, Upload, Sparkles, Loader2, CheckCircle2, Image as ImageIcon, X, PlusCircle } from 'lucide-react';
@@ -13,6 +14,7 @@ export const IntegratedPhotoDropzone: React.FC<IntegratedPhotoDropzoneProps> = (
 }) => {
   const [isProcessing, setIsProcessing] = useState(false);
   const [lastScannedCount, setLastScannedCount] = useState<number | null>(null);
+  const [engine,setEngine]=useState<AiEngine|null>(null);
   const [previewThumbnail, setPreviewThumbnail] = useState<string | null>(null);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [detectedList, setDetectedList] = useState<string[]>([]);
@@ -31,7 +33,7 @@ export const IntegratedPhotoDropzone: React.FC<IntegratedPhotoDropzoneProps> = (
 
     setErrorMessage(null);
     setIsProcessing(true);
-    setLastScannedCount(null);
+    setLastScannedCount(null);setEngine(null);
 
     const reader = new FileReader();
     reader.onload = async (e) => {
@@ -43,6 +45,7 @@ export const IntegratedPhotoDropzone: React.FC<IntegratedPhotoDropzoneProps> = (
         const names=result.names;
         if(result.local)setErrorMessage('Gemini gagal; OCR lokal digunakan. Periksa ejaan semua nama sebelum mencetak.');
         setDetectedList(names);
+        setEngine(result.local?'fallback':'gemini');
         setLastScannedCount(names.length);
 
         // LANGSUNG MASUKKAN KE KOTAK NAMA SECARA OTOMATIS
@@ -78,7 +81,7 @@ export const IntegratedPhotoDropzone: React.FC<IntegratedPhotoDropzoneProps> = (
   const handleClearPreview = () => {
     setPreviewThumbnail(null);
     setDetectedList([]);
-    setLastScannedCount(null);
+    setLastScannedCount(null);setEngine(null);
     setErrorMessage(null);
   };
 
@@ -240,6 +243,7 @@ export const IntegratedPhotoDropzone: React.FC<IntegratedPhotoDropzoneProps> = (
       )}
 
       {/* Success Notification Bar */}
+      {engine&&<AiEngineIndicator engine={engine} scope="OCR nama tamu"/>}
       {lastScannedCount !== null && lastScannedCount > 0 && (
         <div className="bg-emerald-50 border border-emerald-200 text-emerald-900 px-3.5 py-2.5 rounded-lg flex flex-wrap items-center justify-between gap-2 text-xs">
           <div className="flex items-center gap-2">

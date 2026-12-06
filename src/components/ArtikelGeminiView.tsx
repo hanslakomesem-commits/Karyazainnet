@@ -1,3 +1,4 @@
+import {AiEngineIndicator,engineFromModel} from './AiEngineIndicator';
 import { link6NoteWarnings } from '../lib/link6Quality';
 import { assertNoMisplacedAbstract } from '../lib/articleStructureGuard';
 import React, { useState, useRef, useMemo } from 'react';
@@ -116,6 +117,7 @@ export function ArtikelGeminiView({ onBackToHome, onExportComplete, isStandalone
   // English abstract state
   const translationCache = useRef<{ source: string; result: TranslateAbstractResult } | null>(null);
   const [englishParagraphCount, setEnglishParagraphCount] = useState(0);
+  const [translationModel,setTranslationModel]=useState<string|undefined>();
   const [isTidying, setIsTidying] = useState<boolean>(false);
   const [isTidyingAll, setIsTidyingAll] = useState<boolean>(false);
   const [tidiedSections, setTidiedSections] = useState<Record<string, boolean>>({});
@@ -193,7 +195,7 @@ export function ArtikelGeminiView({ onBackToHome, onExportComplete, isStandalone
     setPlan(null);
     setBlob(null);
     translationCache.current = null;
-    setEnglishParagraphCount(0);
+    setEnglishParagraphCount(0);setTranslationModel(undefined);
     setTidiedSections({});
     setMsg({ text: `File "${f.name}" siap dianalisis dengan Layanan Akademik ZAIN.NET.`, type: 'ok' });
   };
@@ -235,7 +237,7 @@ export function ArtikelGeminiView({ onBackToHome, onExportComplete, isStandalone
   const exportWithMaster = async (word: Blob, d: ParsedDoc, a: any, p: ArticlePlan) => {
     validateLink6Plan(p);
     for(const sec of p.sections)if(sec.id!=='abstract'&&sec.id!=='biblio')assertNoMisplacedAbstract(sec.items.map(it=>itemText(d,it)).join('\n'),sec.title);
-    setEnglishParagraphCount(0);
+    setEnglishParagraphCount(0);setTranslationModel(undefined);
     if (!journal) return { word, templateId: '', warnings: [] };
     const abs = extractAbstractSource(d, p);
     let english: TranslateAbstractResult | undefined;
@@ -290,7 +292,7 @@ export function ArtikelGeminiView({ onBackToHome, onExportComplete, isStandalone
       email: '', abstractId: abs.body, abstractEn: english?.body || '',
       keywordsId: abs.keywords, keywordsEn: english?.keywords || '',
     });
-    setEnglishParagraphCount(english?.paragraphCount || 0);
+    setEnglishParagraphCount(english?.paragraphCount || 0);setTranslationModel(english?.body?.trim()?english.model:undefined);
     return { word: await normalizeLink6JournalFootnotes(result.blob, await link6NoteSnapshot(word)), templateId: journal.id, warnings: result.warnings };
   };
 
@@ -774,6 +776,7 @@ export function ArtikelGeminiView({ onBackToHome, onExportComplete, isStandalone
                 <BookOpen className="w-4 h-4" /> 2. Hasil Penyusunan Artikel Akademik • Layanan Akademik ZAIN.NET
               </h2>
 
+              {plan&&<div className="flex flex-wrap gap-1.5"><AiEngineIndicator engine="local" scope="Struktur artikel"/>{translationModel&&<AiEngineIndicator engine={engineFromModel(translationModel)} scope="Abstrak Inggris"/>}</div>}
               {/* Action Downloads & Batch AI Tidying */}
               <div className="flex flex-wrap items-center gap-2">
                 <button

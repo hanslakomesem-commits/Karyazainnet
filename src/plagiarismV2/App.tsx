@@ -606,7 +606,7 @@ export default function App({ onExportComplete }: { onExportComplete?: (fileName
             if (res.requiresReview) {
               return { ...seg, paraphrasedText: '', alternativeText: '',
                 explanation: res.explanation || 'Teks asli dipertahankan; periksa dan sunting secara manual.',
-                status: 'matched' as const };
+                status: 'matched' as const, processingEngine:'manual' as const };
             }
             const finalParaphrase = res.paraphrasedText || seg.originalText;
             const newHistoryItem: SegmentVersionHistory = {
@@ -635,6 +635,7 @@ export default function App({ onExportComplete }: { onExportComplete?: (fileName
               explanation: res.explanation || '',
               status: 'paraphrased',
               appliedTechnique: style,
+              processingEngine:res.source==='editor'?'gemini' as const:undefined,
               history: [...existingHistory, newHistoryItem],
             };
           }
@@ -703,6 +704,7 @@ export default function App({ onExportComplete }: { onExportComplete?: (fileName
             return {
               ...s,
               paraphrasedText: unmaskedOpt1 || s.paraphrasedText,
+              processingEngine:unmaskedOpt1&&data.modelUsed?.startsWith('gemini-')?'gemini' as const:undefined,
               alternativeText: unmaskedOpt2 || s.alternativeText,
               additionalOptions: [
                 {
@@ -767,7 +769,7 @@ export default function App({ onExportComplete }: { onExportComplete?: (fileName
         return {
           ...s,
           paraphrasedText: newText,
-          isCustomEdited: true,
+          isCustomEdited: true,processingEngine:'manual' as const,
           appliedTechnique: technique || s.appliedTechnique,
           history: [...existingHistory, newHistoryItem],
         };
@@ -793,7 +795,7 @@ export default function App({ onExportComplete }: { onExportComplete?: (fileName
         return {
           ...s,
           paraphrasedText: altText,
-          isCustomEdited: true,
+          isCustomEdited: true,processingEngine:'manual' as const,
           history: [...existingHistory, newHistoryItem],
         };
       })

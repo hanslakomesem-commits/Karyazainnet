@@ -1,3 +1,4 @@
+import {engineFromModel,engineLabels} from './AiEngineIndicator';
 import React, { useState, useRef } from 'react';
 import { 
   X, 
@@ -350,7 +351,7 @@ export const MakalahBatchUploadModal: React.FC<MakalahBatchUploadModalProps> = (
           idx === i ? { 
             ...it, 
             status: 'ready', 
-            progressMessage: `100% Terdeteksi sebagai ${aiResult.documentTypeLabel}! Berkas asli tersimpan & siap dipublikasikan.`,
+            progressMessage: `100% Terdeteksi sebagai ${aiResult.documentTypeLabel}! Mesin: ${engineLabels[engineFromModel(aiResult.method)]}. Berkas asli tersimpan & siap dipublikasikan.`,
             result: generatedPost,
             dataUrl,
             fileHash
@@ -865,7 +866,7 @@ export const MakalahBatchUploadModal: React.FC<MakalahBatchUploadModalProps> = (
                               )}
                               {item.status === 'ready' && item.result && (
                                 <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-emerald-500/20 text-emerald-300 border border-emerald-500/30 flex items-center gap-1">
-                                  <CheckCircle2 className="w-3 h-3" /> Terdeteksi: {item.result.documentTypeLabel}
+                                  <CheckCircle2 className="w-3 h-3" /> {item.progressMessage}
                                 </span>
                               )}
                               {(item.status === 'extracting' || item.status === 'ai_processing') && (

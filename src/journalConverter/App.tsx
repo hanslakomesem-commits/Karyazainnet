@@ -1,3 +1,4 @@
+import {AiEngineIndicator,engineFromModel} from '../components/AiEngineIndicator';
 import {assertSyncedArticleReferences} from './utils/referenceSync';
 import {articleOutputPlan,matchesArticleOutput,type ArticleOutputMode} from './utils/outputMode';
 import {recoverZip} from './utils/zipRecovery';
@@ -862,6 +863,7 @@ export default function App({ onGenerationStarted, onArticleComplete, onDownload
           </div>
         )}
 
+        {article&&activeTab!=='upload'&&<div className="mb-3"><AiEngineIndicator engine={engineFromModel(article.selectedModel)} scope="Penyusunan artikel"/></div>}
         {/* Tab 2: Journal Article Preview & Editor */}
         {activeTab === 'preview' && article && (
           <JournalPreview

@@ -1,3 +1,4 @@
+import {AiEngineIndicator,type AiEngine} from '../../components/AiEngineIndicator';
 import {readNamesFromPhoto} from '../utils/namePhotoOcr';
 import React, { useState, useRef } from 'react';
 import { Camera, Upload, X, Check, Loader2, Sparkles, AlertCircle, FileText } from 'lucide-react';
@@ -19,6 +20,7 @@ export const PhotoUploadModal: React.FC<PhotoUploadModalProps> = ({
   const [extractedNames, setExtractedNames] = useState<string[]>([]);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [isDone, setIsDone] = useState<boolean>(false);
+  const [engine,setEngine]=useState<AiEngine|null>(null);
 
   const fileInputRef = useRef<HTMLInputElement>(null);
   const cameraInputRef = useRef<HTMLInputElement>(null);
@@ -31,7 +33,7 @@ export const PhotoUploadModal: React.FC<PhotoUploadModalProps> = ({
 
     setMimeType(file.type || 'image/jpeg');
     setErrorMessage(null);
-    setIsDone(false);
+    setIsDone(false);setEngine(null);
     setExtractedNames([]);
 
     const reader = new FileReader();
@@ -50,6 +52,7 @@ export const PhotoUploadModal: React.FC<PhotoUploadModalProps> = ({
     try {
       const result=await readNamesFromPhoto(selectedImage,mimeType);
       setExtractedNames(result.names);
+        setEngine(result.local?'fallback':'gemini');
       if(result.local)setErrorMessage('Gemini gagal; OCR lokal digunakan. Periksa seluruh ejaan nama sebelum diterapkan.');
       setIsDone(true);
     } catch (err: any) {
@@ -77,7 +80,7 @@ export const PhotoUploadModal: React.FC<PhotoUploadModalProps> = ({
     setSelectedImage(null);
     setExtractedNames([]);
     setIsProcessing(false);
-    setIsDone(false);
+    setIsDone(false);setEngine(null);
     setErrorMessage(null);
   };
 
@@ -233,6 +236,7 @@ export const PhotoUploadModal: React.FC<PhotoUploadModalProps> = ({
               )}
 
               {/* Results Review */}
+      {engine&&<AiEngineIndicator engine={engine} scope="OCR nama tamu"/>}
               {isDone && (
                 <div className="border border-slate-200 rounded-xl p-4 bg-slate-50 space-y-3 animate-in fade-in duration-200">
                   <div className="flex items-center justify-between border-b border-slate-200 pb-2">

@@ -1,3 +1,4 @@
+import {AiEngineIndicator} from '../../components/AiEngineIndicator';
 /**
  * @license
  * SPDX-License-Identifier: Apache-2.0
@@ -294,6 +295,7 @@ export const ScanUploader: React.FC<ScanUploaderProps> = ({
                         </span>
                       </div>
 
+                      {scan.processingEngine&&<AiEngineIndicator engine={scan.processingEngine} scope="Pengenalan dokumen"/>}
                       {/* Dimensions & Rotation Control */}
                       <div className="flex items-center justify-between text-[11px] text-slate-500 mt-1.5 pt-1 border-t border-slate-100">
                         <span className="flex items-center gap-1">

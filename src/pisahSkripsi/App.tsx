@@ -1,3 +1,4 @@
+import {AiEngineIndicator,type AiEngine} from '../components/AiEngineIndicator';
 import React, { useState, useEffect } from 'react';
 import { Navbar } from './components/Navbar';
 import { FileUpload } from './components/FileUpload';
@@ -70,6 +71,7 @@ export default function App({
   });
 
   const [sections, setSections] = useState<SectionRange[]>([]);
+  const [metadataEngine,setMetadataEngine]=useState<AiEngine>('local');
   const [progress, setProgress] = useState<AnalysisProgress | null>(null);
 
   // Modals state
@@ -161,7 +163,7 @@ export default function App({
       });
 
       const detectedMeta = detectMetadataFromText(pages, name);
-      setMetadata(detectedMeta);
+      setMetadata(detectedMeta);setMetadataEngine('local');
 
       const detectedSections = detectSectionsFromText(pages, detectedMeta);
       setSections(detectedSections);
@@ -182,7 +184,8 @@ export default function App({
 
         if (aiRes.ok) {
           const aiData = await aiRes.json();
-          if (aiData.metadata) {
+          if (aiData.metadata&&aiData.success!==false&&['nama','nim','prodi','judul','email'].some(k=>typeof aiData.metadata[k]==='string'&&aiData.metadata[k].trim())) {
+            setMetadataEngine('hybrid');
             const updatedJudul = aiData.metadata.judul || detectedMeta.judul;
             const updatedNama = aiData.metadata.nama || detectedMeta.nama;
             const updatedProdi = aiData.metadata.prodi || detectedMeta.prodi;
@@ -381,7 +384,7 @@ export default function App({
                   setFileName(file.name);
                   setFileSize(file.size);
                   setPagesText(pgText);
-                  setMetadata(meta);
+                  setMetadata(meta);setMetadataEngine('unknown');
                   setSections(secs);
                   setBatchFiles([]);
                 }}
@@ -390,6 +393,7 @@ export default function App({
 
             {pdfBuffer && (
               <>
+                <div className="flex flex-wrap gap-2 mb-2"><AiEngineIndicator engine={metadataEngine} scope="Metadata"/><AiEngineIndicator engine="local" scope="Batas halaman"/></div>
                 {/* Metadata Editor */}
                 <MetadataEditor
                   metadata={metadata}

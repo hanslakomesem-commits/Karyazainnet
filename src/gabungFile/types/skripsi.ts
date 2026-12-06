@@ -40,6 +40,7 @@ export interface ScanFile {
   aspectRatio: number;
   matchedTargetId?: string;
   detectionSource: 'filename' | 'ocr' | 'manual';
+  processingEngine?: import('../../components/AiEngineIndicator').AiEngine;
   confidence: 'high' | 'medium' | 'low';
   ocrSnippet?: string;
   rotation?: number; // 0, 90, 180, 270

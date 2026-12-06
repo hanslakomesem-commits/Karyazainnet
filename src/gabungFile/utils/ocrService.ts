@@ -1,3 +1,4 @@
+import type {AiEngine} from '../../components/AiEngineIndicator';
 /**
  * @license
  * SPDX-License-Identifier: Apache-2.0
@@ -133,17 +134,17 @@ const typeToHeading: Record<string, string> = {
 };
 
 /** Selalu coba OCR sungguhan: Gemini via Render, kemudian Tesseract di browser. */
-export async function performQuickHeaderOcr(file: File): Promise<string> {
+export async function performQuickHeaderOcr(file: File,onEngine?:(engine:AiEngine)=>void): Promise<string> {
   try {
     const ai = await performDocumentAiOcr(file);
     if (ai) {
       const mappedType = ai.documentType && typeToHeading[ai.documentType];
       // Jangan mengubah hasil berkeyakinan rendah menjadi pemetaan otomatis.
       if (mappedType && ai.confidence !== 'low') {
-        return `${mappedType} ${ai.titleSnippet || ''}`.trim();
+        onEngine?.('gemini');return `${mappedType} ${ai.titleSnippet || ''}`.trim();
       }
       if (ai.titleSnippet && ai.titleSnippet.trim().length > 5) {
-        return ai.titleSnippet.trim();
+        onEngine?.('gemini');return ai.titleSnippet.trim();
       }
     }
   } catch (err) {
@@ -152,7 +153,7 @@ export async function performQuickHeaderOcr(file: File): Promise<string> {
 
   try {
     const result = await recognizeLocally(file);
-    if (result) return result;
+    if (result){onEngine?.('fallback');return result;}
   } catch (err) {
     console.warn('[Menu 10] OCR lokal tidak tersedia:', err);
   }
@@ -171,7 +172,7 @@ export async function performQuickHeaderOcr(file: File): Promise<string> {
       telah_meneliti: /TELAH.*MENELITI/,
       bebas_plagiasi: /BEBAS.*PLAGIASI/,
     };
-    if (tokens[type].test(name)) return heading;
+    if (tokens[type].test(name)){onEngine?.('filename');return heading;}
   }
   return '';
 }

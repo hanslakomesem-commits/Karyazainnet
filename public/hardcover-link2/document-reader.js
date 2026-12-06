@@ -63,7 +63,11 @@ function pdfLines(items,styles={}){
 }
 // Baca foto sekali pada mode Cepat; bila judul/NIM hilang atau pengguna memilih Teliti,
 // ulangi hanya area yang relevan dengan resolusi lebih besar. Semua proses di browser.
-async function localOCR(blob, tag='Foto', options={}) {
+async function localOCR(blob,tag='Foto',options={}){
+ const result=await readOcrCore(blob,tag,options);
+ return {...result,processingEngine:result.processingEngine||'local'};
+}
+async function readOcrCore(blob, tag='Foto', options={}) {
  const stage=message=>{try{options.onProgress?.(message);}catch{}};
  const detail=!!options.detail,signal=options.signal,lang=options.lang||'ind+eng';
  abortIfNeeded(signal);
@@ -72,13 +76,14 @@ async function localOCR(blob, tag='Foto', options={}) {
    try{
    const result=await readCoverWithGemini(blob,{onProgress:stage});
    if(!result?.judul||!result?.nama)throw Error('Hasil OCR Gemini belum lengkap.');
+   result.processingEngine='gemini';
    if(result.judul&&!hasArabic(result.judul)&&!result.title_segments?.some(s=>s.italic)){
     try{
      abortIfNeeded(signal);stage('Memverifikasi bentuk italic judul Gemini secara lokal');
      const {judul}=await prepareOCRZones(blob,{threshold:false,keys:['judul'],signal});
      const zone=await recognizeLocalResult(judul,{lang:'ind+eng',signal,isPrepared:true,psm:'6'});
      const checked=await recoverLocalTypography({...result,nama:'',warnings:[...(result.warnings||[])]},[zone],signal);
-     result.judul=checked.judul;result.title_segments=checked.title_segments;result.warnings=checked.warnings;
+     result.judul=checked.judul;result.title_segments=checked.title_segments;result.warnings=checked.warnings;result.processingEngine='hybrid';
     }catch(e){abortIfNeeded(signal);result.warnings=[...(result.warnings||[]),'Verifikasi visual italic lokal belum berhasil; periksa judul.'];}
    }
    return result;
@@ -86,6 +91,7 @@ async function localOCR(blob, tag='Foto', options={}) {
     abortIfNeeded(signal);
     stage('Gemini tidak tersedia atau hasil belum lengkap — otomatis memakai OCR lokal...');
     const fallback=await localOCR(blob,tag,{...options,preferGemini:false});
+    fallback.processingEngine='fallback';
     fallback.warnings=[...(fallback.warnings||[]),'Gemini gagal; OCR lokal digunakan. Cocokkan hasil dengan foto.'];
     return fallback;
    }
@@ -220,9 +226,9 @@ export async function readPDF(file,options={}){
      }
     }catch(error){result.warnings.push('Pemeriksaan garis bawah nama PDF tidak dapat dipastikan: '+error.message+'. Gunakan kotak manual.');}
    }
-   return result;
+   return {...result,processingEngine:'source'};
   }
-  stage('Halaman 1 berupa scan/gambar; menjalankan OCR lokal');
+  stage('Halaman 1 berupa scan/gambar; menjalankan pembacaan OCR');
   const base=first.getViewport({scale:1});
   const arab=String(options.lang||'').includes('ara');
   const scale=Math.min(arab?3:2, (arab?2900:2200)/Math.max(base.width,base.height),Math.sqrt((arab?4000000:2800000)/(base.width*base.height)));
@@ -234,7 +240,7 @@ export async function readPDF(file,options={}){
   const image=await new Promise(res=>canvas.toBlob(res,'image/png'));canvas.width=canvas.height=0;
   if(!image)throw Error('Halaman pertama PDF scan tidak dapat dirender.');
   const result=await localOCR(image,'halaman pertama PDF scan',options);
-  result.warnings.push('PDF scan: OCR lokal dipakai hanya untuk halaman 1.');
+  result.warnings.push('PDF scan: pembacaan OCR hanya untuk halaman 1.');
   return result;
  }finally{try{if(doc)await withTimeout(doc.destroy(),3000,'Menutup dokumen PDF');}catch{} }
 }
@@ -364,5 +370,5 @@ export async function readWord(file,options={}) {
   }else result.warnings.push('Bagian italic Word belum dapat dicocokkan sepenuhnya ke judul; periksa di editor.');
  }
  stage(`Word selesai: ${lines.length} baris awal dibaca tanpa token`);
- return result;
+ return {...result,processingEngine:'source'};
 }

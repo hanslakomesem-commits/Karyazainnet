@@ -1,4 +1,4 @@
-import {readPDF,readWord,readPhoto,withTimeout,setOCRProgress} from './document-reader.js?v=local1';
+import {readPDF,readWord,readPhoto,withTimeout,setOCRProgress} from './document-reader.js?v=engine11';
 import {resetOCR} from './ocr-fast.js?v=5.1.1';
 import {generatePDF,checkAssets,setUserFonts,setArabicCoverFont} from './pdf-engine.js?v=5.1.1';
 import {canonicalUniversity} from './classifier.js?v=5.1.1';
@@ -176,6 +176,14 @@ async function renderComparison(o){
   if(token!==comparisonToken)return;host.replaceChildren(canvas);
  }catch(e){if(token===comparisonToken)host.textContent='Preview PDF asli gagal: '+String(e.message||e);}
 }
+const engineLabels={gemini:'Gemini Oregon',hybrid:'Hybrid Gemini + Lokal',local:'OCR Lokal',fallback:'OCR Lokal (Fallback)',source:'Ekstraksi PDF/Word asli',manual:'Input manual'};
+function renderEngine(o){
+ const el=$('ocrEngineResult');if(!el)return;
+ const engine=o?.processingEngine||(!o?.file&&o?'manual':null);
+ el.textContent=engine?'Mesin pembacaan: '+(engineLabels[engine]||'Belum terverifikasi'):'';
+ el.style.color=engine==='gemini'?'#047857':engine==='hybrid'?'#0369a1':engine==='fallback'?'#92400e':'#334155';
+ el.classList.toggle('hidden',!engine);
+}
 function renderOrders(){
   const target=$('ordersList');const oldScroll=target.scrollTop;target.replaceChildren();$('orderCount').textContent=`(${orders.length})`; $('totalCopies').textContent=String(orders.reduce((n,o)=>n+copyCount(o),0));
   if(!orders.length){const el=document.createElement('p');el.className='empty-orders';el.textContent='Belum ada pesanan. Pilih banyak foto dari galeri atau ambil foto menggunakan kamera.';target.append(el);return;}
@@ -187,7 +195,7 @@ function renderOrders(){
     const title=document.createElement('strong');title.textContent=o.data.nama?.trim()||o.file?.name||'PESANAN MANUAL';
     const [label,kind]=statusLabel(o);const sub=document.createElement('small');
     sub.className='order-badge '+kind;sub.textContent=`${label} · ${o.style.toUpperCase()} · ${o.data.nim||(o.style==='unira'?'NPM belum terbaca':'NIM belum terbaca')}`;
-    desc.append(title,sub);open.append(num,desc);open.addEventListener('click',()=>selectOrder(o.id));
+    desc.append(title,sub);if(o.processingEngine){const e=document.createElement('small');e.textContent=engineLabels[o.processingEngine]||'Mesin belum terverifikasi';e.style.color=o.processingEngine==='gemini'?'#047857':o.processingEngine==='hybrid'?'#0369a1':o.processingEngine==='fallback'?'#92400e':'#475569';e.style.whiteSpace='normal';desc.append(e);}open.append(num,desc);open.addEventListener('click',()=>selectOrder(o.id));
     const select=document.createElement('select');select.className='order-select';select.setAttribute('aria-label',`Ketebalan pesanan ${orderNumber(o)}`);
     const blank=document.createElement('option');blank.value='';blank.textContent='Pilih mm';select.append(blank);
     for(const mm of sizesForStyle(o.style)){const opt=document.createElement('option');opt.value=String(mm);opt.textContent=`${mm} mm`;select.append(opt);}
@@ -268,9 +276,9 @@ function updatePDFPreview(o){
   offerDownload(o.pdfBlob,coverFileName(o),'single');
   pendingName=coverFileName(o);
 }
-function showWarnings(o){const w=$('ocrWarnings');const alternate=o?.data?.arabic_alternative||{};const extra=Object.entries(alternate).map(([field,value])=>'Pembanding '+field+': '+value);const msgs=[...(o?.warnings||[]),...extra];w.textContent=msgs.length?'Perlu diperiksa: '+msgs.join('\n'):'';w.style.whiteSpace='pre-wrap';w.classList.toggle('hidden',!msgs.length);}
+function showWarnings(o){renderEngine(o);const w=$('ocrWarnings');const alternate=o?.data?.arabic_alternative||{};const extra=Object.entries(alternate).map(([field,value])=>'Pembanding '+field+': '+value);const msgs=[...(o?.warnings||[]),...extra];w.textContent=msgs.length?'Perlu diperiksa: '+msgs.join('\n'):'';w.style.whiteSpace='pre-wrap';w.classList.toggle('hidden',!msgs.length);}
 function selectOrder(id,paint=true){
-  const o=orders.find(e=>e.id===id);if(!o){activeId=null;paintData(newData());renderPhoto(null);void renderComparison(null);clearPDFPreview();renderOrders();renderThickness();renderCoverStyle();$('activeOrderHeader').textContent='Belum ada pesanan';return;}
+  const o=orders.find(e=>e.id===id);if(!o){activeId=null;renderEngine(null);paintData(newData());renderPhoto(null);void renderComparison(null);clearPDFPreview();renderOrders();renderThickness();renderCoverStyle();$('activeOrderHeader').textContent='Belum ada pesanan';return;}
   activeId=o.id;
   if(paint)paintData(o.data); else paintData(o.data);
   renderPhoto(o);void renderComparison(o);renderOrders();renderThickness();renderCoverStyle();showWarnings(o);updatePDFPreview(o);
@@ -449,7 +457,7 @@ function removeOrder(id){
 function validData(data,style='polos'){const fields=style==='covercd'?['judul','nama','nim']:[...REQUIRED,...(style==='dummybook'?['abstract_text']:[])];return fields.filter(f=>!String(data?.[f]??'').trim());}
 async function ocrOne(order){
   if(!order.file){order.status='periksa';order.warnings=['Pesanan manual. Isi data pada editor.'];renderOrders();return false;}
-  const revision=order.revision,controller=new AbortController();let timer;order.status='membaca';order.warnings=[];renderOrders();
+  const revision=order.revision,controller=new AbortController();let timer;order.status='membaca';order.warnings=[];order.processingEngine=null;if(activeId===order.id)renderEngine(order);renderOrders();
   try{
      // Foto/PDF scan: Gemini melalui backend autentikasi dengan fallback OCR lokal; DOCX/PDF teks tetap lokal.
     const kind=isPdf(order.file)?'PDF':isWord(order.file)?'Word':isPhoto(order.file)?'Foto':null;
@@ -466,11 +474,11 @@ async function ocrOne(order){
     const options={ detail:$('ocrAccuracy')?.value==='detail', preferGemini:!isLocal, lang:($('ocrEngine')?.value==='local-arab'||(isLocal&&['coverbarabv1','coverbarabv2'].includes(order.style)))?'ara':'ind+eng',signal:controller.signal, onProgress:setStage };
     const ocr=await withTimeout(method(order.file,options),timeout,`Pembacaan ${kind}`);
     if(revision!==order.revision){order.warnings=['Data berubah saat proses berlangsung; koreksi Anda dipertahankan.'];order.status='periksa';}
-    else {order.data={...newData(),...ocr,universitas:canonicalUniversity(ocr.universitas),abstract_text:order.data.abstract_text||ocr.abstract_text||''};if(isArtikelPolos(order)){order.data.jenis_dokumen='ARTIKEL';if(!validThickness(order))order.thickness=10;}applyUinCoverRecommendation(order);order.warnings=Array.isArray(ocr.warnings)?ocr.warnings:[];order.status='periksa';order.verified=false;order.pdfBlob=null;}
+    else {order.processingEngine=ocr.processingEngine||null;order.data={...newData(),...ocr,universitas:canonicalUniversity(ocr.universitas),abstract_text:order.data.abstract_text||ocr.abstract_text||''};if(isArtikelPolos(order)){order.data.jenis_dokumen='ARTIKEL';if(!validThickness(order))order.thickness=10;}applyUinCoverRecommendation(order);order.warnings=Array.isArray(ocr.warnings)?ocr.warnings:[];order.status='periksa';order.verified=false;order.pdfBlob=null;}
     if(activeId===order.id){paintData(order.data);renderCoverStyle();renderThickness();showWarnings(order);clearPDFPreview();}
     renderOrders();
     if(!order.data?.judul && !order.data?.nama && !order.data?.nim){
-      order.status='gagal';
+      order.status='gagal';order.processingEngine=null;
       order.warnings=[...(order.warnings||[]),'Tidak ada identitas yang terbaca. Pastikan PDF/Word memiliki teks, atau coba OCR lokal untuk foto/scan. Anda tetap boleh mengisi formulir manual.'];
       if(activeId===order.id)showWarnings(order);
       renderOrders();
@@ -643,7 +651,7 @@ $('fillExample').addEventListener('click',()=>{
 $('resetForm').addEventListener('click',()=>{
   const a=active();if(!a)return;
   if(!confirm('Kosongkan data mahasiswa pada pesanan ini saja?'))return;
-  a.data=newData();a.revision++;invalidateOrder(a);a.warnings=[];selectOrder(a.id);
+  a.data=newData();a.processingEngine=null;a.revision++;invalidateOrder(a);a.warnings=[];selectOrder(a.id);
 });
 document.querySelectorAll('[data-cover-style]').forEach(b=>b.addEventListener('click',()=>{const a=active();if(a)setStyle(a.id,b.dataset.coverStyle);}));
 $('arabicFontInput').addEventListener('change',async e=>{const f=e.target.files?.[0];if(!f)return;try{await setArabicCoverFont(f);notice('Font Arabic siap digunakan.','success');}catch(err){notice('Font Arab gagal: '+err.message,'error');}});

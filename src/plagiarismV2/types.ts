@@ -165,6 +165,7 @@ export interface PlagiarismSegment {
   explanation?: string;
   protectedTermsDetected?: string[];
   appliedTechnique?: string;
+  processingEngine?: import('../components/AiEngineIndicator').AiEngine;
   history?: SegmentVersionHistory[];
   eydIssuesCount?: number;
 }

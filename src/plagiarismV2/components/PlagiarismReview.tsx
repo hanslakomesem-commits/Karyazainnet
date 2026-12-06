@@ -1,3 +1,4 @@
+import {AiEngineIndicator} from '../../components/AiEngineIndicator';
 import React, { useState, useMemo } from 'react';
 import {
   Sparkles,
@@ -591,6 +592,7 @@ export const PlagiarismReview: React.FC<PlagiarismReviewProps> = ({
                   <span className="px-2 py-0.5 rounded-md bg-slate-100 text-slate-700 font-semibold">
                     {segment.chapterName || segment.locationLabel}
                   </span>
+                  {segment.processingEngine&&<AiEngineIndicator engine={segment.processingEngine} scope="Suntingan"/>}
                   {segment.appliedTechnique && (
                     <span className="px-2 py-0.5 rounded-md bg-indigo-50 text-indigo-700 font-medium border border-indigo-100">
                       Metode: {segment.appliedTechnique}

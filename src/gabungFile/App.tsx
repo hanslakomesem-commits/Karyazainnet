@@ -1,3 +1,4 @@
+import type {AiEngine} from '../components/AiEngineIndicator';
 /**
  * @license
  * SPDX-License-Identifier: Apache-2.0
@@ -459,9 +460,9 @@ export default function App({ onExportComplete }: GabungFileProps = {}) {
           if(!updatedTargets.some(t=>!t.assignedScanId))break;
           setOcrProgress(`Mengenali dokumen ${index+1}/${unassignedScans.length}: ${scan.name}`);
           try {
-            const ocr = await withPdfDeadline(performQuickHeaderOcr(scan.file),20000,'Pengenalan dokumen');
+            let engine:AiEngine|undefined;const ocr = await withPdfDeadline(performQuickHeaderOcr(scan.file,e=>{engine=e;}),20000,'Pengenalan dokumen');
             if (ocr) {
-              scan.ocrSnippet = ocr;
+              scan.ocrSnippet = ocr;scan.processingEngine=engine;
               const match = autoMatchScan(scan, updatedTargets);
               if (match.matchedTargetId && match.confidence === 'high') {
                 const target = updatedTargets.find((t) => t.id === match.matchedTargetId);
@@ -596,13 +597,13 @@ export default function App({ onExportComplete }: GabungFileProps = {}) {
     setIsOcrRunning(true);
     setOcrProgress(`Memindai ${scan.name}...`);
     try {
-      const text = (await performQuickHeaderOcr(scan.file)).trim();
+      let engine:AiEngine|undefined;const text = (await performQuickHeaderOcr(scan.file,e=>{engine=e;})).trim();
       if (!text) {
         alert('OCR belum bisa membaca foto ini. Coba crop area kertas, perjelas cahaya, atau pilih jenis dokumen secara manual. Periksa juga jaringan/layanan Render.');
         return;
       }
       const nextScans = scans.map((s) => s.id === scanId
-        ? { ...s, ocrSnippet: text, detectionSource: 'ocr' as const }
+        ? { ...s, ocrSnippet: text, processingEngine:engine, detectionSource: engine==='filename'?'filename' as const:'ocr' as const }
         : { ...s });
       const result = autoMapScansToTargets(targets, nextScans);
       setTargets(result.updatedTargets);
@@ -631,10 +632,10 @@ export default function App({ onExportComplete }: GabungFileProps = {}) {
         const item = nextScans[i];
         setOcrProgress(`Memindai foto ${i + 1} dari ${nextScans.length}: ${item.name}`);
         try {
-const text = (await performQuickHeaderOcr(item.file)).trim();
+let engine:AiEngine|undefined;const text = (await performQuickHeaderOcr(item.file,e=>{engine=e;})).trim();
 if (text) {
-  item.ocrSnippet = text;
-  item.detectionSource = 'ocr';
+  item.ocrSnippet = text;item.processingEngine=engine;
+  item.detectionSource = engine==='filename'?'filename':'ocr';
   readable++;
 }
         } catch (err) {

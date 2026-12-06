@@ -223,7 +223,8 @@ export default function App({ onGenerationStarted, onArticleComplete, onDownload
     primaryPath: string,
     options: RequestInit,
     stageName: string,
-    maxRetries = 1 // Never duplicate expensive POST stage requests on uncertain network errors.
+    maxRetries = 1, // Never duplicate expensive POST stage requests on uncertain network errors.
+    timeoutMs = 95000
   ) => {
     const pathsToTry = [
       primaryPath.startsWith('/api/journal7') ? primaryPath : `/api/journal7${primaryPath.replace('/api', '')}`,
@@ -244,7 +245,7 @@ export default function App({ onGenerationStarted, onArticleComplete, onDownload
           const requestHeaders = new Headers(options.headers);
           requestHeaders.set('Authorization', `Bearer ${session.access_token}`);
           if(reservationId)requestHeaders.set('X-Zain-Link7-Reservation',reservationId);
-          const controller=new AbortController();const deadline=setTimeout(()=>controller.abort(),95000);
+          const controller=new AbortController();const deadline=setTimeout(()=>controller.abort(),timeoutMs);
           let res:Response;
           try{res=await fetch(targetUrl,{...options,headers:requestHeaders,signal:controller.signal});}finally{clearTimeout(deadline);}
           if (res.status === 404) continue; // URL kedua hanya jika endpoint pertama tidak ada.
@@ -471,6 +472,7 @@ export default function App({ onGenerationStarted, onArticleComplete, onDownload
       setGenerationStatus({ stage: 2, percent: 50, message: 'Menyusun artikel dan mencocokkan referensi asli...' });
       const rendered = new WeakMap<JournalArticle, { word: Blob; pdf: Blob }>();
       const local = await buildLink7LocalFallback({...input,selectedModel:'local-link7'}, {
+        geminiPlan: async candidates => safeFetchJson('/api/journal7/gemini-oregon-plan', {method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({candidates})}, 'Gemini Oregon',1,35000),
         allowMissingEnglish: articleMode === 'template' && findJournalMaster(selectedJournalId)?.abstractLanguage === 'id-only',
         translate: async a => safeFetchJson('/api/journal7/translate-abstract-local', {
           method: 'POST', headers: { 'Content-Type': 'application/json' },

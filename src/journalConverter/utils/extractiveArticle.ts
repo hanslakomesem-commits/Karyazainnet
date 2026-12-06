@@ -1,3 +1,4 @@
+import type {PlanningCandidate} from './geminiPlan';
 import {decodeSourceTable,isSourceTable} from './sourceTable';
 import {syncArticleReferences} from './referenceSync';
 import {isThesisResultsHeading,cleanArticleResults} from '../../lib/articleStructureGuard';
@@ -194,7 +195,7 @@ function articleBlocks(pool: Block[], section: Section, warnings: string[]): Blo
   return kept;
 }
 
-function condenseSection(blocks: Block[], key: Section, budget: number): Block[] {
+function condenseSection(blocks: Block[], key: Section, budget: number, geminiPriority?:Set<number>): Block[] {
   const cost = (block: Block) => {
     const rows = decodeSourceTable(block.text);
     if (!rows) return words(block.text) + 7;
@@ -274,6 +275,15 @@ function condenseSection(blocks: Block[], key: Section, budget: number): Block[]
     const passage = ranked.find(unit => unit.parts.some(part => !isSourceTable(part.text) && words(part.text) >= 14));
     chosen.add((passage || ranked[0]).index);
   }
+  // Keep the local evidence floor; Gemini may recover relevant missing units,
+  // never delete original tables, findings or footnotes selected by local QC.
+  if(geminiPriority?.size){
+    let extra=Math.max(180,Math.floor(budget*.15));
+    for(const unit of units.filter(u=>!chosen.has(u.index)&&u.parts.some(p=>geminiPriority.has(p.sourceIndex)))){
+      if(unit.weight>extra)continue;
+      chosen.add(unit.index);extra-=unit.weight;
+    }
+  }
   const selected = new Set(units.filter(unit => chosen.has(unit.index)).flatMap(unit => unit.parts));
   // A later paragraph may survive when the first paragraph below its heading does not.
   if (key === 'pembahasan') {
@@ -293,7 +303,7 @@ export function resolveOriginalNotes(raw: string, notes: Record<string, string>,
   return Object.fromEntries(ids.filter(id=>resolved.has(id)||(keepUnresolved&&notes[id]?.trim())).map(id=>[id,resolved.get(id)?.text||unresolvedNoteText(notes[id])]));
 }
 
-export interface ExtractiveOptions { selectionScale?: number; preferredParagraphs?: Partial<Record<Section,Set<string>>>; }
+export interface ExtractiveOptions { selectionScale?: number; preferredParagraphs?: Partial<Record<Section,Set<string>>>; geminiPriority?:Set<number>; collectCandidate?:(candidate:PlanningCandidate)=>void; }
 export function buildExtractiveArticle(input: SkripsiInput, options: ExtractiveOptions = {}): { article: JournalArticle; warnings: string[] } {
   const raw = input.rawText || '';
   if (raw.trim().length < 150) throw new Error('Naskah terlalu pendek atau gagal dibaca.');
@@ -404,23 +414,31 @@ export function buildExtractiveArticle(input: SkripsiInput, options: ExtractiveO
     }else{
       selected=articleBlocks(pool,key,warnings);
     }
+    const planningPool=selected;
     if (key === 'kesimpulan') {
       // Keep findings and recommendations independently so one cannot displace the other.
       const closingBudget = Math.max(650, articleBudget * share[key] * scale);
       if (selected.reduce((sum, block) => sum + words(block.text), 0) > closingBudget) {
         const advice = selected.filter(block => block.advice);
         selected = [
-          ...condenseSection(selected.filter(block => !block.advice), key, closingBudget * (advice.length ? .75 : 1)),
-          ...condenseSection(advice, key, closingBudget * .25),
+          ...condenseSection(selected.filter(block => !block.advice), key, closingBudget * (advice.length ? .75 : 1),options.geminiPriority),
+          ...condenseSection(advice, key, closingBudget * .25,options.geminiPriority),
         ];
       }
     } else {
-      selected = condenseSection(selected, key, articleBudget * share[key] * scale);
+      selected = condenseSection(selected, key, articleBudget * share[key] * scale,options.geminiPriority);
     }
     if(key==='kesimpulan'&&!selected.some(isConclusionFinding))selected=[];
     if(key==='kesimpulan'&&selected.length&&pool.some(b=>b.advice)&&!selected.some(b=>b.advice&&!isAdvice(headingText(b.text))&&!isAdviceIntro(b.text)))warnings.push('Saran pada sumber belum memiliki isi yang dapat dikenali.');
     // Preserve short valid findings; reject isolated table labels as section content.
     if(key!=='kesimpulan'&&!selected.some(b=>isSubstantive(b.text)&&!isCoreHeading(headingText(b.text))))selected=[];
+    if(options.collectCandidate){
+      const retained=new Set(selected.map(b=>b.sourceIndex));
+      for(const b of planningPool){
+        if(isSourceTable(b.text)||!isSubstantive(b.text))continue;
+        options.collectCandidate({id:b.sourceIndex,section:key,text:b.text.replace(/\[\^\d+\]/g,''),retained:retained.has(b.sourceIndex)});
+      }
+    }
     sections[key] = selected.map(b => b.text).join('\n\n');
     if (!selected.length) warnings.push(`Bagian ${key.toUpperCase()} tidak tersedia; tidak membuat teks pengganti.`);
   }

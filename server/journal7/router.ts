@@ -1310,6 +1310,28 @@ router.get('/reservation-support', (_req,res)=>res.json({link7WalletHold:1}));
 // Local generation has the same entitlement check as AI generation; no upstream inference.
 router.post('/authorize-local',authorizeJournal7,(_req,res)=>res.json({authorized:true,engine:'local'}));
 
+// Browser uses the existing reservation guard. Only this server knows bridge secret.
+let oregonActive=0;
+router.post('/gemini-oregon-plan',authorizeJournal7,async(req,res)=>{
+ const secret=process.env.LINK7_BRIDGE_SECRET?.trim();
+ if(!secret||secret.length<32||oregonActive>=2)return res.status(503).json({error:'Gemini Oregon tidak tersedia; mesin lokal digunakan.'});
+ const c=req.body?.candidates;
+ const sections=new Set(['pendahuluan','metode','hasil','pembahasan','kesimpulan']);
+ if(!Array.isArray(c)||!c.length||c.length>150||c.some((x:any)=>!Number.isSafeInteger(x?.id)||!sections.has(x?.section)||typeof x?.text!=='string'||!x.text.trim()||x.text.length>900)||new Set(c.map((x:any)=>x.id)).size!==c.length)return res.status(400).json({error:'Rencana sumber tidak valid.'});
+ const payload=JSON.stringify({candidates:c.map((x:any)=>({id:x.id,section:x.section,text:x.text,retained:x.retained===true}))});
+ if(Buffer.byteLength(payload)>160000)return res.status(400).json({error:'Rencana sumber terlalu besar.'});
+ oregonActive++;
+ try{
+  const response=await fetch('https://zainnet-gemini-api.onrender.com/internal/link7/plan',{method:'POST',redirect:'error',headers:{Authorization:'Bearer '+secret,'Content-Type':'application/json'},body:payload,signal:AbortSignal.timeout(28000)});
+  if(!response.ok)throw Error('provider unavailable');
+  const result=await response.json();
+  const ids=result?.ids,allowed=new Set(c.map((x:any)=>x.id));
+  if(!Array.isArray(ids)||!ids.length||ids.length>35||ids.some((id:any)=>!Number.isSafeInteger(id)||!allowed.has(id))||new Set(ids).size!==ids.length)throw Error('invalid plan');
+  return res.json({ids,model:'gemini-3.1-flash-lite'});
+ }catch{return res.status(503).json({error:'Gemini Oregon gagal atau belum siap; lanjutkan mesin lokal.'});}
+ finally{oregonActive--;}
+});
+
 // Default: built-in offline model. Optional trusted private endpoint is an administrator-configured backup.
 router.get('/translation-status',(_req,res)=>res.json({offlineModelInstalled:offlineTranslationInstalled(),privateEndpointConfigured:!!process.env.LOCAL_TRANSLATE_URL?.trim(),languagePair:'id-en'}));
 router.post('/translate-abstract-local',authorizeJournal7,async(req,res)=>{

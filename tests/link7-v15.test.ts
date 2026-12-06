@@ -85,3 +85,29 @@ test('V15 converted DOCX XML end-to-end: original superscript notes become linke
  const {article}=buildExtractiveArticle({rawText:recovered.rawText,sourceFootnotes:recovered.sourceFootnotes,metadata:{judul:'Contoh',nama:'Anonim',prodi:'HES',email:''},footnoteStyle:'custom_footnote'},{academicQuality:true});
  assert.equal(article.footnotes.length,2);assert.equal(article.daftarPustaka.length,2);
 });
+
+import {genericLiteratureLead,applyAcademicV14} from '../src/journalConverter/utils/academicV14';
+import {recoverCoverage} from '../src/journalConverter/utils/academicQuality';
+test('V15.2 remove generic literature review definition and dangling list intro, preserve actual prior findings',()=>{
+ const filler='Kajian terdahulu ialah penulusuran terhadap karya ilmiah yang pernah dilakukan oleh orang lain. Keberadaan kajian terdahulu ini bagaimana kemudian peneliti dapat membandingkan persamaan dan perbedaan karya ilmiah orang lain dengan karya ilmiah peneliti. Adapun penelitian terdahulu yang berkaitan dengan komunikasi organisasi sebagai berikut:';
+ const lead='Adapun penelitian terdahulu yang berkaitan dengan komunikasi organisasi sebagai berikut:';
+ const evidence='Penelitian terdahulu oleh penulis A menunjukkan bahwa komunikasi kelompok memperkuat koordinasi kerja.[^1]';
+ const gap='Perbedaan hasil penelitian mengenai komunikasi organisasi menunjukkan adanya research gap.';
+ const intro='Penelitian ini mengkaji praktik komunikasi dalam organisasi masyarakat.';
+ assert.equal(genericLiteratureLead(filler),true);
+ assert.equal(genericLiteratureLead(lead),true);
+ for(const text of [evidence,gap,filler+'[^2]',filler+' Penelitian Sari (2023).',filler+' Hasil penelitian menunjukkan perbedaan.'])assert.equal(genericLiteratureLead(text),false);
+ const a={metadata:{prodi:'KPI'},abstract:{abstrakIndo:''},pendahuluan:[intro,evidence,gap,filler,lead].join('\n\n'),metode:'Metode penelitian menggunakan wawancara.',hasil:'',pembahasan:'',kesimpulan:''} as any;
+ applyAcademicV14(a);
+ assert.equal(a.pendahuluan,[intro,evidence,gap].join('\n\n'));
+ const pool=[filler,evidence,gap].map((text,sourceIndex)=>({text,sourceIndex,chapter:1}));
+ assert.deepEqual(recoverCoverage(pool,[pool[0]],'pendahuluan').map(b=>b.sourceIndex),[1,2]);
+});
+test('V15.2 Meyarsa alternating sample issue labels removed only outside manuscript body',()=>{
+ for(const volume of [1,18]){
+ const text='Meyarsa: Jurnal Ilmu Komunikasi dan Dakwah, '+volume+' (1), 2023: 1-25';
+ assert.equal(samplePublicationMetadata(text,'footer','meyarsa'),true);
+ assert.equal(samplePublicationMetadata(text,'front','meyarsa'),false);
+ }
+ assert.equal(samplePublicationMetadata('Meyarsa: Jurnal Ilmu Komunikasi dan Dakwah','footer','meyarsa'),false);
+});

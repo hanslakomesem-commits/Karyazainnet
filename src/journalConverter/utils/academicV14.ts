@@ -24,11 +24,22 @@ export function validateOrganizationNames(source:string,target:string){
  if(names.length&&names.some(n=>!norm.includes(n)))throw Error('Nama perusahaan dari abstrak asli tidak lengkap pada terjemahan.');
  if(names.length&&/\bPT\.\s*(?:This|The|In|It|Data|Research|Meanwhile|Simultaneously|$)/i.test(target))throw Error('Nama perusahaan pada terjemahan terpotong setelah PT.');
 }
+// A thesis-style definition of literature review is not a comparison of studies.
+ // Preserve every paragraph with citation anchors, concrete findings or research gaps.
+export function genericLiteratureLead(s:string){
+ if(marker(s)||isSourceTable(s))return false;
+ const t=s.trim().replace(/\s+/g,' ');
+ if(/\b(?:18|19|20)\d{2}\b|https?:\/\/|\b10\.\d{4,9}\/|\b(?:hasil penelitian|hasil studi|temuan|menemukan|menunjukkan|menyimpulkan|research gap|kesenjangan penelitian|belum diteliti|belum banyak|belum dikaji|inkonsistensi|ketidakkonsistenan|perbedaan hasil|sejalan dengan|bertentangan dengan|signifikan|responden|informan|sampel)\b/i.test(t))return false;
+ const definition=/^(?:(?:kajian|penelitian|studi|tinjauan|telaah)\s+(?:penelitian\s+)?terdahulu|kajian pustaka)\s+(?:ialah|adalah|merupakan|yaitu)\s+(?:suatu\s+|proses\s+)?(?:pen[eu]lusuran|penelusuran|pencarian|pengkajian|kajian|telaah)\b/i.test(t);
+ const genericComparison=/\b(?:karya ilmiah|penelitian)\s+(?:(?:yang\s+)?(?:pernah|telah|sudah)\s+)?(?:dilakukan|dibuat|ditulis)\b/i.test(t)&&/\b(?:orang lain|peneliti lain|sebelumnya)\b/i.test(t);
+ const dangling=/^(?:adapun\s+)?(?:kajian|penelitian|studi|tinjauan)\s+(?:penelitian\s+)?terdahulu\b.{0,420}\b(?:sebagai berikut|berikut ini)\s*[:：.]?$/i.test(t)&&!/[.!?]\s+(?!(?:Adapun|Keberadaan)\b)/.test(t);
+ return (definition&&genericComparison)||dangling;
+}
 export function removableArticleHeading(s:string,section:string){
  if(marker(s)||isSourceTable(s))return false;
  const h=cleanHeading(s);
  if(section==='metode')return /^(?:rancangan penelitian|sampel|populasi(?: dan sampel)?|instrumen penelitian|uji kualitas data|pengumpulan data|analisis data)$/i.test(h);
- if(section==='pendahuluan')return /^(?:asumsi penelitian|kajian penelitian terdahulu)$/i.test(h);
+ if(section==='pendahuluan')return /^(?:asumsi penelitian|kajian penelitian terdahulu)$/i.test(h)||genericLiteratureLead(s);
  return false;
 }
 // Latest approved article keeps the discussion subtopics, unlike the previous red-marked draft.
@@ -121,6 +132,9 @@ export function applyAcademicV14(article:JournalArticle){
  article.metadata={...article.metadata,prodi:formatProgramName(article.metadata.prodi||'')};
  const narrative=narrativeObjectives(article.pendahuluan,article.sourceItalicRanges,article.abstract.abstrakIndo);
  article.pendahuluan=narrative.text;
+ const introBlocks=article.pendahuluan.split(/\n\s*\n/);
+ const cleanIntro=introBlocks.filter(b=>protectedBlock(b,article.sourceItalicRanges)||!genericLiteratureLead(b));
+ if(cleanIntro.length<introBlocks.length){article.pendahuluan=cleanIntro.join('\n\n');warnings.push('V15.2: pengantar umum kajian terdahulu tanpa bukti penelitian dihapus.');}
  if(narrative.changed)warnings.push('V14.3: daftar rumusan/tujuan skripsi dihilangkan; tujuan yang belum tercakup dipertahankan dalam narasi.');
  for(const k of ['pendahuluan','metode','pembahasan'] as const)article[k]=article[k].split(/\n\s*\n/).filter(s=>protectedBlock(s,article.sourceItalicRanges)||!removableArticleHeading(s,k)).join('\n\n');
  // Keep numbered discussion topics only if their own source prose follows.

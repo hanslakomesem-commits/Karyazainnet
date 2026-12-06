@@ -265,8 +265,8 @@ export function ArtikelGeminiView({ onBackToHome, onExportComplete, isStandalone
         try {
           const keywords = abs.keywords.split(/[,;]/).map(word => word.trim()).filter(Boolean);
           if (!abs.paragraphs.length || !keywords.length) throw new Error('Abstrak atau kata kunci sumber belum tersedia.');
-          setMsg({ text: 'Menerjemahkan abstrak dengan model lokal…', type: 'info' });
-          const translated = await translateAbstractWithGemini(abs.paragraphs, abs.keywords, { engine: 'local', signal: controller.signal });
+          setMsg({ text: 'Menerjemahkan abstrak dengan Gemini Oregon; lokal otomatis jika gagal…', type: 'info' });
+          const translated = await translateAbstractWithGemini(abs.paragraphs, abs.keywords, { signal: controller.signal });
           if (translated.paragraphs.length !== abs.paragraphs.length) throw new Error('Jumlah paragraf terjemahan berbeda.');
           validateAbstractTranslation(
             { abstrakIndo: abs.body, keywordsIndo: keywords },

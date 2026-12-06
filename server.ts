@@ -1,3 +1,4 @@
+import {validateAbstractTranslation} from './src/journalConverter/utils/localAbstractTranslation';
 process.env.DISABLE_HMR = 'true';
 import 'dotenv/config';
 
@@ -1212,6 +1213,7 @@ ${keywords || '-'}`;
         throw new Error('Hasil terjemahan abstrak belum sesuai format. Silakan coba kembali.');
       }
 
+      validateAbstractTranslation({abstrakIndo:paragraphs.join('\n\n'),keywordsIndo:keywords.split(/[,;]/).map((w:string)=>w.trim()).filter(Boolean)},{abstractEn:translatedParagraphs.join('\n\n'),keywordsEn:typeof parsed.keywords==='string'?parsed.keywords.split(/[,;]/).map((w:string)=>w.trim()).filter(Boolean):[]});
       return res.json({
         success: true,
         model: 'gemini-3.1-flash-lite',
@@ -1346,7 +1348,7 @@ app.post('/api/gemini/tidy-article', async (req, res) => {
 
       const prompt = `Sebagai editor jurnal ilmiah, rapikan paragraf bagian "${sec.title}" untuk artikel berjudul "${title || 'Artikel Ilmiah'}".
 Rapikan alur berpikir, buang kata-kata khas skripsi (seperti "skripsi ini", "BAB IV", dll), perbaiki tata bahasa baku (KBBI/akademik), dan pertahankan seluruh temuan ilmiah serta data penting.
-Kembalikan JSON array of paragraphs yang sudah rapi.`;
+Kembalikan JSON array of paragraphs yang sudah rapi.\n\nTEKS SUMBER:\n${sec.paragraphs.join('\n\n')}`;
 
       try {
         const response = await ai.models.generateContent({
@@ -1381,7 +1383,7 @@ Kembalikan JSON array of paragraphs yang sudah rapi.`;
 
     res.json({
       success: true,
-      model: 'gemini-3.1-flash-lite',
+      model: tidiedSections.some(sec=>sec.tidiedByAI)?'gemini-3.1-flash-lite':'local_original',
       sections: tidiedSections,
     });
   } catch (error: any) {

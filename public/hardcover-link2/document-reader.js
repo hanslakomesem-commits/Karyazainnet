@@ -69,7 +69,9 @@ async function localOCR(blob, tag='Foto', options={}) {
  abortIfNeeded(signal);
   if(options.preferGemini===true){
    stage('Mengirim foto ke Gemini 3.1 Flash-Lite...');
+   try{
    const result=await readCoverWithGemini(blob,{onProgress:stage});
+   if(!result?.judul||!result?.nama)throw Error('Hasil OCR Gemini belum lengkap.');
    if(result.judul&&!hasArabic(result.judul)&&!result.title_segments?.some(s=>s.italic)){
     try{
      abortIfNeeded(signal);stage('Memverifikasi bentuk italic judul Gemini secara lokal');
@@ -80,6 +82,13 @@ async function localOCR(blob, tag='Foto', options={}) {
     }catch(e){abortIfNeeded(signal);result.warnings=[...(result.warnings||[]),'Verifikasi visual italic lokal belum berhasil; periksa judul.'];}
    }
    return result;
+   }catch(error){
+    abortIfNeeded(signal);
+    stage('Gemini tidak tersedia atau hasil belum lengkap — otomatis memakai OCR lokal...');
+    const fallback=await localOCR(blob,tag,{...options,preferGemini:false});
+    fallback.warnings=[...(fallback.warnings||[]),'Gemini gagal; OCR lokal digunakan. Cocokkan hasil dengan foto.'];
+    return fallback;
+   }
   }
   if(lang.includes('ara')){
    stage('OCR Arab khusus: membaca halaman dengan model ara...');

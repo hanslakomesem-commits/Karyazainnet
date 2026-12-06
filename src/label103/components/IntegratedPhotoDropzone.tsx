@@ -1,3 +1,4 @@
+import {readNamesFromPhoto} from '../utils/namePhotoOcr';
 import React, { useState, useRef } from 'react';
 import { Camera, Upload, Sparkles, Loader2, CheckCircle2, Image as ImageIcon, X, PlusCircle } from 'lucide-react';
 
@@ -38,29 +39,9 @@ export const IntegratedPhotoDropzone: React.FC<IntegratedPhotoDropzoneProps> = (
       setPreviewThumbnail(base64Data);
 
       try {
-        const response = await fetch('/api/extract-from-image', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({
-            imageBase64: base64Data,
-            mimeType: file.type || 'image/jpeg',
-          }),
-        });
-
-        const data = await response.json();
-
-        if (!response.ok || !data.success) {
-          throw new Error(data.error || 'Gagal mengenali tulisan dari foto');
-        }
-
-        const names: string[] = data.names || [];
-
-        if (names.length === 0) {
-          throw new Error(
-            'Tidak ada nama tamu yang berhasil terdeteksi. Pastikan foto buku terang dan tulisan pulpen tidak buram.'
-          );
-        }
-
+        const result=await readNamesFromPhoto(base64Data,file.type||'image/jpeg');
+        const names=result.names;
+        if(result.local)setErrorMessage('Gemini gagal; OCR lokal digunakan. Periksa ejaan semua nama sebelum mencetak.');
         setDetectedList(names);
         setLastScannedCount(names.length);
 

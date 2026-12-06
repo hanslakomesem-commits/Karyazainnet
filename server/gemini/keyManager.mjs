@@ -1,3 +1,4 @@
+import {generateThroughOregon} from './oregonBridge.mjs';
 import { GoogleGenAI } from '@google/genai';
 import {outboundStatus} from './outboundInspector.mjs';
 import {DIAG_HOST,DIAG_VERSION,DIAG_MODEL,DIAG_PROMPT,diagnosticRuntime,providerMetadata,runRestProbe,networkStatus} from './connectionDiagnostic.mjs';
@@ -15,7 +16,7 @@ export function geminiConnectionMode(env=process.env){return env.GEMINI_CONNECTI
 export function selectedGeminiKeys(env=process.env){
  return geminiConnectionMode(env)==='managed'?configuredGeminiKeys(env):configuredGeminiKeys({GEMINI_API_KEY:env.GEMINI_API_KEY});
 }
-export function hasGeminiCredentials(){return selectedGeminiKeys().length>0;}
+export function hasGeminiCredentials(){return !!process.env.LINK7_BRIDGE_SECRET?.trim()||selectedGeminiKeys().length>0;}
 export function classifyGeminiFailure(err){
  const raw=String(err?.message||err||'');
  let body={};
@@ -162,7 +163,9 @@ export function makeGeminiKeyManager({mode='managed',keys=()=>configuredGeminiKe
  return {create,status,health,probe};
 }
 const manager=makeGeminiKeyManager({mode:geminiConnectionMode(),keys:()=>selectedGeminiKeys()});
-export const createManagedGemini=options=>manager.create(options);
+// Production uses one Oregon connection for every managed caller. Diagnostics
+// still test original Singapore slots; never rotate regions/keys after a quota rejection.
+export const createManagedGemini=options=>({models:{generateContent:params=>generateThroughOregon({...params,config:{...params.config,httpOptions:{...options?.httpOptions,...params.config?.httpOptions}}})}});
 export const getGeminiManagerStatus=()=>manager.status();
 
 export const getGeminiHealth=()=>manager.health();

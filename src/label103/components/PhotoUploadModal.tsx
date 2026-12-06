@@ -1,3 +1,4 @@
+import {readNamesFromPhoto} from '../utils/namePhotoOcr';
 import React, { useState, useRef } from 'react';
 import { Camera, Upload, X, Check, Loader2, Sparkles, AlertCircle, FileText } from 'lucide-react';
 
@@ -47,28 +48,9 @@ export const PhotoUploadModal: React.FC<PhotoUploadModalProps> = ({
     setErrorMessage(null);
 
     try {
-      const response = await fetch('/api/extract-from-image', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          imageBase64: selectedImage,
-          mimeType,
-        }),
-      });
-
-      const data = await response.json();
-
-      if (!response.ok || !data.success) {
-        throw new Error(data.error || 'Gagal memproses gambar');
-      }
-
-      if (!data.names || data.names.length === 0) {
-        throw new Error(
-          'Tidak ada nama tamu yang terdeteksi pada gambar. Pastikan tulisan terbaca jelas dan foto tidak buram.'
-        );
-      }
-
-      setExtractedNames(data.names);
+      const result=await readNamesFromPhoto(selectedImage,mimeType);
+      setExtractedNames(result.names);
+      if(result.local)setErrorMessage('Gemini gagal; OCR lokal digunakan. Periksa seluruh ejaan nama sebelum diterapkan.');
       setIsDone(true);
     } catch (err: any) {
       console.error(err);

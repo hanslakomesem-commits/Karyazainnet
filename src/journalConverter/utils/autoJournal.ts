@@ -1,0 +1,43 @@
+import {JOURNAL_FACULTY_GROUPS,findJournalMaster} from '../data/journalTemplatesCatalog';
+const normalize=(s:string)=>s.normalize('NFKD').replace(/\p{M}/gu,'').toLowerCase().replace(/[’'‘]/g,'').replace(/[^\p{L}\p{N}]+/gu,' ').trim().replace(/^(?:program studi|prodi|jurusan|study program|department)\s+/,'');
+const extra:Record<string,string[]>={'mubtadi':['PGSD','Pendidikan Guru Sekolah Dasar'],'sociale':['Tadris IPS','Pendidikan IPS','Tadris Ilmu Pengetahuan Sosial'],'enasa':['Tadris Ilmu Pengetahuan Alam','Pendidikan IPA'],'panyonara':['Pendidikan Bahasa Inggris'],'elnubuwwah':['Ilmu Hadits'],'revelatia':['Ilmu Al Quran dan Tafsir','Ilmu Alquran dan Tafsir'],'iqtishadia':['Ekonomi dan Perbankan Syariah']};
+export function matchProgram(prodi:string){
+ const key=normalize(prodi);if(!key)return null;
+ for(const group of JOURNAL_FACULTY_GROUPS.filter(g=>!g.label.startsWith('Jurnal lintas'))){
+ for(const entry of group.entries){
+  const aliases=[...entry.prodi.split('—').flatMap(p=>p.split('/')),...(entry.templateId?extra[entry.templateId]||[]:[])].map(normalize);
+  if(aliases.includes(key)){
+   const master=findJournalMaster(entry.templateId);
+   return {faculty:group.label,prodi:entry.prodi,templateId:master?.hasMaster?master.id:null,name:master?.name||entry.candidate||'Template belum tersedia'};
+  }
+ }
+ }
+ return null;
+}
+// Only labelled front-cover program values, or exact standalone program lines
+// after the author identity. Never choose from title, abstract or literature.
+export function readCoverProgram(raw:string):string{
+ const front=raw.slice(0,9000).replace(/\r\n?/g,'\n').split(/\n/);
+ const lines:string[]=[];
+ for(const line of front){
+  const s=line.trim();if(!s)continue;
+  if(/^(?:---+\s*)?(?:halaman|page)\s+(?:[2-9]|\d{2,})(?:\s*---+)?$/i.test(s)||/^(?:lembar\s+(?:persetujuan|pengesahan)|halaman\s+(?:persetujuan|pengesahan)|persetujuan pembimbing|pengesahan|nota dinas|abstrak|abstract|kata pengantar|daftar isi|bab\s+i)\b/i.test(s))break;
+  lines.push(s);if(lines.length>=45)break;
+ }
+ const found=new Map<string,string>();
+ for(let i=0;i<lines.length;i++){
+  const l=lines[i];const m=l.match(/^(?:program\s+studi|prodi|jurusan|study\s+program|department)\b\s*[:\-–]?\s*(.*)$/i);
+  if(m){
+   let value=m[1].trim();
+   for(let j=i+1;j<=Math.min(i+2,lines.length-1);j++){
+    if(matchProgram(value)||/^(?:fakultas|universitas|institut|sekolah tinggi|nim|npm|oleh|kementerian|tahun)\b/i.test(lines[j]))break;
+    value=(value+' '+lines[j]).trim();
+   }
+   value=value.replace(/\s+(?:fakultas|universitas|institut)\b.*$/i,'').trim();
+   if(value&&value.length<=100){const match=matchProgram(value);found.set(match?.prodi||normalize(value),value);}
+  }else if(lines.slice(0,i).some(x=>/^(?:nim|npm|nrm)\b/i.test(x))&&matchProgram(l)){
+   const match=matchProgram(l)!;found.set(match.prodi,l);
+  }
+ }
+ return found.size===1?[...found.values()][0]:'';
+}

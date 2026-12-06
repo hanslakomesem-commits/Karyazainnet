@@ -1,7 +1,8 @@
+import {readCoverProgram} from '../utils/autoJournal';
 import { readThesisCoverTitle } from '../../lib/thesisCoverTitle';
 import type {ArticleOutputMode} from '../utils/outputMode';
 import { detectStudentNim } from '../../lib/studentNim';
-import React, { useState } from 'react';
+import React, { useState, useEffect, useMemo } from 'react';
 import { Upload, FileText, CheckCircle2, Sparkles, User, Mail, GraduationCap, Building2, AlertCircle, ArrowRight, BookCheck, HelpCircle, Compass, Microscope, Hash, Calendar } from 'lucide-react';
 import mammoth from 'mammoth';
 import {readNativeSourceNotes,collectPdfNoteCandidates} from '../utils/sourceNotes';
@@ -12,6 +13,9 @@ import { detectResearchMethodology, MethodologyDetectionResult } from '../utils/
 
 interface SkripsiUploaderProps {
   outputMode:ArticleOutputMode;
+  onProgramChange?:(value:{prodi:string;coverProdi:string;hasSource:boolean})=>void;
+  templateBlock?:string;
+  templateSummary?:string;
   onSubmit: (input: SkripsiInput) => void;
   isLoading: boolean;
   generationStatus?: {
@@ -324,6 +328,7 @@ function cleanAndFormatAuthorName(str: string): string {
 export const SkripsiUploader: React.FC<SkripsiUploaderProps> = ({
   onSubmit,
   outputMode,
+  onProgramChange,templateBlock,templateSummary,
   isLoading,
   generationStatus,
   thesisPdfStatus,
@@ -358,6 +363,8 @@ export const SkripsiUploader: React.FC<SkripsiUploaderProps> = ({
     instansi: '',
   });
 
+  const coverProdi=useMemo(()=>readCoverProgram(rawText),[rawText]);
+  useEffect(()=>{onProgramChange?.({prodi:metadata.prodi||'',coverProdi,hasSource:!!rawText.trim()&&!uploadingFile});},[onProgramChange,metadata.prodi,coverProdi,rawText,uploadingFile]);
   const [footnoteStyle, setFootnoteStyle] = useState<'custom_footnote' | 'chicago' | 'apa'>('custom_footnote');
   const [targetLengthPages, setTargetLengthPages] = useState<number>(16);
   const [detectedMethod, setDetectedMethod] = useState<MethodologyDetectionResult | null>(null);
@@ -530,7 +537,7 @@ export const SkripsiUploader: React.FC<SkripsiUploaderProps> = ({
         nama: extracted.nama || prev.nama,
         nim: extracted.nim || '',
         bulanTahun: extracted.bulanTahun || prev.bulanTahun,
-        prodi: extracted.prodi || prev.prodi,
+        prodi: readCoverProgram(extractedText) || extracted.prodi || prev.prodi,
         instansi: extracted.instansi || prev.instansi,
         email: extracted.email || prev.email,
         judul: validDetectedJudul || (isValidThesisTitle(prev.judul) ? prev.judul : ''),
@@ -546,6 +553,7 @@ export const SkripsiUploader: React.FC<SkripsiUploaderProps> = ({
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
+    if(templateBlock){setUploadError(templateBlock);return;}
 
     if (!rawText || rawText.trim().length < 50) {
       setUploadError('Teks skripsi belum berhasil terbaca atau kosong. Harap unggah file skripsi Anda.');
@@ -1133,11 +1141,13 @@ export const SkripsiUploader: React.FC<SkripsiUploaderProps> = ({
             </div>
           )}
 
+          {templateSummary&&<p role="status" className="mt-3 rounded-lg bg-emerald-50 border border-emerald-200 p-3 text-sm text-emerald-900">{templateSummary}</p>}
+          {templateBlock&&<p role="status" className="mt-3 rounded-lg bg-amber-50 border border-amber-200 p-3 text-sm text-amber-900">{templateBlock}</p>}
           {/* Submit Action */}
           <div className="mt-8 flex justify-end">
             <button
               type="submit"
-              disabled={isLoading || uploadingFile}
+              disabled={isLoading || uploadingFile || !!templateBlock}
               className={`w-full sm:w-auto px-8 py-3.5 rounded-xl font-bold text-sm text-white shadow-md transition-all duration-200 flex items-center justify-center space-x-2.5 ${
                 isLoading || uploadingFile
                   ? 'bg-slate-400 cursor-not-allowed'

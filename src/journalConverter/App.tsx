@@ -1,3 +1,4 @@
+import {matchProgram} from './utils/autoJournal';
 import {exportReadiness} from './utils/exportReadiness';
 import {AiEngineIndicator,engineFromModel} from '../components/AiEngineIndicator';
 import {assertSyncedArticleReferences} from './utils/referenceSync';
@@ -19,7 +20,7 @@ import { database } from '../storage/client'; // ZAINNET_LINK7_QUOTA_SERVER_GUAR
 import { AlertCircle, Loader2, FileText, Archive } from 'lucide-react';
 import { JOURNAL_MASTER_CATALOG, findJournalMaster } from './data/journalTemplatesCatalog';
 import { JournalFacultyPicker } from './JournalFacultyPicker';
-import { buildTemplateArticleWord } from './utils/journalTemplateService';
+import { buildTemplateArticleWord,verifyAdditionalJournalsReady } from './utils/journalTemplateService';
 import { sha256Hex } from './utils/sha256Compat';
 import {readNativeSourceNotes} from './utils/sourceNotes';
 
@@ -93,7 +94,9 @@ export default function App({ onGenerationStarted, onArticleComplete, onDownload
   const outputModeRef=useRef<ArticleOutputMode|null>(null);
   const wordOnly=outputMode==='word';
   const wordBusy=useRef(false);
-  const [articleMode, setArticleMode] = useState<'choose' | 'normal' | 'template'>('choose');
+  const [articleMode, setArticleMode] = useState<'choose' | 'normal' | 'template'>('template');
+  const [autoTemplate,setAutoTemplate]=useState(true);
+  const [programEvidence,setProgramEvidence]=useState({prodi:'',coverProdi:'',hasSource:false});
   const [selectedJournalId, setSelectedJournalId] = useState('');
   const [journalTitleEn,setJournalTitleEn]=useState('');
   const [journalFaculty,setJournalFaculty]=useState('');
@@ -115,6 +118,29 @@ export default function App({ onGenerationStarted, onArticleComplete, onDownload
     })();
     return()=>{active=false;controller.abort();};
   },[selectedJournalId]);
+  const detectedProgram=programEvidence.hasSource?matchProgram(programEvidence.prodi):null;
+  const autoJournalId=detectedProgram?.templateId||'';
+  const selectedMaster=findJournalMaster(selectedJournalId);
+  const [additionalReady,setAdditionalReady]=useState<{id:string;status:'checking'|'ready'|'missing'}>({id:'',status:'checking'});
+  useEffect(()=>{
+    if(articleMode!=='template'||!autoTemplate)return;
+    setSelectedJournalId(autoJournalId);
+    setJournalFaculty(detectedProgram?.faculty||'');
+    setJournalTitleEn('');
+  },[articleMode,autoTemplate,autoJournalId,detectedProgram?.faculty]);
+  useEffect(()=>{
+    if(!selectedMaster?.bundleEntry)return;
+    let active=true;const id=selectedMaster.id;
+    setAdditionalReady({id,status:'checking'});
+    verifyAdditionalJournalsReady().then(()=>{if(active)setAdditionalReady({id,status:'ready'});}).catch(()=>{if(active)setAdditionalReady({id,status:'missing'});});
+    return()=>{active=false;};
+  },[selectedMaster?.id]);
+  const templateBlock=articleMode!=='template'?'':!programEvidence.hasSource?'Unggah skripsi terlebih dahulu.':
+    autoTemplate&&(!autoJournalId||selectedJournalId!==autoJournalId)?(detectedProgram?'Template '+detectedProgram.name+' belum tersedia. Pilih manual atau artikel biasa.':'Prodi belum cocok dengan katalog. Periksa kolom prodi atau pilih template manual.'):
+    !selectedMaster?.hasMaster?'Pilih template jurnal yang tersedia.':
+    selectedMaster.id==='mubtadi'&&mubtadiMasterStatus!=='ready'?'Master MUBTADI belum terverifikasi.':
+    selectedMaster.bundleEntry&&(additionalReady.id!==selectedMaster.id||additionalReady.status!=='ready')?'Paket master jurnal belum terverifikasi.':
+    selectedMaster.requiresEnglishTitle&&!journalTitleEn.trim()?'Isi judul artikel Bahasa Inggris sesuai aturan jurnal.':'';
   const [templateWarnings, setTemplateWarnings] = useState<string[]>([]);
   const templateCache = useRef<{ key: string; blob: Blob } | null>(null);
 
@@ -422,6 +448,8 @@ export default function App({ onGenerationStarted, onArticleComplete, onDownload
 
   // Handle Journal AI Generation (Multi-stage process to prevent JSON truncation/timeouts)
   const handleGenerateJournal = async (input: SkripsiInput) => {
+    if(templateBlock){setErrorMsg(templateBlock);return;}
+    if(articleMode==='template'&&autoTemplate&&matchProgram(input.metadata.prodi)?.templateId!==selectedJournalId){setErrorMsg('Prodi berubah. Periksa template otomatis sebelum membuat artikel.');return;}
     const original = input.originalFile;
     const templateId = articleMode === 'template' ? selectedJournalId : undefined;
     if (articleMode === 'template' && !findJournalMaster(templateId)) {
@@ -793,10 +821,10 @@ export default function App({ onGenerationStarted, onArticleComplete, onDownload
                 <span className="block text-lg font-bold">1. Buat Artikel Biasa</span>
                 <span className="block text-sm mt-2 text-slate-600">Tetap menggunakan layanan penyusunan Link 7 dan aturan artikel standar seperti sebelumnya.</span>
               </button>
-              <button type="button" onClick={() => setArticleMode('template')}
+              <button type="button" onClick={() => {setAutoTemplate(true);setArticleMode('template');}}
                 className="text-left rounded-xl p-5 border-2 border-emerald-300 hover:bg-emerald-50 focus-visible:outline-4 focus-visible:outline-emerald-400">
                 <span className="block text-lg font-bold">2. Buat Artikel dengan Template</span>
-                <span className="block text-sm mt-2 text-slate-600">Pilih fakultas, lalu template jurnal sesuai program studi Anda.</span>
+                <span className="block text-sm mt-2 text-slate-600">Unggah skripsi; template dipilih otomatis berdasarkan prodi cover.</span>
               </button>
             </div>
           </section>
@@ -804,13 +832,23 @@ export default function App({ onGenerationStarted, onArticleComplete, onDownload
         {activeTab === 'upload' && !article && articleMode === 'template' && (
           <section className="max-w-5xl mx-auto mt-6 p-5 bg-white rounded-2xl shadow-sm border border-emerald-200">
             <div className="flex items-center justify-between gap-3 flex-wrap">
-              <h2 className="text-xl font-bold">Pilih Template Jurnal ({JOURNAL_MASTER_CATALOG.length} jurnal)</h2>
-              <button type="button" onClick={() => { setArticleMode('choose'); setJournalFaculty(''); setSelectedJournalId(''); templateCache.current=null; }}
+              <h2 className="text-xl font-bold">Template Jurnal ({JOURNAL_MASTER_CATALOG.length} jurnal)</h2>
+              <button type="button" onClick={() => { setArticleMode('choose'); setProgramEvidence({prodi:'',coverProdi:'',hasSource:false}); setJournalFaculty(''); setSelectedJournalId(''); templateCache.current=null; }}
                 className="text-sm text-blue-700 underline">Kembali ke pilihan</button>
             </div>
-            <JournalFacultyPicker faculty={journalFaculty} journalId={selectedJournalId} disabled={isLoading}
+            <div className="mt-3 flex flex-wrap gap-2">
+              <button type="button" disabled={isLoading} onClick={()=>setAutoTemplate(true)} className={'rounded-lg border px-3 py-2 text-sm font-bold '+(autoTemplate?'bg-emerald-100 border-emerald-500':'bg-white border-slate-300')}>Otomatis dari cover</button>
+              <button type="button" disabled={isLoading} onClick={()=>setAutoTemplate(false)} className={'rounded-lg border px-3 py-2 text-sm font-bold '+(!autoTemplate?'bg-blue-100 border-blue-500':'bg-white border-slate-300')}>Pilih manual</button>
+            </div>
+            {autoTemplate&&<div role="status" className="mt-3 rounded-lg bg-slate-50 p-3 text-sm">
+              <p>{programEvidence.hasSource?'Prodi: '+(programEvidence.prodi||'belum terbaca'):'Unggah skripsi untuk membaca prodi dari cover.'}</p>
+              {programEvidence.hasSource&&<p>{programEvidence.coverProdi?'Terbaca pada cover: '+programEvidence.coverProdi:'Cover belum terbaca pasti; periksa atau isi prodi pada formulir.'}</p>}
+              {detectedProgram&&<p className="font-bold mt-1">Template otomatis: {detectedProgram.name}{!detectedProgram.templateId?' (belum tersedia)':''}</p>}
+              {templateBlock&&programEvidence.hasSource&&<p className="mt-1 text-amber-800">{templateBlock}</p>}
+            </div>}
+            {!autoTemplate&&<JournalFacultyPicker faculty={journalFaculty} journalId={selectedJournalId} disabled={isLoading}
               onFaculty={faculty=>{setJournalTitleEn('');setJournalFaculty(faculty);setSelectedJournalId('');setMubtadiMasterStatus('checking');templateCache.current=null;}}
-              onJournal={id=>{setJournalTitleEn('');setSelectedJournalId(id);setMubtadiMasterStatus('checking');templateCache.current=null;}}/>
+              onJournal={id=>{setJournalTitleEn('');setSelectedJournalId(id);setMubtadiMasterStatus('checking');templateCache.current=null;}}/>}
             {findJournalMaster(selectedJournalId)?.requiresEnglishTitle&&<label className="mt-4 block text-sm font-bold">Judul artikel Bahasa Inggris (wajib)<input value={journalTitleEn} onChange={e=>{setJournalTitleEn(e.target.value);templateCache.current=null;}} disabled={isLoading} className="mt-1 w-full rounded-lg border border-slate-300 p-3 font-normal" placeholder="Masukkan terjemahan judul yang sudah diperiksa"/></label>}
             {findJournalMaster(selectedJournalId) && (
               <div className="mt-3 rounded-lg bg-emerald-50 border border-emerald-200 p-3 text-sm text-slate-700">
@@ -824,10 +862,10 @@ export default function App({ onGenerationStarted, onArticleComplete, onDownload
             )}
             <p className="text-xs mt-3 text-amber-800">Naskah disusun otomatis berdasarkan skripsi. Master asli dipakai untuk format Word; hasil wajib diperiksa karena tidak semua format jurnal dapat dijamin identik.</p>
             {selectedJournalId==='mubtadi'&&mubtadiMasterStatus!=='ready'&&<p role="status" className="mt-3 rounded-lg border border-amber-200 bg-amber-50 p-3 text-sm text-amber-900">{mubtadiMasterStatus==='checking'?'Memeriksa master Word MUBTADI 2026...':'Master MUBTADI 2026 belum tersedia atau belum cocok dengan file asli. Pilih template lain atau hubungi admin. Pembuatan artikel belum dimulai.'}</p>}
-            {!selectedJournalId && <p className="text-sm mt-2 text-rose-700">Pilih fakultas lalu template jurnal agar menu unggah skripsi terbuka.</p>}
+            {!selectedJournalId && !autoTemplate&&<p className="text-sm mt-2 text-rose-700">Pilih fakultas dan template sebelum membuat artikel.</p>}
           </section>
         )}
-        {activeTab === 'upload' && !article && (articleMode === 'normal' || (articleMode === 'template' && !!selectedJournalId && (!findJournalMaster(selectedJournalId)?.requiresEnglishTitle || !!journalTitleEn.trim()) && (selectedJournalId!=='mubtadi'||mubtadiMasterStatus==='ready'))) && (
+        {activeTab === 'upload' && !article && (articleMode === 'normal' || articleMode === 'template') && (
           <div>
             {articleMode === 'normal' && (
               <button type="button" onClick={() => setArticleMode('choose')}
@@ -854,6 +892,9 @@ export default function App({ onGenerationStarted, onArticleComplete, onDownload
           {outputMode&&<SkripsiUploader
             outputMode={outputMode}
             onSubmit={handleGenerateJournal}
+            onProgramChange={setProgramEvidence}
+            templateBlock={templateBlock}
+            templateSummary={articleMode==='template'&&selectedMaster&&!templateBlock?'Template '+(autoTemplate?'otomatis':'manual')+': '+selectedMaster.name:undefined}
             isLoading={isLoading}
             generationStatus={{
               ...generationStatus,

@@ -21,6 +21,8 @@ function score(note:string,ref:string):number{
  const y=year(note),ry=year(ref);
  if(y&&ry&&y!==ry)return 0;
  const a=author(ref),n=tokens(note),r=tokens(ref);
+ const quoted=note.match(/[“"]([^”"]{8,250})[”"]/)?.[1];
+ if(quoted&&y&&y===ry&&normalize(ref).includes(normalize(quoted))&&a.some(t=>n.includes(t)))return 800;
  if(!a.length||!a.some(t=>n.includes(t)))return 0;
  const distinctive=r.filter(t=>t.length>=3&&!stop.has(t)&&!a.includes(t)&&!/^\d/.test(t));
  const unique=[...new Set(distinctive)];
@@ -40,16 +42,25 @@ function isAdministrativeSource(note: JournalArticle['footnotes'][number]): bool
  if (!/^source_\d+(?:_occ\d+)?$/.test(note.id)) return false;
  return /^[\p{L}][\p{L} .’-]{2,70},\s*(?:admin(?:istrator)?|staf|petugas|operator)\s+[^.;\n]{3,100}[.;]\s*(?:akademik|bagian akademik|fakultas|universitas|institut|biro)\b.{4,150}$/iu.test(note.text.trim());
 }
+export function isFieldSource(note:JournalArticle['footnotes'][number]):boolean{
+ if(!/^source_\d+(?:_occ\d+)?$/.test(note.id))return false;
+ const text=note.text.trim();
+ if(/https?:|\b10\.\d{4,9}\/|\b(?:jurnal|vol(?:ume)?\.?|ISBN|penerbit)\b/i.test(text))return false;
+ return /^(?:hasil\s+)?(?:observasi|wawancara|dokumentasi)\s+(?:di|dengan|pada)\b/i.test(text)||
+ /^[\p{L}][\p{L} .’-]{2,90},\s*(?:pra[- ]?)?wawancara\s+(?:dengan|langsung|di|pada)\b/iu.test(text);
+}
 export function syncArticleReferences(article:JournalArticle,source:string[]){
  const refs=[...new Map(source.filter(s=>s.trim()).map(s=>[normalize(s),s])).values()];
  const body=[article.abstract.abstrakIndo,article.abstract.abstrakEnglish,article.pendahuluan,article.metode,article.hasil,article.pembahasan,article.kesimpulan].join('\n');
  const used=new Set<number>(),unmatched:string[]=[],unmatchedEvidence:string[]=[];
  const primary = new Map<string,string>();
+ const field = new Map<string,string>();
  const markers=new Set([...body.matchAll(/\[\^(\d+)\]/g)].map(m=>Number(m[1])));
  for(const id of markers){
   const note=article.footnotes.find(n=>n.number===id);
   if(!note){unmatched.push('Footnote '+id+' tidak memiliki sumber.');unmatchedEvidence.push('missing-marker:'+id);continue;}
   const ranks=refs.map((r,i)=>({i,s:score(note.text,r)})).filter(x=>x.s>0).sort((a,b)=>b.s-a.s);
+  if(!ranks.length && isFieldSource(note)){field.set(normalize(note.text),note.text.trim());continue;}
   if(!ranks.length && isAdministrativeSource(note)){
    primary.set(normalize(note.text),note.text.trim());
    continue;
@@ -73,7 +84,7 @@ export function syncArticleReferences(article:JournalArticle,source:string[]){
   if(ids.length===1)used.add(ids[0]);
   else if(!ids.every(i=>used.has(i))){unmatched.push('Sitasi '+key+' ambigu; periksa sumber asli.');unmatchedEvidence.push('inline:'+key);}
  }
- return {references:[...refs.filter((_,i)=>used.has(i)),...primary.values()],unmatched,unmatchedEvidence,primarySources:[...primary.values()]};
+ return {references:[...refs.filter((_,i)=>used.has(i)),...primary.values()],unmatched,unmatchedEvidence,primarySources:[...primary.values(),...field.values()]};
 }
 export function assertSyncedArticleReferences(article:JournalArticle){
  const result=syncArticleReferences(article,article.sourceBibliography||article.daftarPustaka);

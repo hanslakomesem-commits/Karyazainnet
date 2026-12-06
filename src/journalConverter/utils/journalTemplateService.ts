@@ -1,3 +1,4 @@
+import {publicationPlaceholder} from './academicQuality';
 import {articleSourceTables,isSourceTable} from './sourceTable';
 // ZAINNET_LINK7_DUA_MODE_TEMPLATE_V1
 import JSZip from 'jszip';
@@ -97,6 +98,28 @@ async function normalizeWithLibreOffice(draft: Blob, templateId: string): Promis
   } finally { clearTimeout(timeout); }
 }
 
+// Clean only known sample publication fields, not real research citations.
+async function cleanPublicationMetadata(blob:Blob,journalId:string,hasEmail:boolean){
+ const zip=await JSZip.loadAsync(await blob.arrayBuffer());
+ const ns='http://schemas.openxmlformats.org/wordprocessingml/2006/main';
+ let count=0;
+ for(const name of Object.keys(zip.files).filter(n=>/^word\/(?:document|header\d+|footer\d+)\.xml$/.test(n))){
+  const entry=zip.file(name);if(!entry)continue;
+  const doc=new DOMParser().parseFromString(await entry.async('string'),'application/xml');
+  if(doc.getElementsByTagName('parsererror').length)throw Error('Metadata template: XML tidak valid.');
+  const part=name.includes('header')?'header':name.includes('footer')?'footer':'front';
+  let changed=false;
+  for(const paragraph of Array.from(doc.getElementsByTagNameNS(ns,'p'))){
+   const runs=Array.from(paragraph.getElementsByTagNameNS(ns,'t'));
+   const text=runs.map(n=>n.textContent||'').join('').trim();
+   if(part==='front'&&/^(?:PENDAHULUAN|INTRODUCTION|METODE PENELITIAN)$/i.test(text))break;
+   if(part==='front'&&hasEmail&&/^\*?Corresponding author/i.test(text))continue;
+   if(publicationPlaceholder(text,part,journalId)){for(const run of runs)run.textContent='';count++;changed=true;}
+  }
+  if(changed)zip.file(name,new XMLSerializer().serializeToString(doc));
+ }
+ return {blob:count?await zip.generateAsync({type:'blob',mimeType:'application/vnd.openxmlformats-officedocument.wordprocessingml.document'}):blob,count};
+}
 /** Output is saved by LibreOffice, not a browser-only OOXML draft. */
 export async function buildTemplateArticleWord(
   article: JournalArticle, templateId: string, titleEn = '',
@@ -111,6 +134,8 @@ export async function buildTemplateArticleWord(
     keywordsEn: (article.abstract.keywordsEnglish || []).join(', '),
     qcLink7:'1',
   });
+  const clean=await cleanPublicationMetadata(result.blob,templateId,!!article.metadata.email?.trim());
+  result.blob=clean.blob;if(clean.count)result.warnings.push(clean.count+' metadata contoh penerbitan dihapus; DOI dan edisi ditetapkan editor jurnal.');
   // V8: LibreOffice must preserve source prose, table cells and native note anchors.
   if(article.extractive){
     const zip=await JSZip.loadAsync(await result.blob.arrayBuffer());

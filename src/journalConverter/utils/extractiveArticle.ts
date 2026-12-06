@@ -523,7 +523,7 @@ export function buildExtractiveArticle(input: SkripsiInput, options: ExtractiveO
   const synced=syncArticleReferences(cleaned,references);
   cleaned.daftarPustaka=synced.references;
   warnings.push(...synced.unmatched);
-  if(synced.primarySources.length) warnings.push('Sumber data administratif dicantumkan sesuai catatan kaki asli. Periksa cara penulisan sumber primer menurut pedoman jurnal.');
+  if(synced.primarySources.length) warnings.push('Sumber primer dipertahankan sesuai catatan kaki asli. Periksa cara penulisan sumber primer menurut pedoman jurnal.');
   if(references.length>synced.references.length)warnings.push('Daftar pustaka disaring berdasarkan kutipan aktual artikel.');
   assertArticleFromSource(cleaned, raw, sourceFootnotes);
   if(options.academicQuality)warnings.push(...academicAudit(cleaned,byLabel('metode').map(b=>b.text).join(' '),[...byLabel('hasil'),...byLabel('pembahasan')].map(b=>b.text).join(' '),byLabel('kesimpulan').map(b=>b.text).join(' ')));

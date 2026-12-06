@@ -1,3 +1,4 @@
+import {dedupeOriginal,recoverCoverage,academicAudit} from './academicQuality';
 import type {PlanningCandidate,GeminiSelection} from './geminiPlan';
 import {decodeSourceTable,isSourceTable} from './sourceTable';
 import {syncArticleReferences} from './referenceSync';
@@ -191,7 +192,7 @@ function articleBlocks(pool: Block[], section: Section, warnings: string[]): Blo
       // citations attached to it. A definition alone is never cut this way.
       if (section === 'metode' && /^(?:populasi|sampel|instrumen penelitian|data (?:primer|sekunder)|uji \p{L}+) (?:adalah|merupakan)\b/iu.test(h)) {
         const evidence = block.text.match(/[.!?](?:\[\^\d+\])*\s+(?=(?:pada penelitian ini|dalam penelitian ini|adapun teknik pengambilan sampel)\b)/i);
-        if (evidence?.index !== undefined && !/\d/.test(block.text.slice(0,evidence.index).replace(/\[\^\d+\]/g,''))) {
+        if (evidence?.index !== undefined && !/\[\^\d+\]/.test(block.text.slice(0,evidence.index+evidence[0].length)) && !/\d/.test(block.text.slice(0,evidence.index).replace(/\[\^\d+\]/g,''))) {
           kept.push({...block,text:block.text.slice(evidence.index+evidence[0].length)});
           continue;
         }
@@ -310,7 +311,7 @@ export function resolveOriginalNotes(raw: string, notes: Record<string, string>,
   return Object.fromEntries(ids.filter(id=>resolved.has(id)||(keepUnresolved&&notes[id]?.trim())).map(id=>[id,resolved.get(id)?.text||unresolvedNoteText(notes[id])]));
 }
 
-export interface ExtractiveOptions { selectionScale?: number; preferredParagraphs?: Partial<Record<Section,Set<string>>>; geminiPriority?:GeminiSelection; collectCandidate?:(candidate:PlanningCandidate)=>void; }
+export interface ExtractiveOptions { academicQuality?:boolean; selectionScale?: number; preferredParagraphs?: Partial<Record<Section,Set<string>>>; geminiPriority?:GeminiSelection; collectCandidate?:(candidate:PlanningCandidate)=>void; }
 export function buildExtractiveArticle(input: SkripsiInput, options: ExtractiveOptions = {}): { article: JournalArticle; warnings: string[] } {
   const raw = input.rawText || '';
   if (raw.trim().length < 150) throw new Error('Naskah terlalu pendek atau gagal dibaca.');
@@ -439,6 +440,7 @@ export function buildExtractiveArticle(input: SkripsiInput, options: ExtractiveO
     }else{
       selected=articleBlocks(pool,key,warnings);
     }
+    if(options.academicQuality)selected=dedupeOriginal(selected);
     const planningPool=selected;
     if (key === 'kesimpulan') {
       // Keep findings and recommendations independently so one cannot displace the other.
@@ -453,6 +455,7 @@ export function buildExtractiveArticle(input: SkripsiInput, options: ExtractiveO
     } else {
       selected = condenseSection(selected, key, articleBudget * share[key] * scale,options.geminiPriority);
     }
+    if(options.academicQuality)selected=recoverCoverage(planningPool,selected,key);
     if(key==='kesimpulan'&&!selected.some(isConclusionFinding))selected=[];
     if(key==='kesimpulan'&&selected.length&&pool.some(b=>b.advice)&&!selected.some(b=>b.advice&&!isAdvice(headingText(b.text))&&!isAdviceIntro(b.text)))warnings.push('Saran pada sumber belum memiliki isi yang dapat dikenali.');
     // Preserve short valid findings; reject isolated table labels as section content.
@@ -523,6 +526,7 @@ export function buildExtractiveArticle(input: SkripsiInput, options: ExtractiveO
   if(synced.primarySources.length) warnings.push('Sumber data administratif dicantumkan sesuai catatan kaki asli. Periksa cara penulisan sumber primer menurut pedoman jurnal.');
   if(references.length>synced.references.length)warnings.push('Daftar pustaka disaring berdasarkan kutipan aktual artikel.');
   assertArticleFromSource(cleaned, raw, sourceFootnotes);
+  if(options.academicQuality)warnings.push(...academicAudit(cleaned,byLabel('metode').map(b=>b.text).join(' '),[...byLabel('hasil'),...byLabel('pembahasan')].map(b=>b.text).join(' '),byLabel('kesimpulan').map(b=>b.text).join(' ')));
   return { article:cleaned, warnings };
 }
 

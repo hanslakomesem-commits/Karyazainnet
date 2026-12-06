@@ -40,6 +40,7 @@ export interface JournalArticle {
   daftarPustaka: string[];
   /** Original reference pool for Link 7 verification; not exported as bibliography. */
   sourceBibliography?: string[];
+  qualityEdits?:string[];
   translationEngine?: 'source'|'gemini'|'fallback';
   footnotes: FootnoteItem[];
   selectedModel?: string;

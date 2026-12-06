@@ -474,6 +474,7 @@ export default function App({ onGenerationStarted, onArticleComplete, onDownload
       setGenerationStatus({ stage: 2, percent: 50, message: 'Menyusun artikel dan mencocokkan referensi asli...' });
       const rendered = new WeakMap<JournalArticle, { word: Blob; pdf: Blob }>();
       const local = await buildLink7LocalFallback({...input,selectedModel:'local-link7'}, {
+        academicQuality:true,journalId:templateId,abstractWords:findJournalMaster(templateId||'')?.abstractWords,
         geminiPlan: async candidates => safeFetchJson('/api/journal7/gemini-oregon-plan', {method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({candidates})}, 'Gemini Oregon',1,85000),
         allowMissingEnglish: articleMode === 'template' && findJournalMaster(selectedJournalId)?.abstractLanguage === 'id-only',
         geminiTranslate: async a => safeFetchJson('/api/journal7/translate-abstract-gemini', {method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({abstractId:a.abstrakIndo,keywordsId:a.keywordsIndo})},'Terjemahan Gemini',1,40000),
@@ -482,11 +483,10 @@ export default function App({ onGenerationStarted, onArticleComplete, onDownload
           body: JSON.stringify({ abstractId: a.abstrakIndo, keywordsId: a.keywordsIndo }),
         }, 'Penerjemah lokal'),
         status: message => setGenerationStatus({ stage: 3, percent: 85, message }),
-        measure: !plan.articlePdf ? undefined : async candidate => {
+        measure: async candidate => {
           const thesisJob = thesisPdfJob.current;
           if (thesisJob && thesisJob.file === input.originalFile) await thesisJob.promise;
           await verifyDownloadReservation();
-          assertSyncedArticleReferences(candidate);
           const word = await getArticleWord(candidate);
           const pdf = await convertWordToPdf(word, 'Artikel.docx');
           const pageCount = (await PDFDocument.load(await pdf.arrayBuffer())).getPageCount();
@@ -524,7 +524,8 @@ export default function App({ onGenerationStarted, onArticleComplete, onDownload
     setIsDownloadingDocx(true);setExportError('');
     setWordPairMessage('Menyiapkan artikel Word saja...');
     try {
-      const formatted=await getArticleWord(ready);
+      const cached=measuredArticle.current;
+      const formatted=cached?.article===ready&&cached.templateId===(articleMode==='template'?selectedJournalId:'')?cached.word:await getArticleWord(ready);
       if(revision!==articleRevision.current)throw Error('Artikel berubah saat ekspor; unduh ulang.');
       const selected=articleMode==='template'?findJournalMaster(selectedJournalId):null;
       const prefix=readiness(ready).draft?'Draf_Artikel_':'Artikel_';

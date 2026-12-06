@@ -1,4 +1,4 @@
-import type {PlanningCandidate} from './geminiPlan';
+import type {PlanningCandidate,GeminiSelection} from './geminiPlan';
 import {decodeSourceTable,isSourceTable} from './sourceTable';
 import {syncArticleReferences} from './referenceSync';
 import {isThesisResultsHeading,cleanArticleResults} from '../../lib/articleStructureGuard';
@@ -17,7 +17,7 @@ const sectionNames: Section[] = ['pendahuluan', 'metode', 'hasil', 'pembahasan',
 const roman: Record<string, number> = { I: 1, II: 2, III: 3, IV: 4, V: 5, VI: 6, VII: 7, VIII: 8 };
 const norm = (s: string) => s.replace(/\s+/g, ' ').trim().toLocaleLowerCase('id-ID');
 const words = (s: string) => s.split(/\s+/).filter(Boolean).length;
-const headingText = (s: string) => s.replace(/^#+\s*/, '').replace(/^(?:\d+(?:\.\d+)*[.)]?|[A-E][.)])\s+/, '').trim();
+const headingText = (s: string) => s.replace(/^#+\s*/, '').replace(/^[*_]{1,3}\s*/, '').replace(/[*_]{1,3}\s*$/, '').replace(/^(?:\d+(?:\.\d+)*[.)]?|[A-Z][.)]|[IVX]+[.)])\s+/i, '').trim();
 const isTOC = (s: string) => /^daftar\s+(?:isi|tabel|gambar|lampiran|bagan)\b/i.test(s);
 const isAppendix = (s: string) => /^(?:pernyataan\s+keaslian\s+(?:tulisan|skripsi|karya(?:\s+ilmiah)?)|surat\s+keaslian\s+tulisan|pedoman\s+(?:wawancara|observasi|dokumentasi)|dokumentasi\s+penelitian)\s*[:.]?$/i.test(s) || /^(?:Lampiran|LAMPIRAN|Appendix|APPENDIX)(?:\s+\p{Lu}[\p{L}\p{M}-]*){1,8}$/u.test(s) || /^(?:lampiran(?:-lampiran)?|appendix)(?:\s+(?:ke-?)?(?:\d+|[IVX]+|[A-Z]))?(?:\s*[:.\-–]\s*.*)?$/i.test(s) || /^(?:daftar riwayat hidup|riwayat hidup|biodata penulis|curriculum vitae)\b/i.test(s);
 // Appendix titles without the word LAMPIRAN are common in thesis DOCX.
@@ -36,11 +36,18 @@ const isCombinedResults = (s: string) => isThesisResultsHeading(s) ||
   /^(?:hasil(?:\s+penelitian)?|temuan(?:\s+penelitian)?)\s+(?:dan|&)\s+pembahasan\s*[:.]?$/i.test(s);
 const beginsDiscussion = (s: string) =>
   /^(?:pada (?:bagian )?pembahasan\b|pembahasan (?:ini|berikut)\b|(?:hasil|temuan)(?:\s+penelitian)?\s+ini\s+(?:sejalan|selaras|konsisten|berbeda|bertentangan)\s+dengan\b)/i.test(s);
+// Conservative candidate for a missing boundary: explicit interpretation of
+// already reported findings plus a theory/prior-study comparison. Never split
+// solely because the paragraph says "hasil penelitian".
+const possibleDiscussionStart=(s:string)=>s.length>=50&&
+ /^(?:berdasarkan (?:hasil|temuan|data)(?: penelitian| pengujian)?|hasil (?:penelitian|pengujian)|temuan (?:penelitian|ini)|dari hasil|jika dikaitkan|ditinjau dari|dapat diinterpretasikan)\b/i.test(s)&&
+ /\b(?:sejalan|selaras|konsisten|bertentangan|berbeda|mendukung|memperkuat|sesuai dengan|dikaitkan dengan|ditinjau dari)\b/i.test(s)&&
+ /\b(?:teori|penelitian terdahulu|penelitian sebelumnya|kajian sebelumnya|pendapat|konsep|literatur|studi sebelumnya)\b/i.test(s);
 const sectionHeader = (s: string): Section | null => {
   if (/^(?:pendahuluan|latar belakang|konteks penelitian)$/i.test(s)) return 'pendahuluan';
   if (/^(?:metode(?: penelitian)?|metodologi(?: penelitian)?|pendekatan dan jenis penelitian)$/i.test(s)) return 'metode';
   if (/^(?:hasil(?: penelitian)?|paparan data|temuan penelitian|penyajian data|deskripsi hasil penelitian)$/i.test(s)) return 'hasil';
-  if (/^(?:pembahasan|analisis(?: data)?|interpretasi hasil(?: penelitian)?|pembahasan hasil(?: penelitian)?)$/i.test(s)) return 'pembahasan';
+  if (/^(?:pembahasan(?:\s+(?:temuan(?: penelitian)?|hasil(?: penelitian| analisis(?: data)?)?|data(?: penelitian)?|penelitian|hipotesis|dan interpretasi))?|(?:analisis|interpretasi|diskusi)\s+(?:temuan(?: penelitian)?|hasil(?: penelitian| analisis)?|data(?: penelitian)?)|diskusi(?: penelitian)?|discussion|analisis(?: data)?)\s*[:.]?$/i.test(s)) return 'pembahasan';
   if (/^(?:penutup|kesimpulan(?: dan saran)?|simpulan(?: dan saran)?|kesimpulan dan saran|kesimpulan)$/i.test(s)) return 'kesimpulan';
   return null;
 };
@@ -303,7 +310,7 @@ export function resolveOriginalNotes(raw: string, notes: Record<string, string>,
   return Object.fromEntries(ids.filter(id=>resolved.has(id)||(keepUnresolved&&notes[id]?.trim())).map(id=>[id,resolved.get(id)?.text||unresolvedNoteText(notes[id])]));
 }
 
-export interface ExtractiveOptions { selectionScale?: number; preferredParagraphs?: Partial<Record<Section,Set<string>>>; geminiPriority?:Set<number>; collectCandidate?:(candidate:PlanningCandidate)=>void; }
+export interface ExtractiveOptions { selectionScale?: number; preferredParagraphs?: Partial<Record<Section,Set<string>>>; geminiPriority?:GeminiSelection; collectCandidate?:(candidate:PlanningCandidate)=>void; }
 export function buildExtractiveArticle(input: SkripsiInput, options: ExtractiveOptions = {}): { article: JournalArticle; warnings: string[] } {
   const raw = input.rawText || '';
   if (raw.trim().length < 150) throw new Error('Naskah terlalu pendek atau gagal dibaca.');
@@ -393,6 +400,24 @@ export function buildExtractiveArticle(input: SkripsiInput, options: ExtractiveO
     tagged.push({ text, sourceIndex: index, chapter, section: active, advice: inAdvice });
   }
   if (!sawBodyChapter) throw new Error('BAB skripsi sebenarnya tidak terdeteksi. Periksa struktur heading BAB I–V.');
+  // Gemini can confirm a locally eligible discussion boundary only when no
+  // explicit discussion was found. All blocks retain native source indices.
+  const eligible=new Set<number>();
+  if(!sawDiscussion){
+    for(let i=1;i<tagged.length;i++){
+      const b=tagged[i];
+      if(b.section!=='hasil'||!possibleDiscussionStart(b.text))continue;
+      if(!tagged.slice(0,i).some(p=>p.chapter===b.chapter&&p.section==='hasil'&&isSubstantive(p.text)))continue;
+      eligible.add(b.sourceIndex);
+    }
+    const boundary=options.geminiPriority?.discussionStartId;
+    if(boundary!==undefined&&eligible.has(boundary)){
+      const first=tagged.find(b=>b.sourceIndex===boundary)!;
+      for(const b of tagged)if(b.chapter===first.chapter&&b.section==='hasil'&&b.sourceIndex>=boundary)b.section='pembahasan';
+      sawDiscussion=true;
+      warnings.push('Hasil dan Pembahasan dipisahkan menggunakan batas sumber yang dikonfirmasi Gemini; periksa kesesuaiannya.');
+    }
+  }
   const byLabel = (label: Label) => tagged.filter(b => b.section === label);
   // 16-page baseline; adjustable only by selecting MORE or FEWER ORIGINAL blocks.
   const scale = Math.max(0.25, Math.min(3, options.selectionScale ?? 1));
@@ -436,7 +461,7 @@ export function buildExtractiveArticle(input: SkripsiInput, options: ExtractiveO
       const retained=new Set(selected.map(b=>b.sourceIndex));
       for(const b of planningPool){
         if(isSourceTable(b.text)||!isSubstantive(b.text))continue;
-        options.collectCandidate({id:b.sourceIndex,section:key,text:b.text.replace(/\[\^\d+\]/g,''),retained:retained.has(b.sourceIndex)});
+        options.collectCandidate({id:b.sourceIndex,section:key,text:b.text.replace(/\[\^\d+\]/g,''),retained:retained.has(b.sourceIndex),...(eligible.has(b.sourceIndex)?{discussionBoundary:true}:{})});
       }
     }
     sections[key] = selected.map(b => b.text).join('\n\n');

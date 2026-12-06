@@ -1318,7 +1318,7 @@ router.post('/gemini-oregon-plan',authorizeJournal7,async(req,res)=>{
  const c=req.body?.candidates;
  const sections=new Set(['pendahuluan','metode','hasil','pembahasan','kesimpulan']);
  if(!Array.isArray(c)||!c.length||c.length>150||c.some((x:any)=>!Number.isSafeInteger(x?.id)||!sections.has(x?.section)||typeof x?.text!=='string'||!x.text.trim()||x.text.length>900)||new Set(c.map((x:any)=>x.id)).size!==c.length)return res.status(400).json({error:'Rencana sumber tidak valid.'});
- const payload=JSON.stringify({candidates:c.map((x:any)=>({id:x.id,section:x.section,text:x.text,retained:x.retained===true}))});
+ const payload=JSON.stringify({candidates:c.map((x:any)=>({id:x.id,section:x.section,text:x.text,retained:x.retained===true,discussionBoundary:x.discussionBoundary===true}))});
  if(Buffer.byteLength(payload)>160000)return res.status(400).json({error:'Rencana sumber terlalu besar.'});
  oregonActive++;
  try{
@@ -1327,7 +1327,9 @@ router.post('/gemini-oregon-plan',authorizeJournal7,async(req,res)=>{
   const result=await response.json();
   const ids=result?.ids,allowed=new Set(c.map((x:any)=>x.id));
   if(!Array.isArray(ids)||!ids.length||ids.length>35||ids.some((id:any)=>!Number.isSafeInteger(id)||!allowed.has(id))||new Set(ids).size!==ids.length)throw Error('invalid plan');
-  return res.json({ids,model:'gemini-3.1-flash-lite'});
+  const boundary=result?.discussionStartId;
+  if(boundary!=null&&(!Number.isSafeInteger(boundary)||!c.some((x:any)=>x.id===boundary&&x.section==='hasil'&&x.discussionBoundary===true)))throw Error('invalid discussion boundary');
+  return res.json({ids,discussionStartId:boundary??null,model:'gemini-3.1-flash-lite'});
  }catch{return res.status(503).json({error:'Gemini Oregon gagal atau belum siap; lanjutkan mesin lokal.'});}
  finally{oregonActive--;}
 });

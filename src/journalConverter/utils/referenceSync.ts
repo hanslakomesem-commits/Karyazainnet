@@ -16,6 +16,8 @@ function score(note:string,ref:string):number{
  const d=doi(note),rd=doi(ref);
  if(d&&rd)return d===rd?1000:0;
  if(urls(note).some(u=>urls(ref).includes(u)))return 900;
+ // A short but complete title can be sufficient with an exact year and author.
+ // Never use author/year alone to choose between publications.
  const y=year(note),ry=year(ref);
  if(y&&ry&&y!==ry)return 0;
  const a=author(ref),n=tokens(note),r=tokens(ref);
@@ -23,7 +25,12 @@ function score(note:string,ref:string):number{
  const distinctive=r.filter(t=>t.length>=3&&!stop.has(t)&&!a.includes(t)&&!/^\d/.test(t));
  const unique=[...new Set(distinctive)];
  const overlap=unique.filter(t=>n.includes(t)).length;
- if(overlap<2 && !(overlap===1&&y&&y===ry&&unique.length<=2))return 0;
+ if(overlap<2){
+  const title=ref.replace(/^[^,.(“"]+[,.]\s*/,'').replace(/^\s*(?:[\p{Lu}]\.\s*){1,5}/u,'').replace(/^\s*\(?\d{4}[a-z]?\)?[.,]?\s*/i,'').split(/[.(“":;]/)[0].trim();
+  const t=tokens(title).filter(x=>!stop.has(x)&&!a.includes(x)&&!/^\d/.test(x));
+  const exactShort=!!y&&y===ry&&t.length>=1&&t.length<=3&&t.every(x=>n.includes(x))&&t.some(x=>x.length>=5)&&normalize(note).includes(normalize(title));
+  if(!exactShort&&!(overlap===1&&y&&y===ry&&unique.length<=2))return 0;
+ }
  return overlap*10+(y&&y===ry?5:0)+a.filter(t=>n.includes(t)).length;
 }
 const escapeRegex=(s:string)=>s.replace(/[.*+?^\${}()|[\]\\]/g,'\\$&');
@@ -36,18 +43,18 @@ function isAdministrativeSource(note: JournalArticle['footnotes'][number]): bool
 export function syncArticleReferences(article:JournalArticle,source:string[]){
  const refs=[...new Map(source.filter(s=>s.trim()).map(s=>[normalize(s),s])).values()];
  const body=[article.abstract.abstrakIndo,article.abstract.abstrakEnglish,article.pendahuluan,article.metode,article.hasil,article.pembahasan,article.kesimpulan].join('\n');
- const used=new Set<number>(),unmatched:string[]=[];
+ const used=new Set<number>(),unmatched:string[]=[],unmatchedEvidence:string[]=[];
  const primary = new Map<string,string>();
  const markers=new Set([...body.matchAll(/\[\^(\d+)\]/g)].map(m=>Number(m[1])));
  for(const id of markers){
   const note=article.footnotes.find(n=>n.number===id);
-  if(!note){unmatched.push('Footnote '+id+' tidak memiliki sumber.');continue;}
+  if(!note){unmatched.push('Footnote '+id+' tidak memiliki sumber.');unmatchedEvidence.push('missing-marker:'+id);continue;}
   const ranks=refs.map((r,i)=>({i,s:score(note.text,r)})).filter(x=>x.s>0).sort((a,b)=>b.s-a.s);
   if(!ranks.length && isAdministrativeSource(note)){
    primary.set(normalize(note.text),note.text.trim());
    continue;
   }
-  if(!ranks.length||ranks[0].s===ranks[1]?.s){unmatched.push('Footnote '+id+' belum memiliki pasangan daftar pustaka yang pasti.');continue;}
+  if(!ranks.length||ranks[0].s===ranks[1]?.s){unmatched.push('Footnote '+id+' belum memiliki pasangan daftar pustaka yang pasti.');unmatchedEvidence.push(note.id.replace(/_occ\d+$/,'')+':'+normalize(note.text));continue;}
   used.add(ranks[0].i);
  }
  // Author-year citations are allowed only in explicitly delimited citation syntax.
@@ -64,12 +71,24 @@ export function syncArticleReferences(article:JournalArticle,source:string[]){
  });
  for(const [key,ids] of inline){
   if(ids.length===1)used.add(ids[0]);
-  else if(!ids.every(i=>used.has(i)))unmatched.push('Sitasi '+key+' ambigu; periksa sumber asli.');
+  else if(!ids.every(i=>used.has(i))){unmatched.push('Sitasi '+key+' ambigu; periksa sumber asli.');unmatchedEvidence.push('inline:'+key);}
  }
- return {references:[...refs.filter((_,i)=>used.has(i)),...primary.values()],unmatched,primarySources:[...primary.values()]};
+ return {references:[...refs.filter((_,i)=>used.has(i)),...primary.values()],unmatched,unmatchedEvidence,primarySources:[...primary.values()]};
 }
 export function assertSyncedArticleReferences(article:JournalArticle){
  const result=syncArticleReferences(article,article.sourceBibliography||article.daftarPustaka);
  if(result.unmatched.length)throw Error('Sinkronisasi daftar pustaka: '+result.unmatched.join(' '));
  if(result.references.length!==article.daftarPustaka.length||result.references.some((r,i)=>r!==article.daftarPustaka[i]))throw Error('Daftar pustaka tidak sesuai kutipan artikel. Susun ulang dari sumber asli.');
+}
+
+/** Selection validation is distinct from final export validation.
+ * Existing unresolved source citations remain visible and still block final export.
+ * Newly introduced unresolved source references are never accepted.
+ */
+export function assertSelectionDoesNotWorsenReferences(baseline:JournalArticle,candidate:JournalArticle){
+ const before=syncArticleReferences(baseline,baseline.sourceBibliography||baseline.daftarPustaka);
+ const after=syncArticleReferences(candidate,candidate.sourceBibliography||candidate.daftarPustaka);
+ const known=new Set(before.unmatchedEvidence);
+ if(after.unmatchedEvidence.some(key=>!known.has(key)))throw Error('Seleksi memperkenalkan rujukan sumber yang belum terverifikasi.');
+ if(after.references.length!==candidate.daftarPustaka.length||after.references.some((r,i)=>r!==candidate.daftarPustaka[i]))throw Error('Daftar pustaka hasil seleksi tidak sinkron.');
 }

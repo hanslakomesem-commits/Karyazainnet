@@ -1,5 +1,5 @@
-import {syncArticleReferences,assertSyncedArticleReferences} from './referenceSync';
-import {planOrLocal,type PlanningCandidate} from './geminiPlan';
+import {syncArticleReferences,assertSelectionDoesNotWorsenReferences} from './referenceSync';
+import {planOrLocal,type PlanningCandidate,type GeminiSelection} from './geminiPlan';
 import {nextMeasuredBudgetScale,recoverLocalAbstract} from '../../lib/articleFallbackGuards';
 import {translateAbstractInParts,translateInBrowser,validateAbstractTranslation,type TranslationResult} from './localAbstractTranslation';
 import type {JournalArticle,JournalAbstract} from '../types/journal';
@@ -56,24 +56,25 @@ export async function buildLink7LocalFallback(input:SkripsiInput,options:{gemini
   return candidate;
  };
  const candidates:PlanningCandidate[]=[];
- let geminiPriority:Set<number>|undefined;
+ let geminiPriority:GeminiSelection|undefined;
  let engine='local-link6-fallback';
  let result=restoreUploadedAbstract(buildExtractiveArticle(source,{selectionScale:scale,preferredParagraphs,collectCandidate:options.geminiPlan?c=>candidates.push(c):undefined}));
  if(options.geminiPlan){
   options.status?.('Gemini Oregon — memilih bukti penelitian dari paragraf asli...');
-  const plan=await planOrLocal(candidates,options.geminiPlan);
+  let failure='Tidak ada rencana Gemini yang dapat digunakan.';
+  const plan=await planOrLocal(candidates,options.geminiPlan,reason=>{failure=reason;});
   if(plan){
    try{
     const candidate=restoreUploadedAbstract(buildExtractiveArticle(source,{selectionScale:scale,preferredParagraphs,geminiPriority:plan}));
-    if(missingArticleSections(candidate.article).length>missingArticleSections(result.article).length)throw Error('Bagian artikel berkurang.');
-    assertSyncedArticleReferences(candidate.article);
+    if(missingArticleSections(candidate.article).some(section=>!missingArticleSections(result.article).includes(section)))throw Error('Bagian artikel berkurang.');
+    assertSelectionDoesNotWorsenReferences(result.article,candidate.article);
     result=candidate;geminiPriority=plan;engine='local-hybrid-gemini-oregon';
     warnings.push('GEMINI OREGON — rencana pemilihan bukti diterima dan diperiksa oleh mesin ekstraktif lokal; teks, tabel dan footnote tetap asli.');
-   }catch{warnings.push('Hasil Gemini belum lolos validasi; kembali ke mesin lokal.');}
+   }catch(error){failure=String((error as Error)?.message||'Validasi sumber gagal').slice(0,240);}
   }
-  if(!geminiPriority){options.status?.('Gemini tidak tersedia atau hasil belum valid — otomatis beralih ke mesin lokal.');warnings.push('Gemini tidak tersedia atau hasil belum valid; fallback lokal aktif.');}
+  if(!geminiPriority){options.status?.('Gemini tidak tersedia atau hasil belum valid — otomatis beralih ke mesin lokal.');warnings.push('Gemini → lokal: '+failure);}
  }
- if(!geminiPriority)warnings.push('MODE LOKAL — seluruh artikel disusun dari sumber asli tanpa Gemini.');
+ if(!geminiPriority&&!options.geminiPlan)warnings.push('MODE LOKAL — seluruh artikel disusun dari sumber asli tanpa Gemini.');
 
  let translation:TranslationResult|undefined;
  if(result.article.abstract.abstrakIndo?.trim()&&!result.article.abstract.abstrakEnglish?.trim()&&!options.allowMissingEnglish){
@@ -115,6 +116,7 @@ export async function buildLink7LocalFallback(input:SkripsiInput,options:{gemini
     scale=next;
     const candidate=restoreUploadedAbstract(buildExtractiveArticle(source,{selectionScale:scale,preferredParagraphs,geminiPriority}));
     applyTranslation(candidate.article);
+    if(geminiPriority)assertSelectionDoesNotWorsenReferences(result.article,candidate.article);
     if(['pendahuluan','metode','hasil','pembahasan','kesimpulan'].some(k=>!String((candidate.article as any)[k]||'').trim()))break;
     result=candidate;
    }catch(error){warnings.push('Pengukuran halaman belum selesai: '+String((error as Error)?.message||error));break;}
@@ -143,7 +145,8 @@ export async function buildLink7LocalFallback(input:SkripsiInput,options:{gemini
   !article.abstract.abstrakIndo?.trim() || !article.abstract.keywordsIndo?.length ||
   (!options.allowMissingEnglish && (!article.abstract.abstrakEnglish?.trim() || !article.abstract.keywordsEnglish?.length)) ||
   result.warnings.some(w=>/^(?:DRAF ABSTRAK|Hasil dan Pembahasan dipisahkan)/.test(w));
- return {article,pageCount,requiresSourceReview,warnings:[...new Set([...warnings,...result.warnings])],sourceFootnotes};
+ const consolidated=[...new Set([...warnings,...result.warnings])].filter(w=>!(missing.includes('pembahasan')&&/^(?:Bagian PEMBAHASAN tidak tersedia|Heading PEMBAHASAN tidak ditemukan)/.test(w)));
+ return {article,pageCount,requiresSourceReview,warnings:consolidated,sourceFootnotes};
 }
 
 export function missingArticleSections(article: JournalArticle): string[] {

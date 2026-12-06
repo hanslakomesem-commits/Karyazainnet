@@ -23,3 +23,10 @@ test('planner payload is bounded, balances sections and retains both ends',()=>{
  const b=boundedCandidates(a);
  assert.equal(b.length,22);assert.equal(b[0].id,0);assert.equal(b.at(-1)?.id,199);assert.ok(b.every(x=>x.text.length<=900));
 });
+
+test('Gemini boundary must be locally eligible',()=>{
+ const candidates=[{...c[0],discussionBoundary:true},c[1]];
+ assert.equal(validateGeminiPlan({ids:[10],discussionStartId:10},candidates).discussionStartId,10);
+ assert.throws(()=>validateGeminiPlan({ids:[10],discussionStartId:11},candidates));
+ assert.throws(()=>validateGeminiPlan({ids:[10],discussionStartId:10},c));
+});

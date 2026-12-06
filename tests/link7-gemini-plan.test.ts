@@ -30,3 +30,46 @@ test('Gemini boundary must be locally eligible',()=>{
  assert.throws(()=>validateGeminiPlan({ids:[10],discussionStartId:11},candidates));
  assert.throws(()=>validateGeminiPlan({ids:[10],discussionStartId:10},c));
 });
+
+import {buildExtractiveArticle} from '../src/journalConverter/utils/extractiveArticle';
+import {assertSelectionDoesNotWorsenReferences,assertSyncedArticleReferences,syncArticleReferences} from '../src/journalConverter/utils/referenceSync';
+import {buildLink7LocalFallback} from '../src/journalConverter/utils/link7LocalFallback';
+const intro='Penelitian ini membahas persoalan kegiatan literasi dan keterlibatan peserta didik dalam pembelajaran di kelas.';
+const method='Data penelitian dikumpulkan melalui observasi langsung dan wawancara dengan 12 peserta sesuai metode yang dijelaskan.';
+const result='Hasil wawancara menunjukkan bahwa 12 peserta mengikuti kegiatan literasi sebelum pembelajaran dimulai pada pagi hari.';
+const analysis='Berdasarkan hasil penelitian, keterlibatan peserta dalam kegiatan tersebut mendukung teori yang dibahas pada penelitian sebelumnya mengenai kebiasaan membaca.';
+const conclusion='Kegiatan literasi dilaksanakan sebelum pembelajaran dan partisipasi peserta telah dicatat melalui observasi langsung.';
+const raw=(heading:string)=>['BAB I PENDAHULUAN',intro+'[^4]','BAB III METODE PENELITIAN',method,'BAB IV HASIL PENELITIAN',result,heading,analysis,'BAB V PENUTUP',conclusion,'DAFTAR PUSTAKA','Rahman. Ekonomi Digital Modern. Jakarta: Penerbit, 2020.'].filter(Boolean).join('\n\n');
+const input=(heading:string)=>({rawText:raw(heading),metadata:{judul:'Literasi',nama:'Penulis',prodi:'PGMI',email:''},footnoteStyle:'custom_footnote' as const,sourceFootnotes:{'4':'Sari, Buku Literasi (Bandung: Penerbit, 2021), 12.'}});
+test('V10 recognizes alternate discussion headings',()=>{
+ for(const h of ['C. Pembahasan Temuan Penelitian','IV. Interpretasi Hasil Penelitian','B. Diskusi Penelitian','PEMBAHASAN HASIL ANALISIS DATA']){
+  const a=buildExtractiveArticle(input(h)).article;
+  assert.equal(a.pembahasan,analysis,h);assert.equal(a.hasil,result,h);
+ }
+});
+test('V10 missing discussion is confirmed only by an eligible original paragraph',()=>{
+ const candidates:PlanningCandidate[]=[];
+ const baseline=buildExtractiveArticle(input(''),{collectCandidate:c=>candidates.push(c)});
+ assert.equal(baseline.article.pembahasan,'');
+ const candidate=candidates.find(c=>c.discussionBoundary);
+ assert.ok(candidate);
+ const priority=validateGeminiPlan({ids:[candidate.id],discussionStartId:candidate.id},candidates);
+ const recovered=buildExtractiveArticle(input(''),{geminiPriority:priority}).article;
+ assert.equal(recovered.pembahasan,analysis);
+ assert.equal(recovered.hasil,result);
+});
+test('V10 accepts verified Gemini plan despite existing unresolved source notes; final export still rejects',async()=>{
+ const doc=await buildLink7LocalFallback(input('Pembahasan'),{allowMissingEnglish:true,geminiPlan:async c=>({ids:[c[0].id]})});
+ assert.equal(doc.article.selectedModel,'local-hybrid-gemini-oregon');
+ assert.ok(doc.warnings.some(w=>w.includes('Footnote 1')));
+ assert.throws(()=>assertSyncedArticleReferences(doc.article),/Footnote 1/);
+ const additional={...doc.article,hasil:doc.article.hasil+'[^2]',footnotes:[...doc.article.footnotes,{id:'source_8',number:2,text:'Sumber lain yang belum dapat diverifikasi.'}]};
+ assert.throws(()=>assertSelectionDoesNotWorsenReferences(doc.article,additional),/belum terverifikasi/);
+});
+test('V10 short exact title, author and year can match; uncertain title cannot',()=>{
+ const a=buildExtractiveArticle(input('Pembahasan')).article;
+ const refs=['Sari. Literasi. Bandung: Penerbit Nusantara, 2021.'];
+ const doc={...a,footnotes:[{...a.footnotes[0],text:'Sari, Literasi (Bandung, 2021), 12.'}]};
+ assert.deepEqual(syncArticleReferences(doc,refs).references,refs);
+ assert.equal(syncArticleReferences({...doc,footnotes:[{...doc.footnotes[0],text:'Sari, Buku Lain (Bandung, 2021), 12.'}]},refs).references.length,0);
+});

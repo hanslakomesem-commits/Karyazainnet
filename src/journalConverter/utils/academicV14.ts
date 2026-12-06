@@ -1,3 +1,4 @@
+import {qualitativeTopic} from './documentReconstruction';
 import type {JournalArticle} from '../types/journal';
 import {isSourceTable} from './sourceTable';
 const marker=(s:string)=>/\[\^\d+\]/.test(s);
@@ -34,10 +35,10 @@ export function removableArticleHeading(s:string,section:string){
 export function isVariableDiscussionHeading(s:string){
  if(marker(s)||isSourceTable(s))return false;
  const h=cleanHeading(s);
- return h.split(/\s+/).length<=24&&/^(?:pengaruh|hubungan)\s+.{2,120}\s+(?:terhadap|dengan)\s+.{2,80}$/i.test(h)&&!/[!?;:]$/.test(h)&&!/\b(?:adalah|merupakan|menunjukkan|berpengaruh|signifikan|karena|sebesar|yaitu|hasil penelitian)\b/i.test(h)&&!/\d/.test(h)&&!/[.]$/.test(s.trim());
+ return qualitativeTopic(h)||h.split(/\s+/).length<=24&&/^(?:pengaruh|hubungan)\s+.{2,120}\s+(?:terhadap|dengan)\s+.{2,80}$/i.test(h)&&!/[!?;:]$/.test(h)&&!/\b(?:adalah|merupakan|menunjukkan|berpengaruh|signifikan|karena|sebesar|yaitu|hasil penelitian)\b/i.test(h)&&!/\d/.test(h)&&!/[.]$/.test(s.trim());
 }
 const protectedBlock=(s:string,italic:JournalArticle['sourceItalicRanges'])=>marker(s)||isSourceTable(s)||!!italic?.[s.replace(/\[\^\d+\]/g,'')]?.length;
-const introLead=(s:string)=>/^(?:berdasarkan (?:latar belakang|permasalahan|rumusan masalah).{0,130}(?:rumusan masalah|tujuan penelitian).{0,60}(?:sebagai berikut|berikut ini)|(?:rumusan masalah|tujuan penelitian)\s*(?:dalam penelitian ini)?\s*(?:adalah )?(?:sebagai berikut|berikut ini))\s*[:.]?$/i.test(s);
+const introLead=(s:string)=>/^(?:berdasarkan (?:latar belakang|permasalahan|rumusan masalah).{0,180}(?:rumusan masalah|tujuan penelitian|pokok pembahasan|rumuskan dalam bentuk pertanyaan).{0,70}(?:sebagai berikut|berikut ini)|(?:rumusan masalah|tujuan penelitian)\s*(?:dalam penelitian ini)?\s*(?:adalah )?(?:sebagai berikut|berikut ini))\s*[:.]?$/i.test(s);
 const objective=(s:string)=>/^(?:\d+[.)]\s*)?untuk\s+(?:menganalisis|menganilis|mengetahui|menguji|mengidentifikasi|mendeskripsikan|memahami|menjelaskan|menentukan|menilai|mengukur|mengkaji)\b/i.test(s);
 const question=(s:string)=>/^(?:\d+[.)]\s*)?(?:apakah|bagaimana|mengapa|sejauh mana|apa)\s+.+\?\s*$/i.test(s);
 const lowerFirst=(s:string)=>s.replace(/^\p{L}/u,c=>c.toLocaleLowerCase('id-ID'));

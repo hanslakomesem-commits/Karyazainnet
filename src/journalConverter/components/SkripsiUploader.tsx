@@ -1,3 +1,4 @@
+import {coverInstitution,cleanInstitution} from '../utils/documentReconstruction';
 import {readCoverProgram,requiresArticleCover} from '../utils/autoJournal';
 import { readThesisCoverTitle } from '../../lib/thesisCoverTitle';
 import type {ArticleOutputMode} from '../utils/outputMode';
@@ -262,12 +263,13 @@ export const extractMetadataFromSkripsiText = (text: string, fileName?: string) 
   }
 
   // 3. Extract Instansi / Universitas
-  const univMatch = firstChunk.match(/(universitas|institut|sekolah\ttinggi|politeknik|akademi)\s+[A-Za-z\s]{3,60}/i);
+  const univMatch = firstChunk.match(/(universitas|universltas|institut|sekolah\s+tinggi|politeknik|akademi)\s+[A-Za-z ]{3,60}/i);
   if (univMatch && univMatch[0]) {
     const candidate = univMatch[0].split('\n')[0].trim();
-    detectedInstansi = candidate.toLowerCase().replace(/\b[a-z]/g, (l) => l.toUpperCase());
+    detectedInstansi = cleanInstitution(candidate).toLowerCase().replace(/\b[a-z]/g, (l) => l.toUpperCase());
   }
 
+  detectedInstansi=coverInstitution(firstChunk)||detectedInstansi;
   // 4. Generate/Extract Email (Format: [namamahasiswa][4digitacak]@gmail.com)
   const emailMatch = firstChunk.match(/([a-zA-Z0-9._%+-]+)@([a-zA-Z0-9.-]+\.[a-zA-Z]{2,})/);
   if (emailMatch && emailMatch[1]) {

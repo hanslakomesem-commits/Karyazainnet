@@ -47,7 +47,7 @@ export function isFieldSource(note:JournalArticle['footnotes'][number]):boolean{
  if(!/^source_\d+(?:_occ\d+)?$/.test(note.id))return false;
  const text=note.text.trim();
  if(/https?:|\b10\.\d{4,9}\/|\b(?:jurnal|vol(?:ume)?\.?|ISBN|penerbit)\b/i.test(text))return false;
- return /^(?:hasil\s+)?(?:observasi|wawancara|dokumentasi)\s+(?:di|dengan|pada)\b/i.test(text)||
+ return /^(?:hasil\s+)?(?:observasi|wawancara|dokumentasi)\s+(?:langsung\s+)?(?:di|dengan|pada)\b/i.test(text)||
  /^[\p{L}][\p{L} .’-]{2,90},\s*(?:pra[- ]?)?wawancara\s+(?:dengan|langsung|di|pada)\b/iu.test(text);
 }
 export function syncArticleReferences(article:JournalArticle,source:string[]){

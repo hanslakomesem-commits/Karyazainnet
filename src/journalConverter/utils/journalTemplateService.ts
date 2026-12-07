@@ -1,3 +1,4 @@
+import {reviseJournalLayout} from './revisedJournalLayout';
 import {collectQualityIssue} from './draftDownload';
 import {renderedAbstractWarnings,assertTemplateAbstractPolicy,requiredAbstracts,normalizeTemplateText} from './templateAbstractPolicy';
 import {samplePublicationMetadata} from './documentReconstruction';
@@ -140,6 +141,7 @@ export async function buildTemplateArticleWord(
   });
   const quality:string[]=[];
   try{const clean=await cleanPublicationMetadata(result.blob,templateId,!!article.metadata.email?.trim());result.blob=clean.blob;if(clean.count)result.warnings.push(clean.count+' metadata contoh penerbitan dihapus; DOI dan edisi ditetapkan editor jurnal.');}catch(error){collectQualityIssue(quality,()=>{throw error;},'Metadata template: ');}
+  try{const revised=await reviseJournalLayout(result.blob,templateId);result.blob=revised.blob;if(revised.paragraphs||revised.tables)result.warnings.push('V15.6: format subjudul dan grid tabel IQTISHADIA disesuaikan ('+revised.paragraphs+' paragraf, '+revised.tables+' tabel).');}catch(error){collectQualityIssue(quality,()=>{throw error;},'Tata letak IQTISHADIA: ');}
   // V8: LibreOffice must preserve source prose, table cells and native note anchors.
   if(article.extractive){
     const zip=await JSZip.loadAsync(await result.blob.arrayBuffer());

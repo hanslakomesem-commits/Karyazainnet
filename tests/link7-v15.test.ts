@@ -159,3 +159,29 @@ test('V15.5 emergency editable DOCX preserves text, raw markers, source notes an
  const blob=await buildEditableRecoveryDraft(a);const zip=await JSZip.loadAsync(await blob.arrayBuffer());const xml=await zip.file('word/document.xml')!.async('string');
  for(const text of ['Kalimat asli[^4].','Catatan asli tanpa posisi yang pasti','Pustaka asli','Abstrak sumber','<w:tbl>','>12<'])assert.ok(xml.includes(text),text);
 });
+
+import {applyRevisedIqtishadiaLayout,repairStatisticalTable} from '../src/journalConverter/utils/revisedJournalLayout';
+test('V15.6 anonymous IQTISHADIA layout: only discussion topic body indent and ghost table grid corrected, source text unchanged',()=>{
+ const ns='http://schemas.openxmlformats.org/wordprocessingml/2006/main';
+ const p=(t:string)=>'<w:p><w:pPr><w:ind w:firstLine="560"/></w:pPr><w:r><w:t>'+t+'</w:t></w:r></w:p>';
+ const cell=(t:string,span:number)=>'<w:tc><w:tcPr><w:tcW w:w="1255" w:type="dxa"/><w:gridSpan w:val="'+span+'"/></w:tcPr>'+p(t)+'</w:tc>';
+ const row=(cells:string[])=>'<w:tr>'+cells.join('')+'</w:tr>';
+ const tbl='<w:tbl><w:tblGrid>'+[1255,1255,0,1256,1254,1,1255,1255,0,1255].map(w=>'<w:gridCol w:w="'+w+'"/>').join('')+'</w:tblGrid>'+row([cell('Coefficientsa',10)])+row([cell('Model',2),cell('Unstandardized',3),cell('Standardized',2),cell('t',1),cell('Sig.',2)])+row([cell('1',1),cell('Example',2),cell('.419',1),cell('.090',2),cell('.416',1),cell('4.666',2),cell('.000',1)])+'</w:tbl>';
+ const xml='<w:document xmlns:w="'+ns+'"><w:body>'+p('HASIL PENELITIAN')+tbl+p('PEMBAHASAN')+p('Pengantar pembahasan')+p('1. Pengaruh variabel A terhadap B')+p('Hasil penelitian asli 4,666.')+p('2. Pengaruh variabel C terhadap B')+p('Hasil penelitian asli 1,174.')+p('KESIMPULAN DAN SARAN')+p('Kesimpulan asli')+'<w:sectPr><w:pgSz w:w="12120"/><w:pgMar w:left="1701" w:right="1418"/></w:sectPr></w:body></w:document>';
+ const doc=new XmlParser().parseFromString(xml,'application/xml') as unknown as Document;
+ const get=(name:string)=>Array.from(doc.getElementsByTagNameNS(ns,name));
+ const before=get('t').map(x=>x.textContent);
+ assert.deepEqual(applyRevisedIqtishadiaLayout(doc),{paragraphs:2,tables:1});
+ assert.deepEqual(get('t').map(x=>x.textContent),before);
+ assert.equal(get('gridCol').length,7);assert.equal(get('gridCol').reduce((n,x)=>n+Number(x.getAttributeNS(ns,'w')),0),9001);
+ assert.deepEqual(get('ind').filter(x=>x.getAttributeNS(ns,'left')==='851').map(x=>x.getAttributeNS(ns,'firstLine')),['560','560']);
+ assert.equal(get('tc').length,13);
+ const first=get('gridSpan')[0];assert.equal(first.getAttributeNS(ns,'val'),'7');
+});
+test('V15.6 refuses to collapse a genuine narrow data cell',()=>{
+ const ns='http://schemas.openxmlformats.org/wordprocessingml/2006/main';
+ const xml='<w:tbl xmlns:w="'+ns+'"><w:tblGrid>'+[1000,1000,0,1000,1000,1000,1000,1000].map(w=>'<w:gridCol w:w="'+w+'"/>').join('')+'</w:tblGrid><w:tr><w:tc><w:tcPr><w:gridSpan w:val="8"/></w:tcPr><w:p><w:r><w:t>ANOVAa</w:t></w:r></w:p></w:tc></w:tr><w:tr>'+Array.from({length:8},(_,i)=>'<w:tc><w:tcPr/><w:p><w:r><w:t>'+i+'</w:t></w:r></w:p></w:tc>').join('')+'</w:tr></w:tbl>';
+ const doc=new XmlParser().parseFromString(xml,'application/xml');
+ assert.equal(repairStatisticalTable(doc.documentElement as unknown as Element,9001),false);
+ assert.equal(doc.getElementsByTagNameNS(ns,'gridCol').length,8);
+});

@@ -1,4 +1,5 @@
 import React,{useEffect,useRef} from 'react';
+import {BookOpen,FileText,FileArchive,FileSearch,PenLine,Sparkles} from 'lucide-react';
 import './ArticleProcessingBanner.css';
 type Props={message:string;percent?:number;phase?:'article'|'download';detail?:string;scrollIntoView?:boolean};
 export function ArticleProcessingBanner({message,percent,phase='article',detail,scrollIntoView=false}:Props){
@@ -8,19 +9,35 @@ export function ArticleProcessingBanner({message,percent,phase='article',detail,
  },[scrollIntoView]);
  const progress=typeof percent==='number'&&Number.isFinite(percent)?Math.max(0,Math.min(100,percent)):undefined;
  return <section ref={ref} className="zain-processing" aria-label="Proses artikel ZAIN.NET" aria-busy="true">
+  <div className="zain-processing-ambient" aria-hidden="true"><i/><i/><i/></div>
   <div className="zain-processing-brand">
    <span className="zain-processing-kicker">▤ &nbsp; ACADEMIC &amp; DIGITAL SERVICES</span>
    <div className="zain-processing-logo">ZAIN<span>.NET</span></div>
    <div className="zain-processing-rule"/>
    <p>Pusat layanan akademik &amp; percetakan digital.</p>
    <span className="zain-processing-note">Layanan akademik · Percetakan · Dokumen digital</span>
+   <div className="zain-processing-art" aria-hidden="true">
+    <div className="zain-processing-orbit zain-processing-orbit-one"/>
+    <div className="zain-processing-orbit zain-processing-orbit-two"/>
+    <div className="zain-processing-visual zain-processing-visual-book"><BookOpen size={28}/></div>
+    <div className="zain-processing-visual zain-processing-visual-search"><FileSearch size={26}/></div>
+    <div className="zain-processing-visual zain-processing-visual-pen"><PenLine size={24}/></div>
+    <div className="zain-processing-visual zain-processing-visual-file"><FileText size={28}/></div>
+    <div className="zain-processing-visual zain-processing-visual-main">
+     {phase==='article'?<FileText size={39}/>:<FileArchive size={39}/>}
+     <div className="zain-processing-paper-lines"><i/><i/><i/></div>
+     <span className="zain-processing-scan"/>
+    </div>
+    <Sparkles className="zain-processing-star zain-processing-star-one" size={17}/>
+    <Sparkles className="zain-processing-star zain-processing-star-two" size={14}/>
+   </div>
   </div>
   <div className="zain-processing-panel">
    <div className="zain-processing-shine" aria-hidden="true"/>
    <div className="zain-processing-name">ZAIN<span>.NET</span></div>
    <h2>{phase==='article'?<>sedang memproses <strong>Artikel Anda</strong></>:<>sedang menyiapkan <strong>Unduhan Anda</strong></>}</h2>
    <div className="zain-processing-goldline" aria-hidden="true"/>
-   <p className="zain-processing-wait">Silakan tunggu sebentar</p>
+   <p className="zain-processing-wait">Silakan tunggu sebentar <span className="zain-processing-dots" aria-hidden="true"><i/><i/><i/></span></p>
    <div className="zain-processing-track" role="progressbar" aria-label={phase==='article'?'Progres tahapan artikel':'Progres penyiapan unduhan'} aria-valuemin={0} aria-valuemax={100} aria-valuenow={progress}>
     <div className={'zain-processing-fill'+(progress===undefined?' zain-processing-indeterminate':'')} style={progress===undefined?undefined:{width:progress+'%'}}/>
    </div>

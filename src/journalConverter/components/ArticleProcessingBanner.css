@@ -26,3 +26,46 @@
 @keyframes zain-track-slide{0%{transform:translateX(-100%)}100%{transform:translateX(300%)}}
 @media(max-width:640px){.zain-processing{grid-template-columns:minmax(0,1fr);gap:8px;margin:16px auto}.zain-processing-brand{text-align:center;padding:4px 0 8px}.zain-processing-logo{font-size:38px;margin:6px 0}.zain-processing-rule,.zain-processing-note{display:none}.zain-processing-brand p{font-size:12px}.zain-processing-panel{padding:22px 14px}.zain-processing-name{font-size:34px}}
 @media(prefers-reduced-motion:reduce){.zain-processing-shine,.zain-processing-fill:after,.zain-processing-indeterminate{animation:none}.zain-processing-fill{transition:none}}
+
+/* Animated academic workspace: lightweight transform/opacity only, no GIF/video
+   downloads, no fake progress or completion indicators. */
+.zain-processing{position:relative;isolation:isolate}
+.zain-processing-brand,.zain-processing-panel{position:relative;z-index:1}
+.zain-processing-ambient{position:absolute;inset:0;overflow:hidden;pointer-events:none;z-index:-1}
+.zain-processing-ambient i{position:absolute;width:48%;height:85%;border-radius:50%;opacity:.48;background:radial-gradient(ellipse,#5289b645,transparent 68%);animation:zain-ambient-drift 9s ease-in-out infinite alternate}
+.zain-processing-ambient i:nth-child(1){left:-14%;top:-42%}
+.zain-processing-ambient i:nth-child(2){right:-15%;bottom:-42%;animation-delay:-3s;background:radial-gradient(ellipse,#dbb56242,transparent 68%)}
+.zain-processing-ambient i:nth-child(3){left:24%;bottom:-54%;animation-delay:-6s}
+.zain-processing-art{position:relative;width:100%;max-width:330px;height:174px;margin:14px auto 0;isolation:isolate;pointer-events:none}
+.zain-processing-orbit{position:absolute;left:50%;top:50%;border:1px dashed #e5c47b70;border-radius:50%;width:224px;height:120px;margin:-60px 0 0 -112px;animation:zain-orbit-turn 16s linear infinite}
+.zain-processing-orbit-two{width:150px;height:150px;margin:-75px 0 0 -75px;border-color:#8fcaff55;animation-duration:23s;animation-direction:reverse}
+.zain-processing-orbit:after{content:'';position:absolute;left:11%;top:14%;width:6px;height:6px;border-radius:50%;background:#f9d477;box-shadow:0 0 8px #ffdf8c}
+.zain-processing-visual{position:absolute;display:flex;align-items:center;justify-content:center;border:1px solid #e9c97890;border-radius:13px;background:linear-gradient(145deg,#365a7c,#12263f);color:#f9d477;box-shadow:0 5px 14px #06152555;width:50px;height:50px;animation:zain-art-float 3.6s ease-in-out infinite}
+.zain-processing-visual-book{left:9%;top:16%;animation-delay:-.5s;--zain-tilt:-8deg}
+.zain-processing-visual-search{right:7%;top:13%;animation-delay:-1.3s;--zain-tilt:9deg}
+.zain-processing-visual-pen{left:16%;bottom:8%;animation-delay:-2.2s;--zain-tilt:-7deg}
+.zain-processing-visual-file{right:14%;bottom:5%;animation-delay:-3s;--zain-tilt:8deg}
+.zain-processing-visual-main{left:50%;top:50%;width:83px;height:105px;margin:-52px 0 0 -41px;display:flex;flex-direction:column;gap:8px;overflow:hidden;background:linear-gradient(145deg,#fce7ae,#cb983e);color:#132b47;border-radius:10px;--zain-tilt:0deg;animation-duration:3s}
+.zain-processing-paper-lines{display:grid;gap:4px;width:43px}
+.zain-processing-paper-lines i{height:3px;border-radius:3px;background:#34516b;transform-origin:left;animation:zain-paper-line 1.8s ease-in-out infinite}
+.zain-processing-paper-lines i:nth-child(2){width:83%;animation-delay:.18s}
+.zain-processing-paper-lines i:nth-child(3){width:67%;animation-delay:.36s}
+.zain-processing-scan{position:absolute;top:0;left:0;right:0;height:24px;background:linear-gradient(transparent,#fffbe780,transparent);animation:zain-paper-scan 2.4s linear infinite}
+.zain-processing-star{position:absolute;color:#f9d477;animation:zain-star-twinkle 2.2s ease-in-out infinite}
+.zain-processing-star-one{left:34%;top:3%}
+.zain-processing-star-two{right:31%;bottom:0;animation-delay:-1.1s}
+.zain-processing-dots{display:inline-flex;gap:4px;margin-left:3px;vertical-align:middle}
+.zain-processing-dots i{width:5px;height:5px;border-radius:50%;background:#f9d477;animation:zain-dot-bounce 1.15s ease-in-out infinite}
+.zain-processing-dots i:nth-child(2){animation-delay:.15s}
+.zain-processing-dots i:nth-child(3){animation-delay:.3s}
+.zain-processing-goldline{animation:zain-line-glow 2.8s ease-in-out infinite}
+@keyframes zain-ambient-drift{from{transform:translate3d(-4%,-8%,0) scale(.96)}to{transform:translate3d(14%,12%,0) scale(1.12)}}
+@keyframes zain-orbit-turn{to{transform:rotate(360deg)}}
+@keyframes zain-art-float{0%,100%{transform:translateY(0) rotate(var(--zain-tilt,0deg))}50%{transform:translateY(-8px) rotate(calc(var(--zain-tilt,0deg) + 4deg))}}
+@keyframes zain-paper-line{0%,100%{transform:scaleX(.58);opacity:.6}50%{transform:scaleX(1);opacity:1}}
+@keyframes zain-paper-scan{from{transform:translateY(-25px)}to{transform:translateY(110px)}}
+@keyframes zain-star-twinkle{0%,100%{transform:scale(.8) rotate(-12deg);opacity:.55}50%{transform:scale(1.15) rotate(12deg);opacity:1}}
+@keyframes zain-dot-bounce{0%,60%,100%{transform:translateY(0);opacity:.55}30%{transform:translateY(-4px);opacity:1}}
+@keyframes zain-line-glow{0%,100%{opacity:.55;transform:scaleX(.85)}50%{opacity:1;transform:scaleX(1)}}
+@media(max-width:640px){.zain-processing-art{height:142px;max-width:280px;margin-top:10px}.zain-processing-visual{width:42px;height:42px}.zain-processing-visual-main{width:70px;height:88px;margin:-44px 0 0 -35px}.zain-processing-orbit{width:192px;height:94px;margin:-47px 0 0 -96px}.zain-processing-orbit-two{width:120px;height:120px;margin:-60px 0 0 -60px}.zain-processing-paper-lines{gap:3px}}
+@media(prefers-reduced-motion:reduce){.zain-processing-ambient i,.zain-processing-orbit,.zain-processing-visual,.zain-processing-paper-lines i,.zain-processing-scan,.zain-processing-star,.zain-processing-dots i,.zain-processing-goldline{animation:none}.zain-processing-scan{display:none}}

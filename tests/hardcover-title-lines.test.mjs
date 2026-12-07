@@ -34,8 +34,8 @@ test('CD wider safe zone fits lengthy titles but never clips oversized input',()
  assert.throws(()=>computeCDTitle('X'.repeat(1700),(s,pt)=>s.length*pt*.52),/tidak muat/);
 });
 test('PDF author and inline student number are separated; exact campus typo corrected',()=>{
- const a=categorize(['JUDUL PENELITIAN','SKRIPSI','Oleh:','NAMA CONTOH NIM : 12345678901','PROGRAM STUDI EKONOMI SYARIAH','UNIVERSITAS NEGERI ISLAM MADURA','OKTOBER 2026']);
- assert.equal(a.nama,'NAMA CONTOH');assert.equal(a.nim,'12345678901');
+ const a=categorize(['JUDUL PENELITIAN','SKRIPSI','Oleh:','ANI CONTOH NIM : 12345678901','PROGRAM STUDI EKONOMI SYARIAH','UNIVERSITAS NEGERI ISLAM MADURA','OKTOBER 2026']);
+ assert.equal(a.nama,'ANI CONTOH');assert.equal(a.nim,'12345678901');
  assert.equal(a.universitas,'UNIVERSITAS ISLAM NEGERI MADURA');
  assert.equal(canonicalUniversity('UNIVERSITAS ISLAM MADURA'),'UNIVERSITAS ISLAM MADURA');
 });

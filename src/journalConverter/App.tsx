@@ -100,6 +100,7 @@ export default function App({ onGenerationStarted, onArticleComplete, onDownload
   const [outputMode,setOutputMode]=useState<ArticleOutputMode|''>('');
   const outputModeRef=useRef<ArticleOutputMode|null>(null);
   const wordOnly=outputMode==='word';
+  const libraryPackage=outputMode==='zip-split';
   const articleCoverRef=useRef(false);
   const wordBusy=useRef(false);
   const [articleMode, setArticleMode] = useState<'choose' | 'normal' | 'template'>('template');
@@ -349,7 +350,7 @@ export default function App({ onGenerationStarted, onArticleComplete, onDownload
   // Keep the article and the student files from the SAME final AI result.
   // The browser can block an automatic download; manual retry uses the cached ZIP.
   const prepareAndDownloadZip = async (readyArticle: JournalArticle, originalWord: File | null): Promise<boolean> => {
-    if (zipBusy.current||outputModeRef.current!=='zip') return false;
+    if (zipBusy.current||(outputModeRef.current!=='zip'&&outputModeRef.current!=='zip-split')) return false;
     if (!originalWord) {
       setWordPairPhase('error');
       setWordPairMessage('ZIP otomatis membutuhkan skripsi Word .docx asli. Unggah Word pada panel paket lalu pilih Unduh Ulang ZIP; proses penyusunan tidak perlu diulang.');
@@ -358,7 +359,7 @@ export default function App({ onGenerationStarted, onArticleComplete, onDownload
     zipBusy.current = true;
     setIsDownloadingZip(true);
     setWordPairPhase('preparing');
-    setWordPairMessage('Artikel selesai. Menyiapkan 5 file dan mengunduh satu ZIP otomatis...');
+    setWordPairMessage(libraryPackage?'Artikel selesai. Menyiapkan folder CD dan PERPUS otomatis...':'Artikel selesai. Menyiapkan 5 file dan mengunduh satu ZIP otomatis...');
     setZipMessage('');
     const templateId = articleMode === 'template' ? selectedJournalId : '';
     const revision=articleRevision.current;
@@ -418,7 +419,7 @@ export default function App({ onGenerationStarted, onArticleComplete, onDownload
         { word: originalWord },
         setZipMessage,
         assets.word,
-        { thesisPdf: existingThesisPdf, articlePdf: assets.pdf, coverWord: assets.cover, lightCompression, draftArticle:readiness(readyArticle).draft||!!publishWordInfo(assets.word)?.draft },
+        { thesisPdf: existingThesisPdf, articlePdf: assets.pdf, coverWord: assets.cover, lightCompression, draftArticle:readiness(readyArticle).draft||!!publishWordInfo(assets.word)?.draft, includeLibrary:outputModeRef.current==='zip-split' },
       );
       setZipLayoutWarnings(layoutWarnings);
       setZipAutoFixed(n=>Math.max(n,fixedCount+autoFixedCount));
@@ -426,7 +427,7 @@ export default function App({ onGenerationStarted, onArticleComplete, onDownload
       zipReadyAssets.current = { article: readyArticle, templateId, thesis: originalWord, blob, filename };
       await requestDownload(blob, filename);
       setWordPairPhase('requested');
-      setWordPairMessage(`ZIP 5 file sudah dibuat dan unduhannya diminta otomatis: ${filename}. Periksa folder Download. Bila Chrome memblokirnya, tekan Unduh Ulang ZIP tanpa memulai penyusunan ulang.`);
+      setWordPairMessage(`ZIP ${libraryPackage?'CD + PERPUS':'5 file'} sudah dibuat dan unduhannya diminta otomatis: ${filename}. Periksa folder Download. Bila Chrome memblokirnya, tekan Unduh Ulang ZIP tanpa memulai penyusunan ulang.`);
       setZipMessage('ZIP selesai dibuat. Tidak ada unduhan Word/PDF terpisah yang berjalan otomatis.');
       // The transaction uses the browser dispatch signal, not OS file persistence.
       return true;
@@ -465,7 +466,7 @@ export default function App({ onGenerationStarted, onArticleComplete, onDownload
     return true;
   };
   const retryZipDownload = async () => {
-    if (outputModeRef.current!=='zip'||!article || zipBusy.current || confirmBusy.current) return;
+    if ((outputModeRef.current!=='zip'&&outputModeRef.current!=='zip-split')||!article || zipBusy.current || confirmBusy.current) return;
     if(await retryReadyDownload())return;
     if(!downloadConfirmed)await prepareAndDownloadZip(article, sourceThesis.word);
   };
@@ -482,7 +483,7 @@ export default function App({ onGenerationStarted, onArticleComplete, onDownload
     if(findJournalMaster(templateId)?.requiresEnglishTitle&&!journalTitleEn.trim()){setErrorMsg('Isi judul artikel dalam Bahasa Inggris terlebih dahulu.');return;}
     if (templateId==='mubtadi'&&mubtadiMasterStatus!=='ready') { setErrorMsg('Master MUBTADI belum terverifikasi. Jangan lanjutkan sebelum tersedia.'); return; }
     if(!outputMode){setErrorMsg('Pilih jenis hasil unduhan sebelum membuat artikel.');return;}
-    if(outputMode==='zip'&&!original?.name.toLowerCase().endsWith('.docx')){setErrorMsg('Paket ZIP membutuhkan skripsi Word (.docx) asli.');return;}
+    if(outputMode!=='word'&&!original?.name.toLowerCase().endsWith('.docx')){setErrorMsg('Paket ZIP membutuhkan skripsi Word (.docx) asli.');return;}
     if (generationBusy.current || confirmBusy.current || downloadConfirmed) return; // Prevent double-click / duplicate charge.
     const includeCover=outputMode==='word'&&requiresArticleCover(input.rawText,input.metadata.prodi);
     if(includeCover&&(!/^\d{7,15}$/.test(input.metadata.nim||'')||!input.metadata.judul?.trim()||! /^(?:JANUARI|FEBRUARI|MARET|APRIL|MEI|JUNI|JULI|AGUSTUS|SEPTEMBER|OKTOBER|NOVEMBER|DESEMBER)\s+(?:19|20)\d{2}$/i.test(input.metadata.bulanTahun||''))){setErrorMsg('Lengkapi NIM, judul serta bulan dan tahun asli untuk Cover CD.');return;}
@@ -508,7 +509,7 @@ export default function App({ onGenerationStarted, onArticleComplete, onDownload
     setDownloadRequested('');setDownloadConfirmed(false);setConfirmError('');
     if(plan.thesisPdf&&original)startThesisPdfInParallel(original);
     else {thesisPdfJob.current=null;setThesisPdfStatus({status:'skipped',message:'Mode artikel Word saja — konversi PDF skripsi tidak diperlukan.'});}
-    setZipMessage(plan.zip?'PDF skripsi disiapkan bersama artikel; ZIP lima file akan diunduh setelah siap.':(includeCover?'Artikel Word dan Cover CD disiapkan sebagai dua file DOCX terpisah.':'Hanya artikel Word (.docx) yang akan dibuat dan diunduh.'));
+    setZipMessage(plan.zip?(libraryPackage?'PDF skripsi disiapkan bersama artikel; folder CD dan PERPUS akan dikemas setelah siap.':'PDF skripsi disiapkan bersama artikel; ZIP lima file akan diunduh setelah siap.'):(includeCover?'Artikel Word dan Cover CD disiapkan sebagai dua file DOCX terpisah.':'Hanya artikel Word (.docx) yang akan dibuat dan diunduh.'));
     setIsLoading(true);
     setErrorMsg(null);
 
@@ -605,7 +606,7 @@ export default function App({ onGenerationStarted, onArticleComplete, onDownload
 
   // ZAINNET_LINK7_AUTO_PDF_FROM_WORD_20261111
   const handleThesisWordPick = async (file?: File) => {
-    if (outputModeRef.current!=='zip'||!file || zipBusy.current || confirmBusy.current || downloadConfirmed) return;
+    if ((outputModeRef.current!=='zip'&&outputModeRef.current!=='zip-split')||!file || zipBusy.current || confirmBusy.current || downloadConfirmed) return;
     if (!file.name.toLowerCase().endsWith('.docx')) {
       setZipMessage('Berkas harus berformat Word .docx asli. Jangan hanya mengganti ekstensi.');
       return;
@@ -635,7 +636,7 @@ export default function App({ onGenerationStarted, onArticleComplete, onDownload
 
   // Handle Cover CD Export (.docx)
   const handleDownloadCoverCd = async () => {
-    if (!article||outputModeRef.current!=='zip') return;
+    if (!article||(outputModeRef.current!=='zip'&&outputModeRef.current!=='zip-split')) return;
     setIsDownloadingCoverCd(true);
     try {
       await verifyDownloadReservation();
@@ -713,7 +714,7 @@ export default function App({ onGenerationStarted, onArticleComplete, onDownload
     return (
       <main aria-label="Penyiapan berkas artikel">
         <ArticleProcessingBanner phase="download" message={wordOnly?wordPairMessage:zipMessage} percent={!wordOnly&&compression?Number(compression[1]):undefined}
-          detail={wordOnly?(wordWithCover?'Artikel Word + Cover CD Word — dua file terpisah':'Artikel Word (.docx)'):'Paket ZIP 5 file · '+Math.floor(zipElapsedSeconds/60)+' menit '+zipElapsedSeconds%60+' detik'}/>
+          detail={wordOnly?(wordWithCover?'Artikel Word + Cover CD Word — dua file terpisah':'Artikel Word (.docx)'):(libraryPackage?'Paket CD + PERPUS · ':'Paket ZIP 5 file · ')+Math.floor(zipElapsedSeconds/60)+' menit '+zipElapsedSeconds%60+' detik'}/>
       </main>
     );
   }
@@ -729,6 +730,7 @@ export default function App({ onGenerationStarted, onArticleComplete, onDownload
         onDownloadDocx={handleDownloadDocx}
         showWordDownload={wordOnly}
         wordOnly={wordOnly}
+        libraryPackage={libraryPackage}
         wordWithCover={wordWithCover}
         onDownloadCoverCd={wordOnly?undefined:handleDownloadCoverCd}
         isDownloading={isDownloadingDocx || isDownloadingCoverCd}
@@ -741,7 +743,7 @@ export default function App({ onGenerationStarted, onArticleComplete, onDownload
             <div className="flex items-start gap-2 min-w-0">
               <span aria-hidden="true" className="text-emerald-300 text-xl shrink-0">{wordPairPhase === 'requested' ? '✓' : '📦'}</span>
               <div className="min-w-0 flex-1">
-                <h2 className="text-sm sm:text-base font-bold leading-snug break-words">{wordPairPhase==='requested'?(wordOnly?(wordWithCover?'Artikel + Cover CD Siap':'Artikel Word Siap'):'ZIP 5 File Siap'):wordPairPhase==='error'?(wordOnly?'Word Belum Berhasil':'ZIP Belum Berhasil'):(wordOnly?(wordWithCover?'Artikel + Cover CD (2 file)':'Artikel Word'):'Paket ZIP 5 File')}</h2>
+                <h2 className="text-sm sm:text-base font-bold leading-snug break-words">{wordPairPhase==='requested'?(wordOnly?(wordWithCover?'Artikel + Cover CD Siap':'Artikel Word Siap'):(libraryPackage?'ZIP CD + PERPUS Siap':'ZIP 5 File Siap')):wordPairPhase==='error'?(wordOnly?'Word Belum Berhasil':'ZIP Belum Berhasil'):(wordOnly?(wordWithCover?'Artikel + Cover CD (2 file)':'Artikel Word'):(libraryPackage?'Paket CD + PERPUS':'Paket ZIP 5 File'))}</h2>
                 <p className="text-xs sm:text-sm text-slate-200 mt-1 break-words">{wordPairPhase === 'requested' ? 'Unduhan dimulai otomatis. Periksa folder Download. Jika belum ada, tekan Unduh Ulang.' : wordPairMessage}</p>
               </div>
             </div>
@@ -764,7 +766,7 @@ export default function App({ onGenerationStarted, onArticleComplete, onDownload
             <details className="mt-2 text-xs text-slate-300">
               <summary className="cursor-pointer py-1">Rincian paket dan pemeriksaan</summary>
               <div className="mt-2 space-y-2 break-words">
-                <p>{wordOnly?(wordWithCover?'Isi: Artikel Word + Cover CD Word (dua DOCX terpisah).':'Isi: 1 file artikel Word (.docx).'):'Isi: Skripsi Word + PDF, Artikel Word + PDF, dan Cover CD Word.'}</p>
+                <p>{wordOnly?(wordWithCover?'Isi: Artikel Word + Cover CD Word (dua DOCX terpisah).':'Isi: 1 file artikel Word (.docx).'):(libraryPackage?'Isi: folder CD (5 file) + folder PERPUS (PDF per bagian skripsi).':'Isi: Skripsi Word + PDF, Artikel Word + PDF, dan Cover CD Word.')}</p>
                 {!wordOnly&&<p>{sourceThesis.word?`Skripsi: ${sourceThesis.word.name}`:'Skripsi Word belum tersedia.'}</p>}
                 {!wordOnly&&!sourceThesis.word && <input type="file" accept=".docx,application/vnd.openxmlformats-officedocument.wordprocessingml.document" onChange={e => handleThesisWordPick(e.target.files?.[0])} className="w-full max-w-full text-xs" />}
                 <p>{zipMessage}</p>
@@ -897,7 +899,7 @@ export default function App({ onGenerationStarted, onArticleComplete, onDownload
           <section className="max-w-5xl mx-auto my-4 px-4">
             <fieldset disabled={isLoading} className="rounded-2xl border border-slate-200 bg-white p-4 sm:p-5">
               <legend className="px-2 font-bold text-slate-900">Pilih hasil unduhan sebelum membuat artikel</legend>
-              <div className="grid sm:grid-cols-2 gap-3">
+              <div className="grid sm:grid-cols-3 gap-3">
                 <label className={'cursor-pointer rounded-xl border-2 p-4 '+(outputMode==='word'?'border-blue-600 bg-blue-50':'border-slate-200')}>
                   <input type="radio" name="article-output" checked={outputMode==='word'} onChange={()=>setOutputMode('word')} className="mr-2 accent-blue-600"/>
                   <strong>{wordWithCover?'Artikel + Cover CD (2 Word)':'Artikel Word (.docx)'}</strong><p className="mt-2 text-xs text-slate-600">Artikel Word tanpa konversi PDF skripsi. Khusus FEBI dan Syariah otomatis disertai Cover CD (2 Word).</p>
@@ -905,6 +907,10 @@ export default function App({ onGenerationStarted, onArticleComplete, onDownload
                 <label className={'cursor-pointer rounded-xl border-2 p-4 '+(outputMode==='zip'?'border-emerald-600 bg-emerald-50':'border-slate-200')}>
                   <input type="radio" name="article-output" checked={outputMode==='zip'} onChange={()=>setOutputMode('zip')} className="mr-2 accent-emerald-600"/>
                   <strong>Paket lengkap 5 file (.zip)</strong><p className="mt-2 text-xs text-slate-600">Skripsi Word + PDF, artikel Word + PDF, dan Cover CD Word. Memerlukan skripsi DOCX asli.</p>
+                </label>
+                <label className={'cursor-pointer rounded-xl border-2 p-4 '+(outputMode==='zip-split'?'border-emerald-600 bg-emerald-50':'border-slate-200')}>
+                  <input type="radio" name="article-output" checked={outputMode==='zip-split'} onChange={()=>setOutputMode('zip-split')} className="mr-2 accent-emerald-600"/>
+                  <strong>Paket Lengkap + Pisah-pisah File (.zip)</strong><p className="mt-2 text-xs text-slate-600">Folder CD (5 file) + PERPUS (PDF per bagian skripsi). Nama file NAMA_NIM_BAGIAN_PRODI.</p>
                 </label>
               </div>
               <p className="text-xs text-slate-500 mt-3">Pilih salah satu. Unduhan otomatis setelah berkas siap; catatan referensi tetap tersedia.</p>
@@ -939,6 +945,7 @@ export default function App({ onGenerationStarted, onArticleComplete, onDownload
             exportError={exportError||confirmError}
             manualAssets={downloadConfirmed?manualAssets:[]}
             showWordDownload={wordOnly}
+            libraryPackage={libraryPackage}
             wordWithCover={wordWithCover}
             onDownloadCoverCd={wordOnly?undefined:handleDownloadCoverCd}
             onDownloadBundle={wordOnly?undefined:handleDownloadZip}

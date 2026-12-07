@@ -169,7 +169,7 @@ export async function buildFiveFileBundle(
   thesis: ThesisSourceFiles,
   onProgress?: (status: string) => void,
   articleWordOverride?: Blob,
-  prepared?: { thesisPdf?: Blob; articlePdf?: Blob; coverWord?: Blob; lightCompression?: boolean; draftArticle?: boolean },
+  prepared?: { thesisPdf?: Blob; articlePdf?: Blob; coverWord?: Blob; lightCompression?: boolean; draftArticle?: boolean; includeLibrary?: boolean },
 ): Promise<{ blob: Blob; filename: string; layoutWarnings: string[]; autoFixedCount: number }> {
   if (!thesis.word) {
     throw new Error('Skripsi Word .docx belum tersedia. Unggah Word satu kali terlebih dahulu.');
@@ -208,16 +208,24 @@ export async function buildFiveFileBundle(
   onProgress?.('Mengemas 5 file ke ZIP...');
 
   const zip = new JSZip();
-  const folder = zip.folder(student);
+  const cd = prepared?.includeLibrary ? zip.folder('CD')! : zip;
+  const folder = cd.folder(student);
   if (!folder) throw new Error('Gagal membuat folder nama mahasiswa.');
   folder.file(`Skripsi_${fileName}.docx`, thesis.word);
   folder.file(`Skripsi_${fileName}.pdf`, thesisPdf);
   const articlePrefix=prepared?.draftArticle?'Draf_Artikel':'Artikel';
   folder.file(`${articlePrefix}_${fileName}.docx`, articleWord);
   folder.file(`${articlePrefix}_${fileName}.pdf`, articlePdf);
-  zip.file(`Cover_CD_${fileName}.docx`, coverWord);
+  cd.file(`Cover_CD_${fileName}.docx`, coverWord);
   const entries = Object.values(zip.files).filter(entry => !entry.dir);
   if (entries.length !== 5) throw new Error('ZIP harus berisi tepat 5 file.');
+  if(prepared?.includeLibrary){
+    onProgress?.('Menyiapkan folder PERPUS dari PDF skripsi yang sama...');
+    const {appendLibraryPackage}=await import('./libraryPackage');
+    const library=await appendLibraryPackage(zip,thesisPdf,article.metadata,onProgress);
+    if(Object.values(zip.files).filter(entry=>!entry.dir).length!==5+library.count)throw Error('Isi paket CD dan PERPUS tidak lengkap.');
+    layoutWarnings.push(...library.warnings);
+  }
 
   let blob:Blob;
   try {
@@ -227,5 +235,5 @@ export async function buildFiveFileBundle(
     );
     if(blob.size<1000)throw Error('ZIP gagal terbentuk atau kosong.');
   }catch(error){throw Object.assign(new Error('Pengemasan ZIP gagal: '+String((error as Error)?.message||error)),{zipPacking:true});}
-  return { blob, filename: `ZAINNET_Paket_Lengkap_${prepared?.draftArticle?'Draf_':''}${fileName}.zip`, layoutWarnings, autoFixedCount };
+  return { blob, filename: `ZAINNET_Paket_Lengkap_${prepared?.includeLibrary?'Pisah_File_':''}${prepared?.draftArticle?'Draf_':''}${fileName}.zip`, layoutWarnings, autoFixedCount };
 }

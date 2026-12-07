@@ -20,7 +20,7 @@ on:
       - 'tests/link7-auto-journal.test.ts'
       - 'tests/link7-bibliography-cover.test.ts'
       - 'tests/link7-v14.test.ts'
-      - 'tests/link7-v15.test.ts'
+      - 'tests/link7-v15.test.ts tests/link7-library-package.test.ts'
       - 'src/lib/**'
       - 'src/components/ArtikelGeminiView.tsx'
       - 'public/hardcover-link2/**'

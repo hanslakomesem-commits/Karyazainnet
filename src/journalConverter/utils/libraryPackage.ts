@@ -1,0 +1,45 @@
+import type JSZip from 'jszip';
+import type {JournalArticle} from '../types/journal';
+import type {PageTextInfo,SectionKey} from '../../pisahSkripsi/types';
+import {detectSectionsFromText} from '../../pisahSkripsi/lib/heuristicsDetector';
+import {OFFICIAL_PRODI_LIST} from '../../pisahSkripsi/lib/prodiMapping';
+import {validateSplitRanges,splitPdfSections} from '../../pisahSkripsi/lib/pdfSplitter';
+import {PDFDocument} from 'pdf-lib';
+const upper=(v:string)=>v.replace(/[\\/:*?"<>|\x00-\x1f]/g,'').trim().toUpperCase().replace(/\s+/g,'_');
+const canonical=(v:string)=>v.normalize('NFKC').toLowerCase().replace(/[’']/g,'').replace(/[\s-]+/g,' ').trim();
+export function libraryIdentity(metadata:JournalArticle['metadata']){
+ const nama=upper(metadata.nama||''),nim=(metadata.nim||'').trim();
+ const program=canonical(metadata.prodi||'').replace(/^(?:program studi|prodi)\s+/,'');
+ const match=OFFICIAL_PRODI_LIST.find(p=>[p.name,p.code,...(p.aliases||[])].some(v=>canonical(v)===program||canonical(v+' ('+p.code+')')===program));
+ if(!nama||!/^\d{7,15}$/.test(nim)||!match)throw Error('Paket PERPUS membutuhkan nama, NIM dan program studi resmi yang benar.');
+ const prodiCode=upper(match.code);
+ return {nama,nim,prodi:match.name,prodiCode,judul:metadata.judul||'',email:metadata.email||'',folder:nama+'_'+nim+'_'+prodiCode};
+}
+export function planLibrarySections(pages:PageTextInfo[],metadata:JournalArticle['metadata'],total:number){
+ if(total<1||pages.length!==total||pages.some((p,i)=>p.pageNumber!==i+1))throw Error('Jumlah halaman fisik PDF tidak cocok dengan hasil pembacaan.');
+ const identity=libraryIdentity(metadata);
+ const all=detectSectionsFromText(pages,identity);
+ const active=all.filter(s=>s.detected).sort((a,b)=>a.startPage-b.startPage);
+ const keys=new Set(active.map(s=>s.key));
+ if(!(['BAB_I','BAB_II','BAB_III','DAFTAR_PUSTAKA'] as SectionKey[]).every(k=>keys.has(k))||keys.has('BAB_V')&&!keys.has('BAB_IV'))throw Error('Batas BAB atau daftar pustaka belum dapat dipastikan. Periksa PDF di Menu 1 Link 3 (Pisah Skripsi).');
+ validateSplitRanges(active,total,true);
+ const missing=all.filter(s=>!s.detected).map(s=>s.label);
+ return {identity,sections:active,warnings:missing.length?['PERPUS: bagian berikut tidak terdeteksi (mungkin tidak ada atau masih tergabung di bagian lain): '+missing.join(', ')+'. Periksa batas halaman sebelum setor.']:[]};
+}
+export async function appendLibraryPackage(zip:JSZip,thesisPdf:Blob,metadata:JournalArticle['metadata'],onProgress?:(s:string)=>void){
+ const bytes=await thesisPdf.arrayBuffer();
+ const count=(await PDFDocument.load(bytes)).getPageCount();
+ const {extractPdfText}=await import('../../pisahSkripsi/lib/pdfExtractor');
+ const result=await extractPdfText(bytes,(n,total)=>onProgress?.('PERPUS: membaca halaman '+n+'/'+total),()=>onProgress?.('PERPUS: memakai pembaca PDF cadangan...'));
+ try{
+  const plan=planLibrarySections(result.pages,metadata,count);
+  const files=await splitPdfSections(bytes,plan.sections,(n,total)=>onProgress?.('PERPUS: memisahkan bagian '+n+'/'+total),true);
+  try{
+   if(files.length!==plan.sections.length)throw Error('Jumlah file PERPUS tidak cocok.');
+   const folder=zip.folder('PERPUS/'+plan.identity.folder);
+   if(!folder)throw Error('Folder PERPUS gagal dibuat.');
+   for(const file of files)folder.file(file.filename,file.blob);
+   return {count:files.length,warnings:plan.warnings};
+  }finally{for(const file of files)URL.revokeObjectURL(file.url);}
+ }finally{if(result.pdfDoc)await result.pdfDoc.destroy().catch(()=>{});}
+}

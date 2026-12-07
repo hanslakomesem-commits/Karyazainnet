@@ -368,7 +368,7 @@ export const SkripsiUploader: React.FC<SkripsiUploaderProps> = ({
 
   const [programConfirmed,setProgramConfirmed]=useState(false);
   const articleCover=useMemo(()=>requiresArticleCover(rawText,metadata.prodi||''),[rawText,metadata.prodi]);
-  const needsCover=outputMode==='zip'||articleCover;
+  const needsCover=outputMode!=='word'||articleCover;
   const coverProdi=useMemo(()=>readCoverProgram(rawText),[rawText]);
   useEffect(()=>{onProgramChange?.({prodi:metadata.prodi||'',coverProdi,hasSource:!!rawText.trim()&&!uploadingFile,confirmed:programConfirmed,articleCover});},[onProgramChange,metadata.prodi,coverProdi,rawText,uploadingFile,programConfirmed,articleCover]);
   const [footnoteStyle, setFootnoteStyle] = useState<'custom_footnote' | 'chicago' | 'apa'>('custom_footnote');
@@ -568,7 +568,7 @@ export const SkripsiUploader: React.FC<SkripsiUploaderProps> = ({
 
     const finalNama=metadata.nama?.trim()||'',finalNim=metadata.nim?.trim()||'',finalProdi=metadata.prodi?.trim()||'',finalInstansi=metadata.instansi?.trim()||'';
     if(!finalNama||!finalProdi||!finalInstansi||(needsCover&&!/^\d{7,15}$/.test(finalNim))){setUploadError('Periksa nama, prodi, universitas dan NIM (wajib untuk Cover CD).');return;}
-    if(outputMode==='zip'&&!selectedFile?.name.toLowerCase().endsWith('.docx')){setUploadError('Paket lengkap memerlukan skripsi Word (.docx) asli.');return;}
+    if(outputMode!=='word'&&!selectedFile?.name.toLowerCase().endsWith('.docx')){setUploadError('Paket lengkap memerlukan skripsi Word (.docx) asli.');return;}
     if(metadata.email.trim()&&!generateStudentEmail(undefined,metadata.email)){setUploadError('Email tidak valid. Isi email asli atau kosongkan.');return;}
     
     // Only pass finalJudul if it is a valid, real thesis title (NOT a filename or draft string)
@@ -1105,7 +1105,7 @@ export const SkripsiUploader: React.FC<SkripsiUploaderProps> = ({
                 </>
               ) : (
                 <>
-                  <span>{outputMode==='word'?(articleCover?'Buat & Unduh Artikel + Cover CD':'Buat & Unduh Artikel Word'):'Buat & Unduh Paket ZIP 5 File'}</span>
+                  <span>{outputMode==='word'?(articleCover?'Buat & Unduh Artikel + Cover CD':'Buat & Unduh Artikel Word') :outputMode==='zip-split'?'Buat & Unduh Paket CD + PERPUS':'Buat & Unduh Paket ZIP 5 File'}</span>
                   <ArrowRight className="w-5 h-5" />
                 </>
               )}

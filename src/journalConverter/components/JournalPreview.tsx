@@ -10,6 +10,7 @@ interface JournalPreviewProps {
   article: JournalArticle;
   showWordDownload?:boolean;
   wordWithCover?:boolean;
+  libraryPackage?:boolean;
   exportError?:string;
   manualAssets?:{url:string;filename:string}[];
   onUpdateArticle: (updatedArticle: JournalArticle) => void;
@@ -25,7 +26,7 @@ interface JournalPreviewProps {
 }
 
 export const JournalPreview: React.FC<JournalPreviewProps> = ({
-  article,actualPages,targetPages=16,showWordDownload=true,wordWithCover=false,exportError,manualAssets=[],
+  article,actualPages,targetPages=16,showWordDownload=true,wordWithCover=false,libraryPackage=false,exportError,manualAssets=[],
   onUpdateArticle,
   onDownloadDocx,
   onDownloadCoverCd,
@@ -195,10 +196,10 @@ export const JournalPreview: React.FC<JournalPreviewProps> = ({
               onClick={onDownloadBundle}
               disabled={isDownloadingBundle}
               className="bg-emerald-600 hover:bg-emerald-500 text-white font-bold px-4 py-2 rounded-xl shadow-sm hover:shadow-md transition-all flex items-center justify-center space-x-1.5 text-xs transform hover:-translate-y-0.5"
-              title="ZIP 5 File: Skripsi Word + PDF, Artikel Word + PDF, dan Cover CD Word"
+              title={libraryPackage?"ZIP CD + PERPUS":"ZIP 5 File: Skripsi Word + PDF, Artikel Word + PDF, dan Cover CD Word"}
             >
               <Download className="w-4 h-4" />
-              <span>{isDownloadingBundle ? 'Membuat Zip...' : 'Paket Lengkap 5 File (.zip)'}</span>
+              <span>{isDownloadingBundle ? 'Membuat Zip...' : (libraryPackage?'Paket Lengkap + Pisah File (.zip)':'Paket Lengkap 5 File (.zip)')}</span>
             </button>
           )}
         </div>

@@ -8,6 +8,7 @@ interface HeaderProps {
   hasArticle: boolean;
   showWordDownload?:boolean;
   wordOnly?:boolean;
+  libraryPackage?:boolean;
   wordWithCover?:boolean;
   onDownloadDocx: () => void;
   onDownloadBundle?: () => void;
@@ -21,7 +22,7 @@ export const Header: React.FC<HeaderProps> = ({
   activeTab,
   setActiveTab,
   hasArticle,
-  showWordDownload=true,wordOnly=false,wordWithCover=false,
+  showWordDownload=true,wordOnly=false,wordWithCover=false,libraryPackage=false,
   onDownloadDocx,
   onDownloadBundle,
   onDownloadCoverCd,
@@ -43,7 +44,7 @@ export const Header: React.FC<HeaderProps> = ({
                   ZAIN.NET <span className="text-blue-400">BUAT ARTIKEL</span>
                 </h1>
                 <span className="inline-flex items-center text-[11px] bg-blue-500/15 text-blue-300 border border-blue-500/20 px-2.5 py-0.5 rounded-full font-medium">
-                  {wordOnly?(wordWithCover?'Artikel + Cover CD (2 Word)':'Artikel Word (.docx)'):'Paket lengkap 5 file'}
+                  {wordOnly?(wordWithCover?'Artikel + Cover CD (2 Word)':'Artikel Word (.docx)'):(libraryPackage?'Paket CD + PERPUS':'Paket lengkap 5 file')}
                 </span>
               </div>
               <p className="text-xs text-slate-400 hidden sm:block mt-0.5">
@@ -144,7 +145,7 @@ export const Header: React.FC<HeaderProps> = ({
                   title="Unduh Paket Lengkap: Artikel + Cover CD (.zip)"
                 >
                   <Archive className="w-3.5 h-3.5" />
-                  <span>Paket + Cover CD (.zip)</span>
+                  <span>{libraryPackage?'Paket CD + PERPUS (.zip)':'Paket + Cover CD (.zip)'}</span>
                 </button>
               )}
             </div>

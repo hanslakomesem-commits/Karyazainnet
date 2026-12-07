@@ -1,0 +1,55 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {readFileSync} from 'node:fs';
+import {createHash} from 'node:crypto';
+import JSZip from 'jszip';
+import {DOMParser,XMLSerializer} from '@xmldom/xmldom';
+import {buildCoverCDWord} from '../public/hardcover-link2/cover-cd-word.js';
+import {categorize} from '../public/hardcover-link2/classifier.js';
+const root=new URL('../public/hardcover-link2/',import.meta.url);
+const templateBytes=readFileSync(new URL('assets/cover-cd-master-word.docx',root));
+const options={templateBytes,Zip:JSZip,Parser:DOMParser,Serializer:XMLSerializer};
+const data={nama:'ANI CONTOH',nim:'12345678901',prodi:'EKONOMI SYARIAH',bulan_tahun:'DESEMBER 2026',judul:'PENGARUH PELAYANAN TERHADAP maqāṣid al-syarī‘ah',title_segments:[{text:'PENGARUH PELAYANAN TERHADAP ',italic:false},{text:'maqāṣid al-syarī‘ah',italic:true}]};
+const W='http://schemas.openxmlformats.org/wordprocessingml/2006/main';
+const WP='http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing';
+const parse=s=>new DOMParser().parseFromString(s,'application/xml');
+test('Word master uses the approved 137 mm page, original UIN logo bytes and exact anchor geometry',async()=>{
+ const zip=await JSZip.loadAsync(templateBytes,{checkCRC32:true});
+ const logo=await zip.file('word/media/image1.emf').async('uint8array');
+ assert.equal(createHash('sha256').update(logo).digest('hex'),'dd9dc7c4abafffea4dca7b942ed2aad3a0de7287376cc4e8a5ba91b080cafb6e');
+ assert.ok(!Object.keys(zip.files).some(n=>/vbaProject|customXml|customUI|docProps/i.test(n)));
+ const xml=await zip.file('word/document.xml').async('string');
+ assert.equal((xml.match(/\{\{JUDUL\}\}/g)||[]).length,2);
+ assert.match(xml,/w:pgSz w:w="7768" w:h="7768"/);
+ const doc=parse(xml),anchors=Array.from(doc.getElementsByTagNameNS(WP,'anchor'));
+ const offsets=anchors.map(a=>Array.from(a.getElementsByTagNameNS(WP,'posOffset')).map(n=>n.textContent).join(','));
+ for(const x of ['508000,2817759','733730,363855','2624645,1386840','404495,1387475'])assert.ok(offsets.includes(x),x);
+});
+test('Cover CD Word is editable; title, Unicode, identity, both compatibility branches and copies survive',async()=>{
+ const out=await buildCoverCDWord(data,2,options),zip=await JSZip.loadAsync(out.bytes,{checkCRC32:true});
+ const xml=await zip.file('word/document.xml').async('string'),doc=parse(xml);
+ const txt=Array.from(doc.getElementsByTagNameNS(W,'t')).map(n=>n.textContent);
+ for(const v of ['ANI CONTOH','NIM. 12345678901','EKONOMI SYARIAH','DESEMBER 2026'])assert.equal(txt.filter(t=>t===v).length,4);
+ assert.equal(txt.filter(t=>t==='maqāṣid').length,4);assert.equal(txt.filter(t=>t==='al-syarī‘ah').length,4);
+ assert.equal(doc.getElementsByTagNameNS(W,'pageBreakBefore').length,1);
+ assert.equal(doc.getElementsByTagNameNS(WP,'anchor').length,10);
+ assert.doesNotMatch(xml,/\{\{(?:JUDUL|NAMA|NIM|PRODI|BULAN_TAHUN)\}\}/);
+ const runs=Array.from(doc.getElementsByTagNameNS(W,'r')).filter(r=>Array.from(r.getElementsByTagNameNS(W,'t')).some(t=>t.textContent==='maqāṣid'));
+ assert.ok(runs.every(r=>Array.from(r.getElementsByTagNameNS(W,'i')).some(i=>i.getAttributeNS(W,'val')==='1')));
+ const id=Array.from(doc.getElementsByTagNameNS(WP,'docPr')).map(n=>n.getAttribute('id'));assert.equal(new Set(id).size,id.length);
+});
+test('Long title stays complete without PDF fit failure',async()=>{
+ const judul=Array.from({length:60},()=> 'PENELITIAN').join(' ');
+ const out=await buildCoverCDWord({...data,judul},1,options);assert.ok(out.warnings.length);
+ const xml=await (await JSZip.loadAsync(out.bytes)).file('word/document.xml').async('string');
+ const boxes=Array.from(parse(xml).getElementsByTagNameNS(W,'txbxContent'));
+ assert.equal(boxes.filter(b=>Array.from(b.getElementsByTagNameNS(W,'t')).map(t=>t.textContent).join('')===judul).length,2);
+});
+test('Word-only route and mixed archive do not convert Cover CD to PDF',()=>{
+ const app=readFileSync(new URL('app.js',root),'utf8'),engine=readFileSync(new URL('pdf-engine.js',root),'utf8');
+ assert.match(app,/isCoverCD\(o\)\?'docx':'pdf'/);assert.match(app,/buildCoverCDWord\(a.data,copyCount\(a\)\)/);
+ assert.match(app,/buildCoverCDWord\(order.data,copyCount\(order\)\)/);assert.match(app,/generated.filter\(item=>item.kind==='pdf'\)/);
+ assert.match(engine,/Cover CD menggunakan master Word/);
+ const parsed=categorize(['JUDUL PENELITIAN','SKRIPSI','Oleh:','ANI CONTOH NIM : 12345678901','UNIVERSITAS NEGERI ISLAM MADURA']);
+ assert.equal(parsed.nama,'ANI CONTOH');assert.equal(parsed.nim,'12345678901');assert.equal(parsed.universitas,'UNIVERSITAS ISLAM NEGERI MADURA');
+});

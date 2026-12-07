@@ -1386,14 +1386,29 @@ function AcademicHubMainApp({ onNavigateToPath, initialToolId }: { onNavigateToP
   };
 
   const directOpened = useRef(false);
+  const directCoverNoticeUid = useRef<string | null>(null);
   useEffect(() => {
     if (!initialToolId || authLoading || !user || directOpened.current) return;
     const tool = categoriesData.flatMap(c => c.tools).find(t => t.id === initialToolId);
     if (!tool) return;
+    // Menu 12 Link 2 remains admin-only, exactly as in the normal dashboard.
+    if (tool.id === 'cover-2') {
+      if (userRole === 'admin' && verifiedAdminUid === user.uid) {
+        directOpened.current = true;
+        setShowIframeLockedModal(false);
+        setSelectedIframeLockedTool(null);
+        setActiveTool(tool);
+      } else if (directCoverNoticeUid.current !== user.uid) {
+        directCoverNoticeUid.current = user.uid;
+        setSelectedIframeLockedTool(tool);
+        setShowIframeLockedModal(true);
+      }
+      return;
+    }
     directOpened.current = true;
     if (userRole === 'admin' || (userQuotas[tool.id] || 0) > 0 || getResellerTrialRemaining(tool.id) > 0) setActiveTool(tool);
     else setCheckoutTarget({ type: 'tool', id: tool.id, title: tool.title, priceRp: tool.priceRp || 0 } as CheckoutTarget);
-  }, [initialToolId, authLoading, user?.uid, userRole, userQuotas]);
+  }, [initialToolId, authLoading, user?.uid, userRole, verifiedAdminUid, userQuotas]);
 
   const openLink6 = (tool: ToolItem) => {
     if (!user) {
@@ -2662,6 +2677,11 @@ export default function App() {
         }} 
       />
     );
+  }
+
+  // Dedicated bookmarkable route: Menu 12 Link 2 (not the external Link 1).
+  if (currentPath === '/pembuatancover') {
+    return <AcademicHubMainApp key="cover-2" initialToolId="cover-2" />;
   }
 
   const directPublicTool = ({

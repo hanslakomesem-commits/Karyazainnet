@@ -24,9 +24,27 @@ function menu10PdfFonts(): Plugin {
   };
 }
 
+// Publish a real HTML entry for the direct cover URL on static hosts.
+function coverDirectEntry(): Plugin {
+  let output = '';
+  return {
+    name: 'zain-cover-direct-entry',
+    apply: 'build',
+    configResolved(config) {
+      output = path.resolve(config.root, config.build.outDir);
+    },
+    closeBundle() {
+      const source = path.join(output, 'index.html');
+      const directory = path.join(output, 'pembuatancover');
+      fs.mkdirSync(directory, { recursive: true });
+      fs.copyFileSync(source, path.join(directory, 'index.html'));
+    },
+  };
+}
+
 export default defineConfig(() => {
   return {
-    plugins: [react(), tailwindcss(), menu10PdfFonts()],
+    plugins: [react(), tailwindcss(), menu10PdfFonts(), coverDirectEntry()],
     base: process.env.VITE_BASE_PATH || '/',
     build: {
       target: ['chrome109', 'firefox115', 'safari16'],

@@ -47,7 +47,7 @@ export function repairStatisticalTable(tbl:Element,pageWidth:number){
  for(const {cell,span,start} of plans){
   const pr=first(cell,'tcPr')!;
   const gs=first(pr,'gridSpan');
-  if(span===1)gs?.remove();
+  if(span===1){if(gs)pr.removeChild(gs);}
   else set(ensure(pr,'gridSpan',elements(pr).find(n=>!['cnfStyle','tcW'].includes(n.localName))),'val',span);
   const cw=ensure(pr,'tcW',elements(pr).find(n=>n.localName!=='cnfStyle'));
   set(cw,'type','dxa');set(cw,'w',target.slice(start,start+span).reduce((a,b)=>a+b,0));

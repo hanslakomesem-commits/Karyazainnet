@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {libraryIdentity,planLibrarySections} from '../src/journalConverter/utils/libraryPackage';
+import {libraryIdentity,planLibrarySections,releaseLibraryPdfReader} from '../src/journalConverter/utils/libraryPackage';
 import {articleOutputPlan,matchesArticleOutputs} from '../src/journalConverter/utils/outputMode';
 import {sanitizePublicServiceText} from '../src/journalConverter/utils/publicCopy';
 const meta={nama:'Mahasiswa Contoh',nim:'12345678901',prodi:'Hukum Ekonomi Syariah',judul:'Judul',email:''};
@@ -23,4 +23,15 @@ test('split physical pages, no lost pages or fabricated missing chapters',()=>{
  assert.equal(plan.sections.reduce((n,s)=>n+s.pageCount,0),pages.length);
  assert.equal(plan.sections.find(s=>s.key==='BAB_I')?.filename,'MAHASISWA_CONTOH_12345678901_BAB_I_HES.pdf');
  assert.throws(()=>planLibrarySections(pages.slice(0,5),meta,5));
+});
+
+test('PDF reader cleanup is optional and cannot block a valid package',async()=>{
+ let calls=0;
+ await releaseLibraryPdfReader(null);
+ await releaseLibraryPdfReader({});
+ await releaseLibraryPdfReader({destroy:42});
+ await releaseLibraryPdfReader({cleanup:()=>{calls++;}});
+ await releaseLibraryPdfReader({destroy:()=>{calls++;throw Error('cleanup failed');}});
+ await releaseLibraryPdfReader({destroy:async()=>{throw Error('worker closed');}});
+ assert.equal(calls,2);
 });

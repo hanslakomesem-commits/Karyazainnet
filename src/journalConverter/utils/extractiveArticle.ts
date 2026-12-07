@@ -467,6 +467,23 @@ export function buildExtractiveArticle(input: SkripsiInput, options: ExtractiveO
       warnings.push('Hasil dan Pembahasan dipisahkan menggunakan batas sumber yang dikonfirmasi Gemini; periksa kesesuaiannya.');
     }
   }
+  // In doctrinal research, findings and legal analysis are often interleaved
+  // in one BAB. Use the first actual analytical transition, never generated prose.
+  if(!sawDiscussion){
+    const methodText=tagged.filter(b=>b.section==='metode').map(b=>b.text).join(' ');
+    if(/\b(?:yuridis[-\s]+normatif|hukum normatif|penelitian normatif|doktrinal|normative legal research)\b/i.test(methodText)){
+      const findings=tagged.filter(b=>b.section==='hasil');
+      const transition=findings.find((b,i)=>i>0&&findings.slice(0,i).some(x=>proseEvidence(x.text))&&proseEvidence(b.text)&&
+        /\b(?:teori|perspektif|secara (?:yuridis|gramatikal|konseptual|sistematis)|dalam kerangka|dari sudut|implikasi hukum|analisis)\b/i.test(b.text)&&
+        /^(?:dalam|dari|jika|secara|menurut|berdasarkan|kedudukan|teori|analisis|putusan|perubahan)\b/i.test(b.text)&&
+        findings.slice(i+1).some(x=>proseEvidence(x.text)));
+      if(transition){
+        for(const b of findings)if(b.chapter===transition.chapter&&b.sourceIndex>=transition.sourceIndex)b.section='pembahasan';
+        sawDiscussion=true;
+        warnings.push('Hasil dan Pembahasan dipisahkan pada paragraf analisis hukum asli; periksa batas bila diperlukan.');
+      }
+    }
+  }
   const byLabel = (label: Label) => tagged.filter(b => b.section === label);
   // 16-page baseline; adjustable only by selecting MORE or FEWER ORIGINAL blocks.
   const scale = Math.max(0.25, Math.min(3, options.selectionScale ?? 1));

@@ -43,3 +43,13 @@ test('Inherited Word BAB numbering, automatic TOC and four-chapter normative the
  assert.ok(article.pembahasan.trim());
  assert.ok(!warnings.some(w=>/Metode perlu diperiksa|Bagian (?:PENDAHULUAN|KESIMPULAN) tidak tersedia/.test(w)));
 });
+
+test('Normative combined results use original legal analysis instead of leaving discussion empty',()=>{
+ const finding='Lembaga negara dibentuk berdasarkan ketentuan undang-undang untuk menjalankan kewenangan tertentu dalam sistem pemerintahan.';
+ const analysis='Dalam perspektif teori negara hukum, kedudukan lembaga tersebut mencerminkan pembatasan kekuasaan dan perlindungan terhadap hak masyarakat.';
+ const rawText=['BAB I PENDAHULUAN','Penelitian ini mengkaji kedudukan lembaga negara dalam sistem ketatanegaraan berdasarkan ketentuan perundang-undangan yang berlaku.','Metode Penelitian','Penelitian ini menggunakan metode yuridis-normatif dengan pendekatan perundang-undangan serta bahan hukum primer melalui studi kepustakaan dan analisis kualitatif.','BAB II KAJIAN PUSTAKA','Teori negara hukum membahas dasar pembatasan kekuasaan dalam sistem pemerintahan yang demokratis.','BAB III HASIL DAN PEMBAHASAN',finding,analysis,'Lembaga tersebut tetap menjalankan kewenangan berdasarkan ketentuan hukum dan bertanggung jawab secara profesional.','BAB IV PENUTUP','Kesimpulan','Berdasarkan penelitian ini lembaga negara menjalankan tugasnya berdasarkan ketentuan hukum yang berlaku.','DAFTAR PUSTAKA'].join('\n\n');
+ const {article}=buildExtractiveArticle({rawText,metadata:{judul:'Contoh',nama:'Anonim',prodi:'HTN',email:''},footnoteStyle:'custom_footnote'},{academicQuality:true});
+ assert.ok(article.hasil.includes(finding));
+ assert.ok(article.pembahasan.includes(analysis));
+ assert.ok(!article.hasil.includes(analysis));
+});

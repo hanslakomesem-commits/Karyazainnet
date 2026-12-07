@@ -84,7 +84,7 @@ test('V11 source route retains valid IDs if optional boundary invalid; cold-star
  const app=readFileSync(new URL('../src/journalConverter/App.tsx',import.meta.url),'utf8');
  assert.match(router,/discussionStartId:validBoundary\?boundary:null/);
  assert.match(router,/AbortSignal\.timeout\(75000\)/);
- assert.match(app,/'Gemini Oregon',1,85000/);
+ assert.match(app,/'Pemeriksaan struktur artikel',1,85000/);
  assert.match(router,/router\.post\('\/translate-abstract-gemini',authorizeJournal7/);
 });
 test('V11 Gemini translates before local fallback and verifies source numbers',async()=>{

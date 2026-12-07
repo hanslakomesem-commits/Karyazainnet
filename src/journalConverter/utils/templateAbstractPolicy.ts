@@ -18,12 +18,15 @@ export function assertTemplateAbstractPolicy(language:AbstractLanguage,rule:Rule
  if(rule.abstractLanguage!==language||mappedAbstractLanguage(rule)!==language)throw Error('Konfigurasi bahasa abstrak jurnal tidak sinkron dengan master. Muat ulang website; jangan unduh template yang salah.');
 }
 export const normalizeTemplateText=(s:string)=>s.replace(/\[\^\d+\]/g,'').normalize('NFKC').replace(/[^\p{L}\p{N},.%+-]/gu,'').toLowerCase();
-export function assertRenderedAbstracts(text:string,abstract:Pick<JournalAbstract,'abstrakIndo'|'abstrakEnglish'>,language:AbstractLanguage){
+export function renderedAbstractWarnings(text:string,abstract:Pick<JournalAbstract,'abstrakIndo'|'abstrakEnglish'>,language:AbstractLanguage){
+ const warnings:string[]=[];
  const actual=normalizeTemplateText(text);
  for(const key of requiredAbstracts(language)){
   const expected=abstract[key]?.trim();
   // Missing source translation retains the existing editable draft policy.
   // Nonempty source text must survive completely, not merely its first sentence.
-  if(expected&&!actual.includes(normalizeTemplateText(expected)))throw Error('Validasi template: '+(key==='abstrakIndo'?'Abstrak Indonesia':'Abstract Inggris')+' lengkap tidak ditemukan; jangan unduh hasil terpotong.');
+  if(expected&&!actual.includes(normalizeTemplateText(expected)))warnings.push('Validasi template: '+(key==='abstrakIndo'?'Abstrak Indonesia':'Abstract Inggris')+' lengkap tidak ditemukan. Periksa sebelum publikasi.');
  }
+ return warnings;
 }
+export function assertRenderedAbstracts(text:string,abstract:Pick<JournalAbstract,'abstrakIndo'|'abstrakEnglish'>,language:AbstractLanguage){const warnings=renderedAbstractWarnings(text,abstract,language);if(warnings.length)throw Error(warnings.join(' '));}

@@ -5,6 +5,7 @@ import { readThesisCoverTitle } from '../../lib/thesisCoverTitle';
 import type {ArticleOutputMode} from '../utils/outputMode';
 import { detectStudentNim } from '../../lib/studentNim';
 import React, { useState, useEffect, useMemo } from 'react';
+import {sanitizePublicServiceText} from '../utils/publicCopy';
 import { Upload, FileText, CheckCircle2, Sparkles, User, Mail, GraduationCap, Building2, AlertCircle, ArrowRight, BookCheck, HelpCircle, Compass, Microscope, Hash, Calendar } from 'lucide-react';
 import mammoth from 'mammoth';
 import {readNativeSourceNotes,collectPdfNoteCandidates} from '../utils/sourceNotes';
@@ -460,7 +461,7 @@ export const SkripsiUploader: React.FC<SkripsiUploaderProps> = ({
             const arrayBuffer = await file.arrayBuffer();
             extractedText = await extractTextFromPdfArrayBuffer(arrayBuffer, (prog) => {
               setPdfProgress(prog);
-              setUploadStageMessage('Membaca PDF lokal: halaman '+prog.currentPage+' dari '+prog.totalPages);
+              setUploadStageMessage('Membaca halaman PDF: '+prog.currentPage+' dari '+prog.totalPages);
             });
           } catch (pdfClientErr: any) {
             console.warn('Client-side PDF extraction failed or timed out, switching to server processor:', pdfClientErr);
@@ -677,7 +678,7 @@ export const SkripsiUploader: React.FC<SkripsiUploaderProps> = ({
           {uploadError && (
             <div className="mb-4 p-3.5 bg-rose-50 border border-rose-200/80 text-rose-800 rounded-xl text-xs flex items-center space-x-2">
               <AlertCircle className="w-4 h-4 flex-shrink-0 text-rose-600" />
-              <span>{uploadError}</span>
+              <span>{sanitizePublicServiceText(uploadError)}</span>
             </div>
           )}
 
@@ -1058,7 +1059,7 @@ export const SkripsiUploader: React.FC<SkripsiUploaderProps> = ({
                 <option value={20}>20 halaman</option>
               </select>
               <p className="text-[11px] text-slate-500 mt-1.5 leading-relaxed">
-                Target halaman adalah perkiraan sampai diukur dari hasil render. Mesin lokal memilih paragraf utuh dari sumber; jumlah halaman tidak dipaksakan dengan menambah isi rekaan.
+                Target halaman merupakan perkiraan hingga hasil render selesai diukur. Pemilihan paragraf mengikuti isi naskah sumber; jumlah halaman tidak dipaksakan dengan menambahkan isi rekaan.
               </p>
             </div>
 
@@ -1101,7 +1102,7 @@ export const SkripsiUploader: React.FC<SkripsiUploaderProps> = ({
               {isLoading ? (
                 <>
                   <Sparkles className="w-5 h-5 animate-spin text-blue-200" />
-                  <span>Proses Sintesis Naskah Sedang Berjalan (Tahap {generationStatus?.stage || 1}/3)...</span>
+                  <span>Sedang Menyusun Artikel (Tahap {generationStatus?.stage || 1}/3)...</span>
                 </>
               ) : (
                 <>

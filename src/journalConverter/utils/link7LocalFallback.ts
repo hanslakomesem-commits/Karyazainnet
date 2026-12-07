@@ -42,8 +42,8 @@ export async function buildLink7LocalFallback(input:SkripsiInput,options:{academ
     }
     for(const key of keys)preferredParagraphs[key]=chosen;
    }
-   warnings.push('Analisis dan prioritas paragraf memakai mesin lokal Link 6; pemisahan Hasil/Pembahasan serta paket unduhan tetap Link 7.');
-  }catch(err){warnings.push('Pemetaan Link 6 tidak dapat digunakan; mesin seleksi teks asli Link 7 digunakan. '+String((err as Error)?.message||err));}
+   warnings.push('Pemilihan paragraf mengikuti isi naskah sumber; susunan Hasil dan Pembahasan serta paket unduhan mengikuti format ZAIN.NET.');
+  }catch(err){warnings.push('Pemetaan prioritas paragraf tidak dapat digunakan; pemilihan berdasarkan isi naskah diterapkan. '+String((err as Error)?.message||err));}
  }else warnings.push('Sumber bukan DOCX asli. Posisi footnote asli pada PDF/TXT belum dapat dijamin; unggah Word asli untuk verifikasi dan ZIP.');
  let scale=1;
  const restoreUploadedAbstract=(candidate:ReturnType<typeof buildExtractiveArticle>)=>{
@@ -71,8 +71,8 @@ export async function buildLink7LocalFallback(input:SkripsiInput,options:{academ
  let engine='local-link6-fallback';
  let result=restoreUploadedAbstract(buildExtractiveArticle(source,{academicQuality:options.academicQuality,selectionScale:scale,preferredParagraphs,collectCandidate:options.geminiPlan?c=>candidates.push(c):undefined}));
  if(options.geminiPlan){
-  options.status?.('Gemini Oregon — memilih bukti penelitian dari paragraf asli...');
-  let failure='Tidak ada rencana Gemini yang dapat digunakan.';
+  options.status?.('Menelaah isi dan memilih bukti penelitian dari paragraf asli...');
+  let failure='Rencana pemilihan bagian belum tersedia.';
   const plan=await planOrLocal(candidates,options.geminiPlan,reason=>{failure=reason;});
   if(plan){
    try{
@@ -80,24 +80,24 @@ export async function buildLink7LocalFallback(input:SkripsiInput,options:{academ
     if(missingArticleSections(candidate.article).some(section=>!missingArticleSections(result.article).includes(section)))throw Error('Bagian artikel berkurang.');
     assertSelectionDoesNotWorsenReferences(result.article,candidate.article);
     result=candidate;geminiPriority=plan;engine='local-hybrid-gemini-oregon';
-    warnings.push('GEMINI OREGON — rencana pemilihan bukti diterima dan diperiksa oleh mesin ekstraktif lokal; teks, tabel dan footnote tetap asli.');
+    warnings.push('Pemilihan bukti penelitian telah diperiksa terhadap naskah sumber; teks, tabel, dan catatan kaki tetap merujuk pada dokumen asli.');
    }catch(error){failure=String((error as Error)?.message||'Validasi sumber gagal').slice(0,240);}
   }
-  if(!geminiPriority){options.status?.('Gemini tidak tersedia atau hasil belum valid — otomatis beralih ke mesin lokal.');warnings.push('Gemini → lokal: '+failure);}
+  if(!geminiPriority){options.status?.('Penyusunan otomatis belum tersedia atau hasil belum sesuai; proses dilanjutkan dengan pemeriksaan isi naskah.');warnings.push('Penyusunan cadangan: '+failure);}
  }
- if(!geminiPriority&&!options.geminiPlan)warnings.push('MODE LOKAL — seluruh artikel disusun dari sumber asli tanpa Gemini.');
+ if(!geminiPriority&&!options.geminiPlan)warnings.push('Seluruh artikel disusun berdasarkan naskah sumber tanpa menambahkan teks atau referensi rekaan.');
 
  let translation:TranslationResult|undefined;
  let translationEngine:JournalArticle['translationEngine']=result.article.abstract.abstrakEnglish?.trim()?'source':undefined;
  if(result.article.abstract.abstrakIndo?.trim()&&!result.article.abstract.abstrakEnglish?.trim()&&!options.allowMissingEnglish){
   if(options.geminiTranslate){
-   options.status?.('Gemini Oregon — menerjemahkan abstrak asli dan kata kunci...');
+   options.status?.('Menerjemahkan abstrak asli dan kata kunci...');
    try{
     const candidate=await options.geminiTranslate(result.article.abstract);
     validateAbstractTranslation(result.article.abstract,candidate);
     translation=candidate;translationEngine='gemini';
-    warnings.push('Abstract Inggris diterjemahkan Gemini dari abstrak asli dan angka diperiksa. Periksa makna sebelum publikasi.');
-   }catch(error){if(isEntitlementFailure(error))throw error;warnings.push('Terjemahan Gemini belum valid atau tidak tersedia; mencoba penerjemah lokal.');}
+    warnings.push('Abstract Inggris diterjemahkan dari abstrak asli dan angka diperiksa. Periksa kembali makna sebelum publikasi.');
+   }catch(error){if(isEntitlementFailure(error))throw error;warnings.push('Terjemahan belum sesuai atau belum tersedia; mencoba proses penerjemahan cadangan.');}
   }
   if(!translation){
    options.status?.('Mencoba penerjemah cadangan untuk abstrak dan kata kunci...');

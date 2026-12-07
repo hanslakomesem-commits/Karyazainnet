@@ -1,5 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { X, Sparkles, Check, RefreshCw, MessageSquare } from 'lucide-react';
+import {sanitizePublicServiceText} from '../utils/publicCopy';
 
 interface SectionEditorModalProps {
   isOpen: boolean;
@@ -36,7 +37,7 @@ export const SectionEditorModal: React.FC<SectionEditorModalProps> = ({
   if (!isOpen) return null;
 
   const handleAiPolish = async () => {
-    if(selectedModel?.startsWith('local')){setAiError('Artikel lokal menggunakan teks asli. Sunting bagian ini secara manual; parafrase Gemini tidak dijalankan.');return;}
+    if(selectedModel?.startsWith('local')){setAiError('Penyuntingan otomatis belum tersedia untuk hasil ini. Silakan lakukan perubahan secara manual.');return;}
     setIsPolishing(true);
     setAiError(null);
 
@@ -141,7 +142,7 @@ export const SectionEditorModal: React.FC<SectionEditorModalProps> = ({
                 )}
               </button>
             </div>
-            {aiError && <p className="text-xs text-rose-600 mt-1">{aiError}</p>}
+            {aiError && <p className="text-xs text-rose-600 mt-1">{sanitizePublicServiceText(aiError)}</p>}
           </div>
 
           {/* Text Editor */}

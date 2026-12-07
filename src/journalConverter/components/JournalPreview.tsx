@@ -5,6 +5,7 @@ import React, { useState } from 'react';
 import { Download, Edit3, Sparkles, Copy, Check, FileText, HelpCircle, Layers, BookOpen, Quote, AlertCircle, RefreshCw } from 'lucide-react';
 import { JournalArticle, FootnoteItem } from '../types/journal';
 import { cleanSectionContent } from '../utils/textCleaner';
+import {sanitizePublicServiceText} from '../utils/publicCopy';
 
 interface JournalPreviewProps {
   article: JournalArticle;
@@ -205,7 +206,7 @@ export const JournalPreview: React.FC<JournalPreviewProps> = ({
         </div>
       </div>
 
-      {exportError&&<div role="alert" className="rounded-lg border border-red-300 bg-red-50 p-3 text-sm text-red-900 break-words">{exportError} Jangan membeli ulang; perbaiki kendala atau coba unduh kembali pada sesi ini.</div>}
+      {exportError&&<div role="alert" className="rounded-lg border border-red-300 bg-red-50 p-3 text-sm text-red-900 break-words">{sanitizePublicServiceText(exportError)} Jangan membeli ulang; perbaiki kendala atau coba unduh kembali pada sesi ini.</div>}
       {manualAssets.map(asset=><a key={asset.filename} href={asset.url} download={asset.filename} className="block rounded-xl bg-blue-700 text-white p-3 text-center text-sm font-bold break-all">Simpan {asset.filename}</a>)}
       {/* Cover CD Synchronization Banner */}
       {onDownloadCoverCd&&<div className="bg-emerald-50 border border-emerald-200 rounded-2xl p-4 sm:p-5 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 shadow-xs">

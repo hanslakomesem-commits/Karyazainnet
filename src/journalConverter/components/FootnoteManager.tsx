@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import { database } from '../../storage/client';
 import { Plus, Trash2, Edit2, BookOpen, FileText, Users, Sparkles, RefreshCw } from 'lucide-react';
 import { FootnoteItem, JournalArticle } from '../types/journal';
+import {sanitizePublicServiceText} from '../utils/publicCopy';
 
 interface FootnoteManagerProps {
   footnotes: FootnoteItem[];
@@ -75,7 +76,7 @@ export const FootnoteManager: React.FC<FootnoteManagerProps> = ({
 
   const handleAddFootnote = (e: React.FormEvent) => {
     e.preventDefault();
-    if(article?.extractive){setRegenError('Untuk artikel lokal, penambahan footnote memerlukan penanda pada sumber asli.');return;}
+    if(article?.extractive){setRegenError('Penambahan catatan kaki memerlukan penanda pada naskah sumber asli.');return;}
 
     const section=article?.[newSectionId as keyof JournalArticle];
     if(typeof section!=='string'||!newAnchorWord.trim()||!section.toLowerCase().includes(newAnchorWord.trim().toLowerCase())){setRegenError('Masukkan kata acuan yang benar-benar terdapat pada bagian artikel.');return;}
@@ -121,7 +122,7 @@ export const FootnoteManager: React.FC<FootnoteManagerProps> = ({
 
   const handleRegenerateFootnotes = async () => {
     if (!article) return;
-    if(article.extractive){setRegenError('Footnote lokal terikat ke posisi teks asli. Periksa atau koreksi isi catatan kaki yang tersedia; penambahan otomatis dinonaktifkan.');return;}
+    if(article.extractive){setRegenError('Catatan kaki pada hasil ini terikat ke posisi teks asli. Periksa atau koreksi catatan kaki yang tersedia; penambahan otomatis tidak tersedia.');return;}
     setIsRegenerating(true);
     setRegenError(null);
     try {
@@ -162,7 +163,7 @@ export const FootnoteManager: React.FC<FootnoteManagerProps> = ({
   };
 
   const handleDeleteFootnote = (id: string) => {
-    if(article?.extractive){setRegenError('Catatan kaki lokal tidak dapat dihapus tanpa mengubah penanda sumber asli.');return;}
+    if(article?.extractive){setRegenError('Catatan kaki ini tidak dapat dihapus tanpa mengubah penanda pada naskah sumber asli.');return;}
     const filtered = footnotes.filter((fn) => fn.id !== id);
     const renumbered = filtered.map((fn, idx) => ({ ...fn, number: idx + 1 }));
     onUpdateFootnotes(renumbered);
@@ -240,7 +241,7 @@ export const FootnoteManager: React.FC<FootnoteManagerProps> = ({
 
       {regenError && (
         <div className="p-3.5 bg-rose-50 border border-rose-200 text-rose-800 rounded-xl text-xs">
-          {regenError}
+          {sanitizePublicServiceText(regenError)}
         </div>
       )}
 

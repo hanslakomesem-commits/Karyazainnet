@@ -58,3 +58,25 @@ test('V16 exact title and surname sequence recover shortened multiauthor book on
  assert.equal(r.references.length,1);assert.doesNotMatch(r.references[0],/182/);
  const ambiguous=expandAttestedBookNotes(['1','2','3'],{'1':full,'2':full.replace('2020','2021'),'3':short});assert.equal(ambiguous['3'],short);
 });
+
+test('journal identity ignores separator before attested range and bare single locators',()=>{
+ const x='Penulis Contoh, “Politik Hukum Lembaga Negara,” Jurnal Hukum Progresif 8.1 (2020) 15–27.';
+ const y='Penulis Contoh, “Politik Hukum Lembaga Negara”, Jurnal Hukum Progresif, 8.1 (2020), 15–27.';
+ const r=syncArticleReferences(article([x,y],'[^1] [^2]'),[]);
+ assert.equal(r.references.length,1);assert.match(r.references[0],/15–27/);
+ for(const suffix of [' 80',', 80',': 80',' 2859']){
+  const p=bibliographyFromFootnote('Penulis Contoh, “Kajian Hukum,” Jurnal Hukum 3.1 (2022)'+suffix);
+  assert.doesNotMatch(p.entry,/\b(?:80|2859)\b/);
+  assert.match(p.entry,/2022/);
+ }
+ const p=bibliographyFromFootnote('Penulis Contoh, “Kajian Hukum,” Jurnal Hukum 3.1 (2022), Article 80');
+ assert.match(p.entry,/Article 80/);
+});
+test('thesis and shortened book citation locators do not become bibliography pages',()=>{
+ const a=bibliographyFromFootnote('Penulis Contoh, Hukum Negara (Jakarta, 2020) 21-31');
+ assert.doesNotMatch(a.entry,/21-31/);
+ const b=bibliographyFromFootnote('Penulis Contoh, Kajian Hukum (Skripsi, Universitas Contoh, 2021) 45');
+ assert.doesNotMatch(b.entry,/\b45\b/);
+ const c=bibliographyFromFootnote('Putusan Mahkamah Konstitusi Nomor 70/PUU-XVII/2019.');
+ assert.match(c.entry,/70\/PUU-XVII\/2019/);
+});

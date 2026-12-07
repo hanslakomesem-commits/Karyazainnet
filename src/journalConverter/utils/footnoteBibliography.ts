@@ -30,7 +30,7 @@ export function bibliographyFromFootnote(raw:string):{entry:string; incomplete:b
  const law=s.match(/(?:^|^Pasal\s+[\dA-Za-z]+(?:\s+ayat\s*\(?\d+\)?)?\s*,?\s*)(Undang[- ]Undang(?: Republik Indonesia)?|Peraturan Pemerintah|Peraturan Presiden|Peraturan Menteri[^,;()]*?)\s+(?:Nomor|No\.?)\s*(\d+)\s+Tahun\s+((?:18|19|20)\d{2})(.*)$/i);
  if(law){const [,kind,no,y,rest]=law;const title=rest.replace(/\s*[,;.]?\s+Pasal\s+\d+[\s\S]*$/i,'').trim();const entry=finish(kind+' Nomor '+no+' Tahun '+y+title.replace(/^\s*(?=tentang\b)/i,' '));return {entry,incomplete:false,key:'law:'+norm(kind.replace(/ Republik Indonesia/i,''))+' '+no+' '+y};}
  // Book: remove the cited page only after a confirmed place/publisher/year group.
- const book=s.match(/^(.+?)\s*\(\s*([^():]{2,80}):\s*([^()]{2,150}?),\s*((?:18|19|20)\d{2}[a-z]?)\s*\)\s*(?:[,;:]\s*(?:(?:hlm\.?|hal(?:aman)?\.?|p{1,2}\.?)\s*)?\d{1,4}(?:\s*[-–—]\s*\d{1,4})?)?\s*\.?$/iu);
+ const book=s.match(/^(.+?)\s*\(\s*([^():;]{2,80})[:;]\s*([^()]{2,150}?),\s*((?:18|19|20)\d{2}[a-z]?)\s*\)(?:(?:\s*[,;:]\s*|\s+)(?:(?:hlm\.?|hal(?:aman)?\.?|p{1,2}\.?)\s*)?\d{1,4}(?:\s*[-–—]\s*\d{1,4})?)?\s*\.?$/iu);
  if(book){
   const [,head,city,publisher,y]=book;
   const entry=finish(authorTitle(head).replace(/[.,;]+$/,'')+'. '+city.trim()+': '+publisher.trim()+', '+y);
@@ -69,6 +69,7 @@ export function bibliographyFromFootnote(raw:string):{entry:string; incomplete:b
 export function rebuildFootnoteBibliography(article:JournalArticle, fieldSource:(note:JournalArticle['footnotes'][number])=>boolean){
  const body=[article.abstract.abstrakIndo,article.abstract.abstrakEnglish,article.pendahuluan,article.metode,article.hasil,article.pembahasan,article.kesimpulan].join('\n');
  const markers=[...new Set([...body.matchAll(/\[\^(\d+)\]/g)].map(m=>Number(m[1])))];
+ const expanded=expandAttestedBookNotes(markers.map(String),Object.fromEntries(article.footnotes.map(n=>[String(n.number),n.text])));
  const entries=new Map<string,string>(), primary=new Map<string,string>();
  const unmatched:string[]=[],unmatchedEvidence:string[]=[];
  for(const number of markers){
@@ -77,7 +78,7 @@ export function rebuildFootnoteBibliography(article:JournalArticle, fieldSource:
   if(fieldSource(note)||note.sourceType==='interview'){primary.set(norm(note.text),note.text.trim());continue;}
   // Original Ibid references are expanded by resolveOriginalNotes before selection.
   // Never bind an unresolved Ibid to the preceding *selected* article paragraph.
-  const parsed=bibliographyFromFootnote(note.text);
+  const parsed=bibliographyFromFootnote(expanded[String(number)]||note.text);
   if(parsed.entry){const existing=entries.get(parsed.key);if(!existing||parsed.entry.length>existing.length)entries.set(parsed.key,parsed.entry);}
   if(parsed.incomplete){
    unmatched.push('Footnote '+number+': '+(parsed.entry?'data publikasi pada catatan kaki belum lengkap; entri dibuat dari data yang tersedia.':'rujukan singkat belum dapat dipastikan dari catatan kaki asli.'));
@@ -85,4 +86,43 @@ export function rebuildFootnoteBibliography(article:JournalArticle, fieldSource:
   }
  }
  return {references:[...entries.values()].sort((a,b)=>a.localeCompare(b,'id',{sensitivity:'base'})),unmatched,unmatchedEvidence,primarySources:[...primary.values()]};
+}
+
+
+// Match shortened books only against a unique earlier full footnote in original
+// anchor order. Exact title and ordered author surnames are required.
+export function expandAttestedBookNotes(ids:string[],notes:Record<string,string>):Record<string,string>{
+ const out={...notes};
+ const known=new Map<string,{authors:string[];title:string;publication:string}>();
+ const authorTokens=(s:string)=>norm(s).split(' ').filter(Boolean);
+ const authors=(s:string)=>s.replace(/\b(?:and|dan)\b|&/gi,',').split(',').map(authorTokens).filter(a=>a.length);
+ const titleKey=(s:string)=>norm(s.replace(/[“”"‘’]/g,''));
+ for(const id of ids){
+  const text=(notes[id]||'').replace(/\s+/g,' ').trim();
+  const full=text.match(/^(.+?),\s*(.+?)\s*\(\s*([^():;]{2,80})[:;]\s*([^()]{2,150}?),\s*((?:18|19|20)\d{2}[a-z]?)\s*\)(?:(?:\s*[,;:]\s*|\s+)(?:(?:hlm\.?|hal(?:aman)?\.?|p{1,2}\.?)\s*)?\d{1,4}(?:\s*[-–—]\s*\d{1,4})?)?\s*\.?$/iu);
+  // The last comma before title separates author list; use quoted title or last comma.
+  if(full){
+   const prefix=text.slice(0,text.lastIndexOf('(')).trim();
+   const quoted=prefix.match(/^(.+?),\s*[“"]([^“”"]+)[”"]\s*,?\s*$/);
+   const split=prefix.lastIndexOf(',');
+   const author=quoted?.[1]||prefix.slice(0,split);
+   const title=quoted?.[2]||prefix.slice(split+1);
+   const aa=authors(author),tt=titleKey(title);
+   if(split>0&&aa.length&&tt.length>=5){
+    const publication=prefix+' ('+full[3]+': '+full[4]+', '+full[5]+')';
+    known.set(norm(publication),{authors:aa.map(a=>a.join(' ')),title:tt,publication});
+   }
+   continue;
+  }
+  if(/\b(?:18|19|20)\d{2}\b/.test(text)||short.test(text))continue;
+  const locator=text.match(/[,;]\s*(?:(?:hlm\.?|hal(?:aman)?\.?|p{1,2}\.?)\s*)?(\d{1,4}(?:\s*[-–—]\s*\d{1,4})?)\.?$/i);
+  const head=(locator?text.slice(0,locator.index):text).replace(/[.,;]+$/,'').trim();
+  const split=head.lastIndexOf(',');if(split<1)continue;
+  const aa=authors(head.slice(0,split)),tt=titleKey(head.slice(split+1));if(!aa.length||tt.length<5)continue;
+  const hits=[...known.values()].filter(k=>k.title===tt&&k.authors.length===aa.length&&aa.every((a,i)=>{
+    const long=k.authors[i].split(' ');return a.join(' ')===k.authors[i]||a.length===1&&a[0]===long.at(-1);
+  }));
+  if(hits.length===1)out[id]=hits[0].publication+(locator?', '+locator[1]:'')+'.';
+ }
+ return out;
 }

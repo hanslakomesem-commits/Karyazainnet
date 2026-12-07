@@ -3,6 +3,7 @@ import {dedupeOriginal,recoverCoverage,academicAudit} from './academicQuality';
 import type {PlanningCandidate,GeminiSelection} from './geminiPlan';
 import {decodeSourceTable,isSourceTable} from './sourceTable';
 import {syncArticleReferences} from './referenceSync';
+import {expandAttestedBookNotes} from './footnoteBibliography';
 import {isThesisResultsHeading,cleanArticleResults} from '../../lib/articleStructureGuard';
 import {isFrontMatterEnd,fallbackBodyBudget,cleanLocalAbstract,localAbstractHeading,recoverLocalAbstract,sourceExcerptAbstract} from '../../lib/articleFallbackGuards';
 import {bibliographyHeading,normalizeChapterHeading,resolveLink6Notes,unresolvedNoteText} from '../../lib/link6Quality';
@@ -328,7 +329,7 @@ export function resolveOriginalNotes(raw: string, notes: Record<string, string>,
   const ids=[...new Set([...raw.replace(/^\[\^\d+\]:.*$/gm,'').matchAll(/\[\^(\d+)\]/g)].map(m=>m[1]))];
   // A shortened title or op. cit. can be expanded only when a unique original
   // earlier footnote supplies the complete publication, never from thesis bibliography.
-  const expanded={...notes};
+  const expanded=expandAttestedBookNotes(ids,notes);
   const key=(s:string)=>s.normalize('NFKD').replace(/\p{M}/gu,'').toLowerCase().replace(/[^\p{L}\p{N}]+/gu,' ').trim();
   const history=new Map<string,{author:string;head:string;publication:string}>();
   for(const id of ids){

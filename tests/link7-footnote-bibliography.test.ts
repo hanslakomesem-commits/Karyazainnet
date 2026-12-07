@@ -41,3 +41,20 @@ test('public summary hides routine diagnostics, groups duplicate footnotes and r
  const r=summarizeArticleWarnings([[ref,'Penyusunan cadangan: HTTP 503','Abstrak asli tidak ditemukan.','Abstrak Indonesia dipulihkan dari bagian awal naskah asli.'],[ref,'Footnote 7: data publikasi pada catatan kaki belum lengkap; entri dibuat dari data yang tersedia.','Bagian sumber belum lengkap: metode.']]);
  assert.deepEqual(r.referenceNumbers,[6,7]);assert.equal(r.admin.filter(x=>x===ref).length,1);assert.equal(r.publicNotes.length,2);assert.match(r.publicNotes.join(' '),/metode/);assert.doesNotMatch(r.publicNotes.join(' '),/503|dipulihkan|tidak ditemukan/);
 });
+
+
+import {expandAttestedBookNotes} from '../src/journalConverter/utils/footnoteBibliography';
+test('V16 book page without comma and semicolon publisher separator are recognized',()=>{
+ const a=bibliographyFromFootnote('Penulis Contoh, Hukum Negara (Jakarta; Penerbit Contoh, 2020) 21-31');
+ assert.equal(a.entry,'Penulis Contoh. Hukum Negara. Jakarta: Penerbit Contoh, 2020.');
+ assert.equal(a.incomplete,false);
+});
+test('V16 exact title and surname sequence recover shortened multiauthor book only from original note',()=>{
+ const full='Ahmad Sari, Budi Dewi, and Farkhan, “Metodologi Riset Hukum”, (Wetan: Oase Pustaka, 2020) 182';
+ const short='Sari, Dewi, and Farkhan, Metodologi Riset Hukum.';
+ const notes=expandAttestedBookNotes(['1','2'],{'1':full,'2':short});
+ assert.match(notes['2'],/Oase Pustaka, 2020/);
+ const r=syncArticleReferences(article([full,short],'Teks[^1] dan[^2]'),[]);
+ assert.equal(r.references.length,1);assert.doesNotMatch(r.references[0],/182/);
+ const ambiguous=expandAttestedBookNotes(['1','2','3'],{'1':full,'2':full.replace('2020','2021'),'3':short});assert.equal(ambiguous['3'],short);
+});

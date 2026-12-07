@@ -219,3 +219,10 @@ test('public warning panel is admin only and dispatched downloads use personaliz
  assert.match(banner,/Hore! Artikel Kakak/);
  assert.match(banner,/Mohon tunggu proses download-nya sebentar ya/);
 });
+
+test('V16 native Word TOC style and PAGEREF field do not leak into source text',async()=>{
+ const xml='<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body><w:p><w:pPr><w:pStyle w:val="TOC1"/></w:pPr><w:r><w:t>Kesimpulan 70</w:t></w:r></w:p><w:p><w:r><w:instrText>PAGEREF _Toc123</w:instrText><w:t>Judul palsu 55</w:t></w:r></w:p><w:p><w:r><w:t>BAB I PENDAHULUAN</w:t></w:r></w:p><w:p><w:r><w:t>Isi asli penelitian ini dipertahankan dengan lengkap pada dokumen sumber.</w:t></w:r></w:p></w:body></w:document>';
+ const zip=new JSZip();zip.file('word/document.xml',xml);
+ const result=await extractDocxSource(new File([await zip.generateAsync({type:'uint8array'})],'contoh.docx'));
+ assert.doesNotMatch(result.rawText,/Kesimpulan 70|Judul palsu 55/);assert.match(result.rawText,/Isi asli penelitian/);
+});

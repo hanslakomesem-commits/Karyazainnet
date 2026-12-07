@@ -1,5 +1,5 @@
 import {reviseJournalLayout} from './revisedJournalLayout';
-import {collectQualityIssue} from './draftDownload';
+import {collectQualityIssue,assertUsableWord} from './draftDownload';
 import {renderedAbstractWarnings,assertTemplateAbstractPolicy,requiredAbstracts,normalizeTemplateText} from './templateAbstractPolicy';
 import {samplePublicationMetadata} from './documentReconstruction';
 import {formatProgramName} from './academicV14';
@@ -12,7 +12,8 @@ import type { JournalArticle } from '../types/journal';
 import { buildJournalDocx } from './docxExport';
 import { findJournalMaster } from '../data/journalTemplatesCatalog';
 
-interface TemplateBuildResult { blob: Blob; warnings: string[]; draft?:boolean }
+interface TemplateBuildResult { blob: Blob; warnings: string[]; draft?:boolean; fallback?:boolean; templateApplied?:boolean }
+const TEMPLATE_ENGINE_VERSION='20261207-master-retention-v1';
 interface BrowserTemplateEngine {
   build: (articleBytes: ArrayBuffer, templateBytes: ArrayBuffer,
     rule: Record<string, unknown>, metadata: Record<string, string>) =>
@@ -28,13 +29,13 @@ function loadEngine(): Promise<BrowserTemplateEngine> {
   enginePromise = new Promise<BrowserTemplateEngine>((resolve, reject) => {
     (window as any).JSZip = JSZip;
     const already = (window as any).ZainDocxEngine as BrowserTemplateEngine | undefined;
-    if (already?.build) return resolve(already);
+    if (already?.build && (window as any).ZainDocxEngineVersion===TEMPLATE_ENGINE_VERSION) return resolve(already);
     const script = document.createElement('script');
-    script.src = assetUrl('js/docx-engine.js?v=journal-title-20261205-2');
+    script.src = assetUrl('js/docx-engine.js?v='+TEMPLATE_ENGINE_VERSION);
     script.async = true;
     script.onload = () => {
       const engine = (window as any).ZainDocxEngine as BrowserTemplateEngine | undefined;
-      engine?.build ? resolve(engine) : reject(new Error('Mesin DOCX template tidak tersedia.'));
+      engine?.build && (window as any).ZainDocxEngineVersion===TEMPLATE_ENGINE_VERSION ? resolve(engine) : reject(new Error('Mesin DOCX template versi terbaru tidak tersedia. Muat ulang halaman.'));
     };
     script.onerror = () => reject(new Error('Mesin template gagal dimuat dari GitHub Pages.'));
     document.head.appendChild(script);
@@ -42,7 +43,7 @@ function loadEngine(): Promise<BrowserTemplateEngine> {
   return enginePromise;
 }
 async function loadFile(url: string): Promise<ArrayBuffer> {
-  const response = await fetch(url, { cache: 'force-cache' });
+  const response = await fetch(url, { cache: 'no-store' });
   if (!response.ok) throw new Error(`Master jurnal tidak dapat diunduh (HTTP ${response.status}).`);
   const buffer = await response.arrayBuffer();
   if (buffer.byteLength < 1000 || new Uint8Array(buffer)[0] !== 0x50) {
@@ -188,8 +189,8 @@ export async function applyJournalMasterToWord(word: Blob, templateId: string, m
   if (!selected) throw new Error('Pilih jurnal yang tersedia terlebih dahulu.');
   if(selected.bundleEntry)await verifyAdditionalJournalsReady();
   const [master, rulesResp, engine] = await Promise.all([
-    selected.bundleEntry ? loadAdditionalJournalMasters().then(zip=>zip.file(selected.bundleEntry!)!.async('arraybuffer')) : loadFile(assetUrl(selected.docx)),
-    fetch(assetUrl('rules.json?v=abstract-policy-v15-4')), loadEngine(),
+    selected.bundleEntry ? loadAdditionalJournalMasters().then(zip=>zip.file(selected.bundleEntry!)!.async('arraybuffer')) : loadFile(assetUrl(selected.docx+'?v='+TEMPLATE_ENGINE_VERSION)),
+    fetch(assetUrl('rules.json?v='+TEMPLATE_ENGINE_VERSION),{cache:'no-store'}), loadEngine(),
   ]);
   if (!rulesResp.ok) throw new Error('Aturan jurnal gagal dimuat.');
   const rules = await rulesResp.json() as Record<string, Record<string, unknown>>;
@@ -211,8 +212,21 @@ export async function applyJournalMasterToWord(word: Blob, templateId: string, m
   }
   const interim = await engine.build(await word.arrayBuffer(), master, {...rule,...(metadata.qcLink7==='1'?{qcLink7:true}:{})}, {...fields, phone:'', doi:'', volume:'', issue:'', publicationDate:'', received:'', revised:'', accepted:'', published:''});
   if (!interim.blob || interim.blob.size < 1000) throw new Error('Mesin template menghasilkan file kosong.');
-  const saved = await normalizeWithLibreOffice(interim.blob, templateId);
-  const warnings = Array.isArray(interim.details?.warnings) ? interim.details.warnings : [];
+  if(interim.details?.templateBased!==true||interim.details?.journal!==templateId)throw new Error('Mesin tidak mengonfirmasi bahwa master jurnal '+selected.name+' benar-benar diterapkan.');
+  await assertUsableWord(interim.blob);
+  const warnings = Array.isArray(interim.details?.warnings) ? [...interim.details.warnings] : [];
+  // LibreOffice is a secondary normalizer. If it is unavailable, preserve the
+  // already-composed master DOCX instead of silently replacing it with standard Word.
+  let saved=interim.blob;
+  try{
+    const normalized=await normalizeWithLibreOffice(interim.blob,templateId);
+    await assertUsableWord(normalized);
+    saved=normalized;
+  }catch(error:any){
+    const reason=String(error?.message||error).slice(0,260);
+    console.warn('[Link7 template] LibreOffice normalization unavailable; retaining original master DOCX:',reason);
+    warnings.push('Master '+selected.name+' berhasil diterapkan. Normalisasi tambahan server tidak tersedia ('+reason+'); file tetap menggunakan DOCX yang disusun langsung dari master jurnal.');
+  }
   if (missingEnglish.length) warnings.push('Draf ' + selected.name + '. Lengkapi ' + missingEnglish.join(' dan ') + ' pada kolom bertanda sebelum publikasi.');
-  return { blob: saved, warnings };
+  return { blob: saved, warnings, templateApplied:true };
 }

@@ -135,6 +135,19 @@ test('V15.4 no bypass of body tables and footnotes; validator and catalog use sa
 
 import {chooseDownloadableWord,collectQualityIssue,buildEditableRecoveryDraft} from '../src/journalConverter/utils/draftDownload';
 import {renderedAbstractWarnings} from '../src/journalConverter/utils/templateAbstractPolicy';
+test('Link 7 template mode keeps the composed master DOCX when LibreOffice normalization fails and never silently falls back to standard Word',()=>{
+ const read=(p:string)=>readFileSync(new URL('../'+p,import.meta.url),'utf8');
+ const service=read('src/journalConverter/utils/journalTemplateService.ts');
+ const app=read('src/journalConverter/App.tsx');
+ const engine=read('public/articleTemplates/js/docx-engine.js');
+ assert.match(service,/let saved=interim\.blob/);
+ assert.match(service,/Normalisasi tambahan server tidak tersedia/);
+ assert.match(service,/templateApplied:true/);
+ assert.match(service,/interim\.details\?\.templateBased!==true/);
+ assert.match(app,/articleMode==='template'\s*\?\s*await buildTemplateArticleWord/);
+ assert.match(app,/Master jurnal tidak berhasil diterapkan/);
+ assert.match(engine,/ZainDocxEngineVersion='20261207-master-retention-v1'/);
+});
 test('V15.5 quality errors are warnings; valid template bytes are returned, no fallback',async()=>{
  const a={abstrakIndo:'Abstrak lengkap dengan 12 data.',abstrakEnglish:'Complete abstract including 12 data.'};
  const warnings=renderedAbstractWarnings('Complete abstract',a,'en-only');

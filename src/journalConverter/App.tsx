@@ -161,13 +161,17 @@ export default function App({ onGenerationStarted, onArticleComplete, onDownload
     const key=articleMode+':'+selectedJournalId+':'+journalTitleEn+':'+JSON.stringify(readyArticle);
     if(templateCache.current?.key===key){publishWordInfo(templateCache.current.blob);return templateCache.current.blob;}
     const standard=async()=>({blob:await buildJournalDocx(readyArticle),warnings:[] as string[],draft:quality.draft});
-    const formatted=await chooseDownloadableWord(
-      ()=>articleMode==='template'?buildTemplateArticleWord(readyArticle,selectedJournalId,journalTitleEn.trim()):standard(),
-      async reason=>{
-        const warnings=[articleMode==='template'?'Master jurnal gagal diterapkan; file Word standar cadangan tetap diunduh.':'Ekspor Word utama gagal; file cadangan digunakan.'];
-        try{const recovered=await standard();await assertUsableWord(recovered.blob);return {...recovered,warnings};}
-        catch(error){return {blob:await buildEditableRecoveryDraft(readyArticle),warnings:[...warnings,'Draf pemulihan: posisi catatan kaki tidak dijamin; nomor dan teks asli dipertahankan. '+issueText(error)]};}
-      });
+    const formatted=articleMode==='template'
+      ? await buildTemplateArticleWord(readyArticle,selectedJournalId,journalTitleEn.trim())
+      : await chooseDownloadableWord(
+          standard,
+          async reason=>{
+            const warnings=['Ekspor Word utama gagal; file cadangan digunakan.'];
+            try{const recovered=await standard();await assertUsableWord(recovered.blob);return {...recovered,warnings};}
+            catch(error){return {blob:await buildEditableRecoveryDraft(readyArticle),warnings:[...warnings,'Draf pemulihan: posisi catatan kaki tidak dijamin; nomor dan teks asli dipertahankan. '+issueText(error)]};}
+          });
+    if(articleMode==='template'&&formatted.templateApplied!==true)throw Error('Master jurnal tidak berhasil diterapkan. Unduhan standar tidak akan diberikan sebagai pengganti template.');
+    await assertUsableWord(formatted.blob);
     const info={draft:quality.draft||!!formatted.draft,fallback:!!formatted.fallback,warnings:[...new Set([...quality.warnings,...formatted.warnings])]};
     exportWordInfo.current.set(formatted.blob,info);
     templateCache.current={key,blob:formatted.blob};

@@ -95,7 +95,7 @@ test('Link 7 branded loading uses existing progress and export states, no fake t
  assert.match(css,/@keyframes zain-gold-sweep/);assert.match(css,/prefers-reduced-motion/);
  assert.match(upload,/\{isLoading && <ArticleProcessingBanner/);
  assert.match(upload,/percent=\{generationStatus\?\.percent\}/);
- assert.match(app,/if \(isDownloadingZip \|\| wordPairPhase === 'preparing'\)/);
+ assert.match(app,/if \(isDownloadingZip \|\| wordPairPhase === 'preparing' \|\| isDownloadingDocx/);
  assert.match(app,/phase="download"/);assert.match(app,/wordOnly&&compression/);
  assert.match(app,/dua file terpisah/);
 });
@@ -206,4 +206,16 @@ test('missing translation never prints editor placeholders; bilingual keeps Indo
  const fallback=abstractExportFields('bilingual',{...source,abstractEn:source.abstractId,keywordsEn:source.keywordsId,abstractEnglishFallback:'1'});assert.equal(fallback.abstractEn,'');assert.equal(fallback.omitEnglishAbstract,'1');
  const en=abstractExportFields('en-only',source);assert.equal(en.abstractEn,source.abstractId);assert.equal(en.keywordsEn,source.keywordsId);
  const translated=abstractExportFields('bilingual',{...source,abstractEn:'Original English translation',keywordsEn:'merit system'});assert.equal(translated.abstractEn,'Original English translation');assert.equal(translated.omitEnglishAbstract,undefined);
+});
+
+test('public warning panel is admin only and dispatched downloads use personalized overlay with retry',()=>{
+ const app=readBannerFile(new URL('../src/journalConverter/App.tsx',import.meta.url),'utf8');
+ const banner=readBannerFile(new URL('../src/journalConverter/components/ArticleProcessingBanner.tsx',import.meta.url),'utf8');
+ assert.match(app,/\{isAdmin&&article&&\(warningSummary\.publicNotes/);
+ assert.match(app,/lastGenerationInput\.current\?\.metadata\.nama/);
+ assert.match(app,/setShowDownloadScreen\(true\)/);
+ assert.match(app,/downloadDispatched=\{dispatched\}/);
+ assert.match(app,/Unduh Ulang Berkas/);
+ assert.match(banner,/Hore! Artikel Kakak/);
+ assert.match(banner,/Mohon tunggu proses download-nya sebentar ya/);
 });

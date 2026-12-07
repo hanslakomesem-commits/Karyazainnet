@@ -41,6 +41,8 @@ export default function App({ onGenerationStarted, onArticleComplete, onDownload
   const mountedRef=useRef(true);
   useEffect(()=>{mountedRef.current=true;return()=>{mountedRef.current=false;};},[]);
   const [downloadRequested,setDownloadRequested]=useState('');
+  // Browser dispatch is not a signal that the device finished saving a file.
+  const [showDownloadScreen,setShowDownloadScreen]=useState(false);
   const articleRevision=useRef(0);
   const requestedRevision=useRef(-1);
   const [actualPages,setActualPages]=useState<number|null>(null);
@@ -81,6 +83,7 @@ export default function App({ onGenerationStarted, onArticleComplete, onDownload
     dispatchArticleOutputs(assets,triggerBundleDownload);
     requestedRevision.current=revision;
     setDownloadRequested(filenames.join(' + '));
+    setShowDownloadScreen(true);
     setConfirmError('');
     await completeRequestedDownload(filenames);
   };
@@ -477,6 +480,7 @@ export default function App({ onGenerationStarted, onArticleComplete, onDownload
       const filenames=cached.assets.map(a=>a.filename);
       requestedRevision.current=cached.revision;
       setDownloadRequested(filenames.join(' + '));
+      setShowDownloadScreen(true);
       if(!downloadConfirmed)await completeRequestedDownload(filenames);
     }catch(e:any){setConfirmError(e?.message||'Gagal mengunduh ulang berkas.');}
     return true;
@@ -523,7 +527,7 @@ export default function App({ onGenerationStarted, onArticleComplete, onDownload
     measuredArticle.current = null;
     zipReadyAssets.current = null;
     setWordPairPhase('idle');
-    setDownloadRequested('');setDownloadConfirmed(false);setConfirmError('');
+    setShowDownloadScreen(false);setDownloadRequested('');setDownloadConfirmed(false);setConfirmError('');
     if(plan.thesisPdf&&original){thesisPdfJob.current=null;setThesisPdfStatus({status:'idle',message:'PDF skripsi disiapkan setelah penyusunan artikel.'});}
     else {thesisPdfJob.current=null;setThesisPdfStatus({status:'skipped',message:'Mode artikel Word saja — konversi PDF skripsi tidak diperlukan.'});}
     setZipMessage(plan.zip?(libraryPackage?'PDF skripsi dan artikel disiapkan berurutan; folder CD dan PERPUS dikemas setelah siap.':'PDF skripsi dan artikel disiapkan berurutan; ZIP lima file diunduh setelah siap.'):(includeCover?'Artikel Word dan Cover CD disiapkan sebagai dua file DOCX terpisah.':'Hanya artikel Word (.docx) yang akan dibuat dan diunduh.'));
@@ -594,7 +598,7 @@ export default function App({ onGenerationStarted, onArticleComplete, onDownload
     if(outputModeRef.current!=='word'||wordBusy.current||zipBusy.current||confirmBusy.current)return false;
     wordBusy.current=true;
     const revision=articleRevision.current;
-    setIsDownloadingDocx(true);setExportError('');
+    setIsDownloadingDocx(true);setWordPairPhase('preparing');setExportError('');
     setWordPairMessage(articleCoverRef.current?'Menyiapkan artikel dan Cover CD...':'Menyiapkan artikel Word saja...');
     try {
       const cached=measuredArticle.current;
@@ -680,7 +684,7 @@ export default function App({ onGenerationStarted, onArticleComplete, onDownload
   const refreshFootnoteBibliography=(next:JournalArticle):JournalArticle=>next.bibliographyMode==='footnotes'?{...next,daftarPustaka:syncArticleReferences(next,[]).references}:next;
   // Save edited section
   const invalidateExport=()=>{
-    setTemplateWarnings([]);articleRevision.current++;requestedRevision.current=-1;setDownloadRequested('');setDownloadConfirmed(false);setConfirmError('');setActualPages(null);clearManualAsset();setExportError('');readyDownload.current=null;zipReadyAssets.current=null;articleReadyAssets.current=null;measuredArticle.current=null;templateCache.current=null;setWordPairPhase('idle');setWordPairMessage('Artikel telah direvisi. Unduh ulang versi terbaru.');
+    setShowDownloadScreen(false);setTemplateWarnings([]);articleRevision.current++;requestedRevision.current=-1;setDownloadRequested('');setDownloadConfirmed(false);setConfirmError('');setActualPages(null);clearManualAsset();setExportError('');readyDownload.current=null;zipReadyAssets.current=null;articleReadyAssets.current=null;measuredArticle.current=null;templateCache.current=null;setWordPairPhase('idle');setWordPairMessage('Artikel telah direvisi. Unduh ulang versi terbaru.');
   };
   const handleSaveSection = (sectionKey: string, newContent: string) => {
     if (!article||confirmBusy.current||zipBusy.current||isDownloadingDocx||downloadConfirmed) return;
@@ -728,12 +732,25 @@ export default function App({ onGenerationStarted, onArticleComplete, onDownload
   const warningSummary=summarizeArticleWarnings([referenceWarnings,templateWarnings,zipLayoutWarnings]);
   // During automatic ZIP preparation, show a dedicated, mobile-friendly workspace.
   // No article editor or individual download controls can interrupt this phase.
-  if (isDownloadingZip || wordPairPhase === 'preparing') {
+  if (isDownloadingZip || wordPairPhase === 'preparing' || isDownloadingDocx || (showDownloadScreen&&!!downloadRequested)) {
     const compression = /^Mengemas ZIP: (\d+)%$/.exec(zipMessage);
+    const dispatched=showDownloadScreen&&!!downloadRequested;
+    const studentName=lastGenerationInput.current?.metadata.nama?.trim()||article?.metadata.nama?.trim()||'';
+    const busy=isDownloadingZip||isDownloadingDocx||confirmingDownload||wordPairPhase==='preparing';
     return (
       <main aria-label="Penyiapan berkas artikel">
-        <ArticleProcessingBanner phase="download" message={sanitizePublicServiceText(wordOnly?wordPairMessage:zipMessage)} percent={!wordOnly&&compression?Number(compression[1]):undefined}
-          detail={wordOnly?(wordWithCover?'Artikel Word + Cover CD Word — dua file terpisah':'Artikel Word (.docx)'):(libraryPackage?'Paket CD + PERPUS · ':'Paket ZIP 5 file · ')+Math.floor(zipElapsedSeconds/60)+' menit '+zipElapsedSeconds%60+' detik'}/>
+        <ArticleProcessingBanner phase="download" studentName={studentName} downloadDispatched={dispatched}
+          message={dispatched?(confirmingDownload?'Menyimpan transaksi Anda...':'Silakan periksa folder Download setelah proses unduhan selesai.'):sanitizePublicServiceText(wordOnly?wordPairMessage:zipMessage||wordPairMessage)}
+          percent={!dispatched&&!wordOnly&&compression?Number(compression[1]):undefined}
+          detail={wordOnly?(wordWithCover?'Artikel Word + Cover CD Word':'Artikel Word (.docx)'):(libraryPackage?'Paket CD + PERPUS':'Paket ZIP 5 file')}
+          actions={dispatched&&!busy?<div className="zain-download-actions">
+            {confirmError&&<p role="alert">{sanitizePublicServiceText(confirmError)}</p>}
+            {reviewRequired&&<p>Berkas draf perlu diperiksa kembali sebelum publikasi.</p>}
+            <p>Jika berkas belum tersimpan, unduh ulang tanpa membeli lagi.</p>
+            <button type="button" onClick={wordOnly?handleDownloadDocx:retryZipDownload}>Unduh Ulang Berkas</button>
+            {downloadConfirmed&&manualAssets.length>1&&manualAssets.map((asset,index)=><a key={asset.filename} href={asset.url} download={asset.filename}>Unduh {index===0?'Artikel Word':'Cover CD'}</a>)}
+            <button type="button" className="zain-download-secondary" onClick={()=>setShowDownloadScreen(false)}>{isAdmin?'Lihat pratinjau dan catatan':'Lihat pratinjau artikel'}</button>
+          </div>:undefined}/>
       </main>
     );
   }
@@ -800,7 +817,7 @@ export default function App({ onGenerationStarted, onArticleComplete, onDownload
       <main className="flex-1 pb-16">
         
         {/* Error Notification Bar */}
-        {article&&(warningSummary.publicNotes.length>0||(isAdmin&&warningSummary.admin.length>0))&&<section role="status" className="max-w-5xl mx-auto my-4 px-4"><div className="rounded-xl border border-amber-300 bg-amber-50 p-4 text-sm text-amber-900"><strong>Catatan pemeriksaan artikel</strong><p className="mt-1">Berkas tetap dapat diunduh apabila siap. Periksa catatan berikut sebelum publikasi.</p>{warningSummary.publicNotes.length>0&&<ul className="mt-2 list-disc pl-5 space-y-1 break-words">{warningSummary.publicNotes.map(msg=><li key={msg}>{msg}</li>)}</ul>}{isAdmin&&warningSummary.admin.length>0&&<details className="mt-3 border-t border-amber-200 pt-2"><summary className="cursor-pointer font-medium">Rincian teknis administrator ({warningSummary.admin.length})</summary><ul className="mt-2 list-disc pl-5 space-y-1 break-words">{warningSummary.admin.map(msg=><li key={msg}>{msg}</li>)}</ul></details>}</div></section>}
+        {isAdmin&&article&&(warningSummary.publicNotes.length>0||warningSummary.admin.length>0)&&<section role="status" className="max-w-5xl mx-auto my-4 px-4"><div className="rounded-xl border border-amber-300 bg-amber-50 p-4 text-sm text-amber-900"><strong>Catatan pemeriksaan artikel</strong><p className="mt-1">Berkas tetap dapat diunduh apabila siap. Periksa catatan berikut sebelum publikasi.</p>{warningSummary.publicNotes.length>0&&<ul className="mt-2 list-disc pl-5 space-y-1 break-words">{warningSummary.publicNotes.map(msg=><li key={msg}>{msg}</li>)}</ul>}{isAdmin&&warningSummary.admin.length>0&&<details className="mt-3 border-t border-amber-200 pt-2"><summary className="cursor-pointer font-medium">Rincian teknis administrator ({warningSummary.admin.length})</summary><ul className="mt-2 list-disc pl-5 space-y-1 break-words">{warningSummary.admin.map(msg=><li key={msg}>{msg}</li>)}</ul></details>}</div></section>}
         {errorMsg && (
           <div className="max-w-5xl mx-auto mt-6 px-4">
             {errorMsg.includes('https://ai.studio/spend') || errorMsg.includes('Spending Cap') ? (

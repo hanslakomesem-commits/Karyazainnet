@@ -2,8 +2,8 @@ import React,{useEffect,useRef,useState} from 'react';
 import {createPortal} from 'react-dom';
 import {BookOpen,FileText,FileArchive,FileSearch,PenLine,Sparkles} from 'lucide-react';
 import './ArticleProcessingBanner.css';
-type Props={message:string;percent?:number;phase?:'article'|'download';detail?:string;scrollIntoView?:boolean};
-export function ArticleProcessingBanner({message,percent,phase='article',detail,scrollIntoView=false}:Props){
+type Props={message:string;percent?:number;phase?:'article'|'download';detail?:string;scrollIntoView?:boolean;studentName?:string;downloadDispatched?:boolean;actions?:React.ReactNode};
+export function ArticleProcessingBanner({message,percent,phase='article',detail,scrollIntoView=false,studentName='',downloadDispatched=false,actions}:Props){
  const ref=useRef<HTMLElement>(null);
  const [deskUnavailable,setDeskUnavailable]=useState(false);
  const assetBase=import.meta.env.BASE_URL+'assets/link7/';
@@ -18,8 +18,8 @@ export function ArticleProcessingBanner({message,percent,phase='article',detail,
  void scrollIntoView;
  const progress=typeof percent==='number'&&Number.isFinite(percent)?Math.max(0,Math.min(100,percent)):undefined;
  const content=<div className="zain-processing-fullscreen" role="dialog" aria-modal="true" aria-label="Proses artikel ZAIN.NET">
- <section ref={ref} tabIndex={-1} className="zain-processing" aria-label="Proses artikel ZAIN.NET" aria-busy="true"
-  onKeyDown={event=>{if(event.key==='Tab'){event.preventDefault();ref.current?.focus();}}}>
+ <section ref={ref} tabIndex={-1} className="zain-processing" aria-label="Proses artikel ZAIN.NET" aria-busy={!downloadDispatched}
+  onKeyDown={event=>{if(event.key==='Tab'&&!actions){event.preventDefault();ref.current?.focus();}}}>
   <div className="zain-processing-ambient" aria-hidden="true"><i/><i/><i/></div>
   <div className="zain-processing-brand">
    <span className="zain-processing-kicker">▤ &nbsp; ACADEMIC &amp; DIGITAL SERVICES</span>
@@ -51,9 +51,9 @@ export function ArticleProcessingBanner({message,percent,phase='article',detail,
   <div className="zain-processing-panel">
    <div className="zain-processing-shine" aria-hidden="true"/>
    <div className="zain-processing-name">ZAIN<span>.NET</span></div>
-   <h2>{phase==='article'?<>sedang memproses <strong>Artikel Anda</strong></>:<>sedang menyiapkan <strong>Unduhan Anda</strong></>}</h2>
+   <h2>{phase==='article'?<>sedang memproses <strong>Artikel Anda</strong></>:downloadDispatched?<>Hore! Artikel Kakak <strong>{studentName||'sudah siap'}</strong>{studentName?' sudah dalam proses download.':' dan dalam proses download.'}</>:<>Artikel Kakak {studentName&&<strong>{studentName}</strong>} sedang disiapkan untuk diunduh</>}</h2>
    <div className="zain-processing-goldline" aria-hidden="true"/>
-   <p className="zain-processing-wait">Silakan tunggu sebentar <span className="zain-processing-dots" aria-hidden="true"><i/><i/><i/></span></p>
+   <p className="zain-processing-wait">{downloadDispatched?'Mohon tunggu proses download-nya sebentar ya 😊':'Silakan tunggu sebentar'} <span className="zain-processing-dots" aria-hidden="true"><i/><i/><i/></span></p>
    <div className="zain-processing-track" role="progressbar" aria-label={phase==='article'?'Progres tahapan artikel':'Progres penyiapan unduhan'} aria-valuemin={0} aria-valuemax={100} aria-valuenow={progress}>
     <div className={'zain-processing-fill'+(progress===undefined?' zain-processing-indeterminate':'')} style={progress===undefined?undefined:{width:progress+'%'}}/>
    </div>
@@ -61,7 +61,8 @@ export function ArticleProcessingBanner({message,percent,phase='article',detail,
     {progress!==undefined&&<span className="zain-processing-percent">{Math.round(progress)}% · progres tahapan</span>}
     <p>{message}</p>{detail&&<p>{detail}</p>}
    </div>
-   <p className="zain-processing-warning">Jangan tutup atau refresh halaman selama proses berlangsung.</p>
+   <p className="zain-processing-warning">{downloadDispatched?'Jangan tutup halaman sebelum semua berkas tersimpan.':'Jangan tutup atau refresh halaman selama proses berlangsung.'}</p>
+   {actions}
   </div>
  </section>
  </div>;

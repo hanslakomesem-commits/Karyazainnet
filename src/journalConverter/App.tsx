@@ -742,7 +742,7 @@ export default function App({ onGenerationStarted, onArticleComplete, onDownload
         <ArticleProcessingBanner phase="download" studentName={studentName} downloadDispatched={dispatched}
           message={dispatched?(confirmingDownload?'Menyimpan transaksi Anda...':'Silakan periksa folder Download setelah proses unduhan selesai.'):sanitizePublicServiceText(wordOnly?wordPairMessage:zipMessage||wordPairMessage)}
           percent={!dispatched&&!wordOnly&&compression?Number(compression[1]):undefined}
-          detail={wordOnly?(wordWithCover?'Artikel Word + Cover CD Word':'Artikel Word (.docx)'):(libraryPackage?'Paket CD + PERPUS':'Paket ZIP 5 file')}
+          detail={wordOnly?(wordWithCover?'Artikel Word + Cover CD Word — dua file terpisah':'Artikel Word (.docx)'):(libraryPackage?'Paket CD + PERPUS':'Paket ZIP 5 file')}
           actions={dispatched&&!busy?<div className="zain-download-actions">
             {confirmError&&<p role="alert">{sanitizePublicServiceText(confirmError)}</p>}
             {reviewRequired&&<p>Berkas draf perlu diperiksa kembali sebelum publikasi.</p>}

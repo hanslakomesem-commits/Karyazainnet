@@ -14,7 +14,7 @@ import { validateLocalMarkers } from '../../lib/hybridArticle';
 import { assertArticleBodyStructure } from '../../lib/articleStructureGuard';
 import type { SkripsiInput } from '../types/journal';
 const norm=(v:string)=>v.replace(/\s+/g,' ').trim().toLocaleLowerCase('id-ID');
-export async function buildLink7LocalFallback(input:SkripsiInput,options:{academicQuality?:boolean;abstractWords?:number[]|null;journalId?:string;geminiPlan?:(candidates:PlanningCandidate[])=>Promise<unknown>;geminiTranslate?:(a:JournalAbstract)=>Promise<TranslationResult>;translate?:(a:JournalAbstract)=>Promise<TranslationResult>;measure?:(a:JournalArticle)=>Promise<number>;allowMissingEnglish?:boolean;status?:(m:string)=>void}={}){
+export async function buildLink7LocalFallback(input:SkripsiInput,options:{simpleExtractive?:boolean;academicQuality?:boolean;abstractWords?:number[]|null;journalId?:string;geminiPlan?:(candidates:PlanningCandidate[])=>Promise<unknown>;geminiTranslate?:(a:JournalAbstract)=>Promise<TranslationResult>;translate?:(a:JournalAbstract)=>Promise<TranslationResult>;measure?:(a:JournalArticle)=>Promise<number>;allowMissingEnglish?:boolean;status?:(m:string)=>void}={}){
  let source=input;
  const warnings:string[]=[];
  if(options.academicQuality&&options.journalId){const compatibility=journalCompatibility(input.metadata.prodi,options.journalId,input.metadata.judul);if(compatibility)warnings.push(compatibility);}
@@ -69,8 +69,8 @@ export async function buildLink7LocalFallback(input:SkripsiInput,options:{academ
  const candidates:PlanningCandidate[]=[];
  let geminiPriority:GeminiSelection|undefined;
  let engine='local-link6-fallback';
- let result=restoreUploadedAbstract(buildExtractiveArticle(source,{academicQuality:options.academicQuality,selectionScale:scale,preferredParagraphs,collectCandidate:options.geminiPlan?c=>candidates.push(c):undefined}));
- if(options.geminiPlan){
+ let result=restoreUploadedAbstract(buildExtractiveArticle(source,{academicQuality:options.academicQuality,selectionScale:scale,preferredParagraphs,collectCandidate:options.geminiPlan&&!options.simpleExtractive?c=>candidates.push(c):undefined}));
+ if(options.geminiPlan&&!options.simpleExtractive){
   options.status?.('Menelaah isi dan memilih bukti penelitian dari paragraf asli...');
   let failure='Rencana pemilihan bagian belum tersedia.';
   const plan=await planOrLocal(candidates,options.geminiPlan,reason=>{failure=reason;});
@@ -129,14 +129,14 @@ export async function buildLink7LocalFallback(input:SkripsiInput,options:{academ
     return ranges ? [[key,ranges]] : [];
    }));
   }
-  if(options.academicQuality){
+  if(options.academicQuality&&!options.simpleExtractive){
    const edits:string[]=[];
    for(const k of ['pendahuluan','metode','hasil','pembahasan','kesimpulan'] as const){
     a[k]=a[k].split(/\n\s*\n/).map(block=>{const corrected=correctAcademicSpelling(block,!!nativeItalics?.[block.replace(/\[\^\d+\]/g,'')]?.length);edits.push(...corrected.edits);return corrected.text;}).join('\n\n');
    }
    a.qualityEdits=[...new Set(edits)];
   }
-  if(options.academicQuality){warnings.push(...applyAcademicV14(a));}
+  if(options.academicQuality&&!options.simpleExtractive){warnings.push(...applyAcademicV14(a));}
   const synced=syncArticleReferences(a,a.sourceBibliography||a.daftarPustaka);
   a.daftarPustaka=synced.references;
   a.selectedModel=engine;a.translationEngine=translationEngine;

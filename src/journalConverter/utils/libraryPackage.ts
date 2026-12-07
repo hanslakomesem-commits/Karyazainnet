@@ -40,6 +40,15 @@ export function planLibrarySections(pages:PageTextInfo[],metadata:JournalArticle
  const missing=all.filter(s=>!s.detected).map(s=>s.label);
  return {identity,sections:active,warnings:missing.length?['PERPUS: bagian berikut tidak terdeteksi (mungkin tidak ada atau masih tergabung di bagian lain): '+missing.join(', ')+'. Periksa batas halaman sebelum setor.']:[]};
 }
+// PDF.js versions may expose cleanup or destroy on different objects.
+// Releasing a reader is best effort, never an export validation step.
+export async function releaseLibraryPdfReader(reader:unknown):Promise<void>{
+ try{
+  const doc=reader as {destroy?:()=>unknown;cleanup?:()=>unknown}|null;
+  if(typeof doc?.destroy==='function')await doc.destroy();
+  else if(typeof doc?.cleanup==='function')await doc.cleanup();
+ }catch{/* The PDF bytes have already been read; cleanup cannot invalidate them. */}
+}
 export async function appendLibraryPackage(zip:JSZip,thesisPdf:Blob,metadata:JournalArticle['metadata'],onProgress?:(s:string)=>void){
  const bytes=await thesisPdf.arrayBuffer();
  const count=await (async()=> (await PDFDocument.load(bytes)).getPageCount())();
@@ -47,7 +56,7 @@ export async function appendLibraryPackage(zip:JSZip,thesisPdf:Blob,metadata:Jou
  const result=await extractPdfText(bytes,(n,total)=>onProgress?.('PERPUS: membaca halaman '+n+'/'+total),()=>onProgress?.('PERPUS: memakai pembaca PDF cadangan...'));
  try{
   const plan=planLibrarySections(result.pages,metadata,count);
-  if(result.pdfDoc){await result.pdfDoc.destroy();result.pdfDoc=null;}
+  await releaseLibraryPdfReader(result.pdfDoc);result.pdfDoc=null;
   const files=await splitPdfSections(bytes,plan.sections,(n,total)=>onProgress?.('PERPUS: memisahkan bagian '+n+'/'+total),true);
   try{
    if(files.length!==plan.sections.length)throw Error('Jumlah file PERPUS tidak cocok.');
@@ -56,5 +65,5 @@ export async function appendLibraryPackage(zip:JSZip,thesisPdf:Blob,metadata:Jou
    for(const file of files)folder.file(file.filename,file.blob);
    return {count:files.length,warnings:plan.warnings};
   }finally{for(const file of files)URL.revokeObjectURL(file.url);}
- }finally{if(result.pdfDoc)await result.pdfDoc.destroy().catch(()=>{});}
+ }finally{await releaseLibraryPdfReader(result.pdfDoc);}
 }

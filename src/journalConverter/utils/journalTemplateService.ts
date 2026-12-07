@@ -179,7 +179,7 @@ export async function buildTemplateArticleWord(
   }
   result.draft=quality.length>0;
   result.warnings.push(...new Set(quality));
-  result.warnings.push('Daftar pustaka disaring dari sumber; halaman kutipan buku yang teridentifikasi dihapus hanya dari bibliografi. Tata letak mengikuti master; gaya sitasi '+journal.name+' perlu diverifikasi, tidak dikonversi dengan data rekaan.');
+  result.warnings.push('Daftar pustaka artikel baru dibentuk dari footnote yang digunakan; halaman kutipan buku yang teridentifikasi dihapus hanya dari bibliografi. Tata letak mengikuti master; gaya sitasi '+journal.name+' perlu diverifikasi, tidak dikonversi dengan data rekaan.');
   return result;
 }
 

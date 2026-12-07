@@ -3,7 +3,7 @@ import {ArticleProcessingBanner} from './components/ArticleProcessingBanner';
 import {matchProgram,resolveAutoProgram,requiresArticleCover} from './utils/autoJournal';
 import {exportReadiness} from './utils/exportReadiness';
 import {AiEngineIndicator,engineFromModel} from '../components/AiEngineIndicator';
-import {assertSyncedArticleReferences} from './utils/referenceSync';
+import {syncArticleReferences} from './utils/referenceSync';
 import {articleOutputPlan,matchesArticleOutputs,dispatchArticleOutputs,type DownloadAsset,type ArticleOutputMode} from './utils/outputMode';
 import {recoverZip} from './utils/zipRecovery';
 import {buildLink7LocalFallback,missingArticleSections} from './utils/link7LocalFallback';
@@ -654,6 +654,7 @@ export default function App({ onGenerationStarted, onArticleComplete, onDownload
     });
   };
 
+  const refreshFootnoteBibliography=(next:JournalArticle):JournalArticle=>next.bibliographyMode==='footnotes'?{...next,daftarPustaka:syncArticleReferences(next,[]).references}:next;
   // Save edited section
   const invalidateExport=()=>{
     setTemplateWarnings([]);articleRevision.current++;requestedRevision.current=-1;setDownloadRequested('');setDownloadConfirmed(false);setConfirmError('');setActualPages(null);clearManualAsset();setExportError('');readyDownload.current=null;zipReadyAssets.current=null;articleReadyAssets.current=null;measuredArticle.current=null;templateCache.current=null;setWordPairPhase('idle');setWordPairMessage('Artikel telah direvisi. Unduh ulang versi terbaru.');
@@ -684,10 +685,10 @@ export default function App({ onGenerationStarted, onArticleComplete, onDownload
         },
       });
     } else {
-      setArticle({
+      setArticle(refreshFootnoteBibliography({
         ...article,
         [sectionKey]: newContent,
-      });
+      }));
     }
   };
 
@@ -695,10 +696,10 @@ export default function App({ onGenerationStarted, onArticleComplete, onDownload
   const handleUpdateFootnotes = (updatedFootnotes: FootnoteItem[]) => {
     if (!article||confirmBusy.current||zipBusy.current||isDownloadingDocx||downloadConfirmed) return;
     invalidateExport();
-    setArticle({
+    setArticle(refreshFootnoteBibliography({
       ...article,
       footnotes: updatedFootnotes,
-    });
+    }));
   };
 
   // During automatic ZIP preparation, show a dedicated, mobile-friendly workspace.

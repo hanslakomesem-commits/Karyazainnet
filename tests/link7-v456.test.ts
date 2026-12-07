@@ -24,13 +24,14 @@ test('opening-only conclusion must not qualify as a conclusion',()=>{
  assert.equal(article.kesimpulan,'');
  assert.deepEqual(article.daftarPustaka,[]);
 });
-test('explicit author-year citation can retain a source without a footnote',()=>{
+test('author-year without footnote does not copy the thesis bibliography',()=>{
  const raw=['BAB I',p+' (Rahman, 2020).','BAB III',p,'BAB IV',p,'PEMBAHASAN',p,'BAB V',p,'DAFTAR PUSTAKA',...refs].join('\n\n');
  const {article}=buildExtractiveArticle({...input(raw),footnoteStyle:'apa'});
- assert.deepEqual(article.daftarPustaka,[refs[0]]);
+ assert.deepEqual(article.daftarPustaka,[]);
 });
-test('unknown footnote cannot silently pass export',()=>{
+test('complete footnote is sufficient even if thesis bibliography omits it',()=>{
  const raw=['BAB I',p+'[^1]','BAB III',p,'BAB IV',p,'PEMBAHASAN',p,'BAB V',p,'DAFTAR PUSTAKA',refs[2]].join('\n\n');
  const {article}=buildExtractiveArticle(input(raw));
- assert.throws(()=>assertSyncedArticleReferences(article),/Footnote 1/);
+ assert.deepEqual(article.daftarPustaka,[refs[0]]);
+ assert.doesNotThrow(()=>assertSyncedArticleReferences(article));
 });

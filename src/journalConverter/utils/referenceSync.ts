@@ -1,5 +1,6 @@
 import {formatBibliographyEntries,formatBibliographyEntry} from './bibliographyFormat';
 import type { JournalArticle } from '../types/journal';
+import {rebuildFootnoteBibliography} from './footnoteBibliography';
 
 // Link 7 V6: match only final article citations against original bibliography.
 // Unknown or ambiguous sources remain visible in the draft and block export.
@@ -51,6 +52,7 @@ export function isFieldSource(note:JournalArticle['footnotes'][number]):boolean{
  /^[\p{L}][\p{L} .’-]{2,90},\s*(?:pra[- ]?)?wawancara\s+(?:dengan|langsung|di|pada)\b/iu.test(text);
 }
 export function syncArticleReferences(article:JournalArticle,source:string[]){
+ if(article.bibliographyMode==='footnotes')return rebuildFootnoteBibliography(article,note=>isFieldSource(note)||isAdministrativeSource(note));
  const refs=[...new Map(source.filter(s=>s.trim()).map(s=>[normalize(s),s])).values()];
  const body=[article.abstract.abstrakIndo,article.abstract.abstrakEnglish,article.pendahuluan,article.metode,article.hasil,article.pembahasan,article.kesimpulan].join('\n');
  const used=new Set<number>(),unmatched:string[]=[],unmatchedEvidence:string[]=[];

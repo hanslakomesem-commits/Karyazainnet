@@ -5,7 +5,7 @@ import {decodeSourceTable,isSourceTable} from './sourceTable';
 import {syncArticleReferences} from './referenceSync';
 import {isThesisResultsHeading,cleanArticleResults} from '../../lib/articleStructureGuard';
 import {isFrontMatterEnd,fallbackBodyBudget,cleanLocalAbstract,localAbstractHeading,recoverLocalAbstract,sourceExcerptAbstract} from '../../lib/articleFallbackGuards';
-import {bibliographyHeading,joinBibliographyParts,normalizeChapterHeading,resolveLink6Notes,unresolvedNoteText} from '../../lib/link6Quality';
+import {bibliographyHeading,normalizeChapterHeading,resolveLink6Notes,unresolvedNoteText} from '../../lib/link6Quality';
 import type { FootnoteItem, JournalArticle, JournalMetadata, SkripsiInput } from '../types/journal';
 
 /**
@@ -426,7 +426,8 @@ export function buildExtractiveArticle(input: SkripsiInput, options: ExtractiveO
   // 16-page baseline; adjustable only by selecting MORE or FEWER ORIGINAL blocks.
   const scale = Math.max(0.25, Math.min(3, options.selectionScale ?? 1));
   const frontWords=byLabel('abstrakIndo').reduce((n,b)=>n+words(b.text),0)+Math.max(250,byLabel('abstrakEnglish').reduce((n,b)=>n+words(b.text),0));
-  const referenceWords=byLabel('daftarPustaka').reduce((n,b)=>n+words(b.text),0);
+  // Reserve bibliography space from source notes, not the often very long thesis bibliography.
+  const referenceWords=Math.min(500,Math.round(Object.keys(input.sourceFootnotes||{}).length*8));
   const totalBudget=fallbackBodyBudget(input.targetLengthPages||16,frontWords,referenceWords);
   const articleBudget = Math.max(totalBudget,(input.targetLengthPages || 16)*205);
   const budget: Record<Section, number> = { pendahuluan: totalBudget*.17, metode: totalBudget*.12, hasil: totalBudget*.32, pembahasan: totalBudget*.30, kesimpulan: totalBudget*.09 };
@@ -490,9 +491,7 @@ export function buildExtractiveArticle(input: SkripsiInput, options: ExtractiveO
    const draft=sourceExcerptAbstract(sections);
    if(draft){cleanIndo={body:draft,keywords:cleanIndo.keywords};warnings.push('DRAF ABSTRAK INDONESIA — abstrak asli belum dikenali; isi disusun dari paragraf asli pendahuluan, metode, hasil, dan/atau kesimpulan tanpa fakta baru. Wajib periksa dan sunting sebelum publikasi.');}
   }
-  const referenceParts=joinBibliographyParts(byLabel('daftarPustaka').map(b=>({i:b.sourceIndex,text:b.text})));
-  const references=[...new Map(referenceParts.filter(entry=>entry.text.length>6).map(({text})=>[norm(text),text])).values()];
-  if (!references.length) warnings.push('Daftar pustaka asli tidak ditemukan; tidak dibuat rujukan rekaan.');
+
   const sourceFootnotes: Record<string, string> = { ...(input.sourceFootnotes || {}) };
   for (const match of raw.matchAll(/^\[\^(\d+)\]:\s*(.+)$/gm)) if (!sourceFootnotes[match[1]]) sourceFootnotes[match[1]] = match[2];
   const noteWarnings=new Map<string,string>();
@@ -520,14 +519,14 @@ export function buildExtractiveArticle(input: SkripsiInput, options: ExtractiveO
     id: `extractive_${Date.now()}`, createdAt: new Date().toISOString(), metadata, extractive: true,
     abstract: { abstrakIndo: cleanIndo.body, abstrakEnglish: cleanEnglish.body,
       keywordsIndo: cleanIndo.keywords, keywordsEnglish: cleanEnglish.keywords },
-    ...sections, daftarPustaka: references, sourceBibliography: references, footnotes,
+    ...sections, daftarPustaka: [], bibliographyMode: 'footnotes', footnotes,
   };
   const cleaned=cleanArticleResults(article);
-  const synced=syncArticleReferences(cleaned,references);
+  const synced=syncArticleReferences(cleaned,[]);
   cleaned.daftarPustaka=synced.references;
   warnings.push(...synced.unmatched);
   if(synced.primarySources.length) warnings.push('Sumber primer dipertahankan sesuai catatan kaki asli. Periksa cara penulisan sumber primer menurut pedoman jurnal.');
-  if(references.length>synced.references.length)warnings.push('Daftar pustaka disaring berdasarkan kutipan aktual artikel.');
+  if(!synced.references.length)warnings.push('Tidak ada rujukan publikasi yang dapat dibentuk dari footnote artikel. Sitasi nama-tahun tanpa catatan kaki perlu dilengkapi secara manual.');
   assertArticleFromSource(cleaned, raw, sourceFootnotes);
   if(options.academicQuality)warnings.push(...academicAudit(cleaned,byLabel('metode').map(b=>b.text).join(' '),[...byLabel('hasil'),...byLabel('pembahasan')].map(b=>b.text).join(' '),byLabel('kesimpulan').map(b=>b.text).join(' ')));
   return { article:cleaned, warnings };

@@ -85,3 +85,17 @@ test('V15 converted DOCX XML end-to-end: original superscript notes become linke
  const {article}=buildExtractiveArticle({rawText:recovered.rawText,sourceFootnotes:recovered.sourceFootnotes,metadata:{judul:'Contoh',nama:'Anonim',prodi:'HES',email:''},footnoteStyle:'custom_footnote'},{academicQuality:true});
  assert.equal(article.footnotes.length,2);assert.equal(article.daftarPustaka.length,2);
 });
+
+import {readFileSync as readBannerFile} from 'node:fs';
+test('Link 7 branded loading uses existing progress and export states, no fake timer',()=>{
+ const read=(path:string)=>readBannerFile(new URL('../src/journalConverter/'+path,import.meta.url),'utf8');
+ const banner=read('components/ArticleProcessingBanner.tsx'),css=read('components/ArticleProcessingBanner.css'),upload=read('components/SkripsiUploader.tsx'),app=read('App.tsx');
+ assert.match(banner,/sedang memproses/);assert.match(banner,/Artikel Anda/);assert.match(banner,/Silakan tunggu sebentar/);
+ assert.match(banner,/aria-valuenow=\{progress\}/);assert.doesNotMatch(banner,/setInterval|setTimeout/);
+ assert.match(css,/@keyframes zain-gold-sweep/);assert.match(css,/prefers-reduced-motion/);
+ assert.match(upload,/\{isLoading && <ArticleProcessingBanner/);
+ assert.match(upload,/percent=\{generationStatus\?\.percent\}/);
+ assert.match(app,/if \(isDownloadingZip \|\| wordPairPhase === 'preparing'\)/);
+ assert.match(app,/phase="download"/);assert.match(app,/wordOnly&&compression/);
+ assert.match(app,/dua file terpisah/);
+});

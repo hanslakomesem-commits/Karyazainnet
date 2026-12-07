@@ -1,3 +1,4 @@
+import {ArticleProcessingBanner} from './ArticleProcessingBanner';
 import {coverInstitution,cleanInstitution} from '../utils/documentReconstruction';
 import {readCoverProgram,requiresArticleCover} from '../utils/autoJournal';
 import { readThesisCoverTitle } from '../../lib/thesisCoverTitle';
@@ -1063,72 +1064,7 @@ export const SkripsiUploader: React.FC<SkripsiUploaderProps> = ({
 
           </div>
 
-          {/* Multi-stage Progress Bar Indicator (Active during generation) */}
-          {isLoading && (
-            <div className="mt-8 p-6 bg-slate-900 rounded-2xl text-white shadow-lg border border-slate-800 animate-fade-in">
-              <div className="flex items-center justify-between mb-3">
-                <div className="flex items-center space-x-2">
-                  <Sparkles className="w-5 h-5 text-blue-400 animate-spin" />
-                  <span className="font-bold text-sm tracking-wide">
-                    Proses Sintesis Artikel Bertahap (Tahap {generationStatus?.stage || 1}/3)
-                  </span>
-                </div>
-                <span className="font-extrabold text-sm text-blue-300 font-mono">
-                  {generationStatus?.percent || 25}%
-                </span>
-              </div>
-
-              {/* Progress Bar Track */}
-              <div className="w-full bg-slate-800 rounded-full h-3 mb-4 overflow-hidden p-0.5 border border-slate-700">
-                <div
-                  className="bg-gradient-to-r from-blue-600 via-indigo-500 to-emerald-500 h-full rounded-full transition-all duration-700 ease-out shadow-sm"
-                  style={{ width: `${generationStatus?.percent || 25}%` }}
-                />
-              </div>
-
-              {/* Status Message */}
-              <p className="text-xs text-blue-100 font-medium mb-4 flex items-center space-x-2">
-                <span className="inline-block w-2 h-2 rounded-full bg-emerald-400 animate-ping mr-1" />
-                <span>{generationStatus?.message || 'Sedang mengekstrak dan menyusun bagian artikel ilmiah...'}</span>
-              </p>
-
-              {/* Stages Checklist Pills */}
-              <div className="grid grid-cols-1 sm:grid-cols-3 gap-2 text-[11px] font-medium pt-3 border-t border-slate-800">
-                <div
-                  className={`px-3 py-2 rounded-xl flex items-center space-x-2 border transition-all ${
-                    (generationStatus?.stage || 1) >= 1
-                      ? 'bg-blue-500/20 text-blue-200 border-blue-400/40'
-                      : 'bg-slate-800/50 text-slate-500 border-slate-800'
-                  }`}
-                >
-                  <span className="font-bold">1.</span>
-                  <span>Pendahuluan & Metode</span>
-                </div>
-
-                <div
-                  className={`px-3 py-2 rounded-xl flex items-center space-x-2 border transition-all ${
-                    (generationStatus?.stage || 1) >= 2
-                      ? 'bg-blue-500/20 text-blue-200 border-blue-400/40'
-                      : 'bg-slate-800/50 text-slate-500 border-slate-800'
-                  }`}
-                >
-                  <span className="font-bold">2.</span>
-                  <span>Hasil & Pembahasan</span>
-                </div>
-
-                <div
-                  className={`px-3 py-2 rounded-xl flex items-center space-x-2 border transition-all ${
-                    (generationStatus?.stage || 1) >= 3
-                      ? 'bg-blue-500/20 text-blue-200 border-blue-400/40'
-                      : 'bg-slate-800/50 text-slate-500 border-slate-800'
-                  }`}
-                >
-                  <span className="font-bold">3.</span>
-                  <span>Kesimpulan & Footnote</span>
-                </div>
-              </div>
-            </div>
-          )}
+          {isLoading && <ArticleProcessingBanner scrollIntoView message={generationStatus?.message || 'Sedang membaca struktur skripsi...'} percent={generationStatus?.percent} detail={generationStatus?.stage ? 'Tahap '+generationStatus.stage+' dari 3' : undefined}/>}
 
           {/* ZAINNET_LINK7_AUTO_ZIP_V2: visible beside the AI job; no fake percentages. */}
           {isLoading && thesisPdfStatus && (

@@ -7,9 +7,12 @@ const year=/\b(?:18|19|20)\d{2}[a-z]?\b/i;
 const short=/\b(?:ibid(?:em)?|op\.?\s*cit|loc\.?\s*cit)\b/i;
 const finish=(s:string)=>s.trim().replace(/[.,;]+$/,'')+'.';
 const authorTitle=(s:string)=>{
- const m=s.match(/^(.+?),\s*(?:dkk\.?\s*,?\s*)?(.+)$/i);
+ const m=s.match(/^(.+?),\s*(.+)$/i);
  if(!m)return s;
  const first=m[1].trim(), tail=m[2].trim();
+ // Preserve comma-separated coauthors before a clearly quoted article title.
+ const quote=s.search(/[“"]/);
+ if(quote>0&&s.slice(0,quote).split(',').length>2)return s;
  if(/^dkk\.?$/i.test(first))return s;
  if(/^(?:dkk\.?|et al\.?)\s*[,.:]?\s*/i.test(tail))return first+', '+tail.replace(/^(dkk\.?|et al\.?)\s*[,.:]?\s*/i,(_,a)=>a.replace(/\.$/,'')+'. ');
  // Indonesian personal names need not have a family name. Preserve the attested
@@ -23,7 +26,7 @@ export function bibliographyFromFootnote(raw:string):{entry:string; incomplete:b
  const book=s.match(/^(.+?)\s*\(\s*([^():]{2,80}):\s*([^()]{2,150}?),\s*((?:18|19|20)\d{2}[a-z]?)\s*\)\s*(?:[,;:]\s*(?:(?:hlm\.?|hal(?:aman)?\.?|p{1,2}\.?)\s*)?\d{1,4}(?:\s*[-–—]\s*\d{1,4})?)?\s*\.?$/iu);
  if(book){
   const [,head,city,publisher,y]=book;
-  const entry=finish(authorTitle(head)+'. '+city.trim()+': '+publisher.trim()+', '+y);
+  const entry=finish(authorTitle(head).replace(/[.,;]+$/,'')+'. '+city.trim()+': '+publisher.trim()+', '+y);
   return {entry,incomplete:!head.includes(','),key:norm(entry)};
  }
  const doi=s.match(/\b10\.\d{4,9}\/[^\s<>“”"]+/i)?.[0].replace(/[.,;)]+$/,'').toLowerCase();

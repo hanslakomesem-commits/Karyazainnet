@@ -310,7 +310,28 @@ function condenseSection(blocks: Block[], key: Section, budget: number, geminiPr
 /** Resolve shortened notes using original anchor order, never article selection order. */
 export function resolveOriginalNotes(raw: string, notes: Record<string, string>, warnings?:Map<string,string>, keepUnresolved=false): Record<string, string> {
   const ids=[...new Set([...raw.replace(/^\[\^\d+\]:.*$/gm,'').matchAll(/\[\^(\d+)\]/g)].map(m=>m[1]))];
-  const resolved=resolveLink6Notes(ids.map(id=>({footnoteIds:[id]})),new Map(Object.entries(notes)),warnings);
+  // A shortened title or op. cit. can be expanded only when a unique original
+  // earlier footnote supplies the complete publication, never from thesis bibliography.
+  const expanded={...notes};
+  const key=(s:string)=>s.normalize('NFKD').replace(/\p{M}/gu,'').toLowerCase().replace(/[^\p{L}\p{N}]+/gu,' ').trim();
+  const history=new Map<string,{author:string;head:string;publication:string}>();
+  for(const id of ids){
+    const raw=(notes[id]||'').replace(/\s+/g,' ').trim();
+    const book=raw.match(/^(.+?)\s*\(([^()]+:\s*[^()]+,\s*(?:18|19|20)\d{2}[a-z]?)\)\s*(?:[,;:]\s*(?:(?:hlm|hal)\.?\s*)?\d+(?:\s*[-–]\s*\d+)?)?\s*\.?$/i);
+    if(book&&book[1].includes(',')){
+      const publication=book[1]+' ('+book[2]+')';
+      history.set(key(publication),{author:key(book[1].split(',')[0]),head:key(book[1]),publication});
+      continue;
+    }
+    const shortened=raw.match(/^(.+?),\s*(.+?)\s*,\s*(?:(?:hlm|hal)\.?\s*)?(\d+(?:\s*[-–]\s*\d+)?)\.?$/i);
+    if(!shortened||/\b(?:18|19|20)\d{2}\b/.test(raw))continue;
+    const [,name,title,page]=shortened, a=key(name), t=key(title);
+    const op=/^(?:op|loc)\s*cit$/.test(t);
+    if(!a||(!op&&t.length<5))continue;
+    const candidates=[...history.values()].filter(item=>item.author===a&&(op||item.head.startsWith(a+' '+t)));
+    if(candidates.length===1)expanded[id]=candidates[0].publication+', '+page+'.';
+  }
+  const resolved=resolveLink6Notes(ids.map(id=>({footnoteIds:[id]})),new Map(Object.entries(expanded)),warnings);
   return Object.fromEntries(ids.filter(id=>resolved.has(id)||(keepUnresolved&&notes[id]?.trim())).map(id=>[id,resolved.get(id)?.text||unresolvedNoteText(notes[id])]));
 }
 

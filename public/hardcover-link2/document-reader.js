@@ -2,7 +2,7 @@ import {hasArabic,normalizeArabicSource,extractArabicCover,compareArabicReads,or
 import {abortIfNeeded} from './ocr-quality.js?v=5.0';
 import {recoverLocalTypography} from './ocr-typography.js?v=5.3.1';
 /* ZAIN.NET • pembaca PDF & DOCX di perangkat pengguna. Tidak ada layanan OCR berbayar. */
-import {categorize,institutionLooksIncomplete} from './classifier.js?v=5.1.1';
+import {categorize,institutionLooksIncomplete} from './classifier.js?v=cd-fit-1';
 import {recognizeLocalResult, prepareOCRZones, setOCRProgress} from './ocr-fast.js?v=5.1.1';
 import {normalizedLines, mergeZones} from './ocr-zones.js?v=5.1.1';
 import {scanNameUnderline,underlineScore,pdfNameBox} from './name-underline.js?v=4.55';

@@ -12,8 +12,8 @@ import {getAutomaticUnicodeFonts,getAutomaticUnicodeRegular} from './font-unicod
 import {getDummyArialFontBytes} from './font-arial-compatible.js?v=4.55';
 import {DUMMY_SIZES,DUMMY_PAGE,dummySpineGeometry,chooseDummyBackText} from './dummybook-layout.js?v=4.58';
 import {IPS_SIZES,IPS_REFERENCE,ipsSpineGeometry} from './soft-ips-layout.js?v=4.58';
-import {CD_PAGE_MM,CD_PAGE_PT,CD_LAYOUT,assertCDData,computeCDTitle} from './cover-cd-layout.js?v=4.60';
-import {canonicalUniversity,plainCoverIdentity,normalizeCoverAcademicIdentity} from './classifier.js?v=4.60';
+import {CD_PAGE_MM,CD_PAGE_PT,CD_LAYOUT,assertCDData,computeCDStyledTitle} from './cover-cd-layout.js?v=cd-fit-1';
+import {canonicalUniversity,plainCoverIdentity,normalizeCoverAcademicIdentity} from './classifier.js?v=cd-fit-1';
 import {PLAIN_V1,PLAIN_V2,PLAIN_V11,PLAIN_V22,PLAIN_VARIANTS,PLAIN_215_VARIANTS,plainFrontLayout,plainFrontFits} from './plain-variant-layout.js?v=4.55';
 const {PDFDocument, StandardFonts, degrees, rgb}=globalThis.PDFLib||{};
 const ALL=Array.from({length:23},(_,i)=>i+6);
@@ -1586,10 +1586,11 @@ async function generateCoverCDPDF(data){
  for(const box of [l.leftLogo,l.rightLogo]){
   page.drawImage(logo,{x:box.left,y:page.getHeight()-box.top-box.height,width:box.width,height:box.height});
  }
- const cdSegments=normalizeTitleSegments(data);const fixed=sourceTitleRows(cdSegments);
- const title=computeCDTitle(data.judul,(str,size)=>{const row=fixed?.find(r=>r.map(s=>s.text).join('')===str);return measure(fonts,row||[{text:str,italic:false}],size);});
+ const cdSegments=normalizeTitleSegments(data);
+ const title=computeCDStyledTitle(cdSegments,(row,size)=>measure(fonts,row,size));
+ if(title.reflowed||title.expanded)warnings.push('Cover CD: judul ditata ulang otomatis di area aman bawah logo; seluruh teks dan italic dipertahankan.');
  if(title.size<l.titleSize)warnings.push('Cover CD: font judul disesuaikan menjadi '+title.size+' pt agar tetap di bawah kedua logo.');
- title.lines.forEach((txt,i)=>renderLine(page,fonts,fixed?.[i]||[{text:txt,italic:false}],title.size,l.centerX,title.top+i*title.pitch+title.size*.84,false,BLACK));
+ title.rows.forEach((row,i)=>renderLine(page,fonts,row,title.size,l.centerX,title.top+i*title.pitch+title.size*.84,false,BLACK));
  const bytes=new Uint8Array(await doc.save({useObjectStreams:true}));
  const verify=await PDFDocument.load(bytes);
  if(verify.getPageCount()!==1||Math.abs(verify.getPage(0).getWidth()-CD_PAGE_PT)>.25||Math.abs(verify.getPage(0).getHeight()-CD_PAGE_PT)>.25)fail('Hasil Cover CD gagal pemeriksaan 137 × 137 mm.');

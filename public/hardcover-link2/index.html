@@ -175,7 +175,7 @@
   });
 </script>
 <script type="module">
-import('./app.js?v=engine11').catch(error=>{
+import('./app.js?v=cd-fit-1').catch(error=>{
  const notice=document.getElementById('notice');
  if(notice){notice.className='notice error';notice.textContent='Gagal memuat aplikasi V4.59: '+String(error?.stack||error?.message||error);}
  window.__zainnetAppBooted=true;

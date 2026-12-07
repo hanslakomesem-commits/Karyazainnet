@@ -26,3 +26,18 @@ test('missing marker remains visible and manual bibliography mismatch detected',
  const r=syncArticleReferences(a,[]);assert.match(r.unmatched.join(' '),/Footnote 3/);
  assert.throws(()=>checkDraftExportReferences(a),/sumber asli/);
 });
+
+test('preserve author initials, remove double periods, keep legal titles and journal ranges',()=>{
+ const a=bibliographyFromFootnote('Dahlström, C., Lapuente, V., “Merit,” Journal of Public Administration, 19, no. 1 (2021): 39–46, hlm. 42.');
+ assert.match(a.entry,/Dahlström, C\., Lapuente, V\./);assert.match(a.entry,/39–46/);assert.doesNotMatch(a.entry,/hlm/);
+ const b=bibliographyFromFootnote('Young, M., The Rise of Meritocracy (London: Thames, 1958), 15.');
+ assert.match(b.entry,/Young, M\./);
+ const r=syncArticleReferences(article(['Undang-Undang Nomor 5 Tahun 2014','Undang-Undang Republik Indonesia Nomor 5 Tahun 2014 tentang Aparatur Sipil Negara, Pasal 1.'],'[^1] [^2]'),[]);
+ assert.equal(r.references.length,1);assert.match(r.references[0],/tentang Aparatur Sipil Negara/);assert.doesNotMatch(r.references[0],/Pasal 1/);assert.deepEqual(r.unmatched,[]);
+});
+import {summarizeArticleWarnings} from '../src/journalConverter/utils/publicCopy';
+test('public summary hides routine diagnostics, groups duplicate footnotes and retains academic warnings',()=>{
+ const ref='Footnote 6: data publikasi pada catatan kaki belum lengkap; entri dibuat dari data yang tersedia.';
+ const r=summarizeArticleWarnings([[ref,'Penyusunan cadangan: HTTP 503','Abstrak asli tidak ditemukan.','Abstrak Indonesia dipulihkan dari bagian awal naskah asli.'],[ref,'Footnote 7: data publikasi pada catatan kaki belum lengkap; entri dibuat dari data yang tersedia.','Bagian sumber belum lengkap: metode.']]);
+ assert.deepEqual(r.referenceNumbers,[6,7]);assert.equal(r.admin.filter(x=>x===ref).length,1);assert.equal(r.publicNotes.length,2);assert.match(r.publicNotes.join(' '),/metode/);assert.doesNotMatch(r.publicNotes.join(' '),/503|dipulihkan|tidak ditemukan/);
+});

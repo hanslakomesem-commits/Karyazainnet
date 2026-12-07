@@ -5,11 +5,14 @@ import type { JournalArticle } from '../types/journal';
 const norm=(s:string)=>s.normalize('NFKD').replace(/\p{M}/gu,'').toLowerCase().replace(/[^\p{L}\p{N}]+/gu,' ').trim();
 const year=/\b(?:18|19|20)\d{2}[a-z]?\b/i;
 const short=/\b(?:ibid(?:em)?|op\.?\s*cit|loc\.?\s*cit)\b/i;
-const finish=(s:string)=>s.trim().replace(/[.,;]+$/,'')+'.';
+const finish=(s:string)=>s.trim().replace(/\.{2,}/g,'.').replace(/[.,;:]+$/,'')+'.';
 const authorTitle=(s:string)=>{
  const m=s.match(/^(.+?),\s*(.+)$/i);
  if(!m)return s;
  const first=m[1].trim(), tail=m[2].trim();
+ // Preserve already-inverted author names and initials instead of treating them as titles.
+ if(/^(?:[\p{Lu}]\s*\.\s*){1,5}(?:[,;]|\s|$)/u.test(tail)||/^(?:[\p{Lu}]\s*\.){1,5}(?=\p{Lu})/u.test(tail))return s;
+ if(/\b(?:dan|and|&)\s+[^,]+,/i.test(tail.split(/[“"]/)[0]))return s;
  // Preserve comma-separated coauthors before a clearly quoted article title.
  const quote=s.search(/[“"]/);
  if(quote>0&&s.slice(0,quote).split(',').length>2)return s;
@@ -17,11 +20,15 @@ const authorTitle=(s:string)=>{
  if(/^(?:dkk\.?|et al\.?)\s*[,.:]?\s*/i.test(tail))return first+', '+tail.replace(/^(dkk\.?|et al\.?)\s*[,.:]?\s*/i,(_,a)=>a.replace(/\.$/,'')+'. ');
  // Indonesian personal names need not have a family name. Preserve the attested
  // name order rather than guessing a surname or expanding initials.
- return first+'. '+tail;
+ return first.replace(/[.]+$/,'')+'. '+tail;
 };
 export function bibliographyFromFootnote(raw:string):{entry:string; incomplete:boolean; key:string}{
  let s=raw.replace(/\s+/g,' ').trim();
  if(!s||short.test(s)||/^\[Rujukan singkat asli/i.test(s))return {entry:'',incomplete:true,key:''};
+ // Statutes: use only the explicitly stated law type, number and year as identity.
+ // Article-level locators stay in the original footnote; retain title when present.
+ const law=s.match(/(?:^|^Pasal\s+[\dA-Za-z]+(?:\s+ayat\s*\(?\d+\)?)?\s*,?\s*)(Undang[- ]Undang(?: Republik Indonesia)?|Peraturan Pemerintah|Peraturan Presiden|Peraturan Menteri[^,;()]*?)\s+(?:Nomor|No\.?)\s*(\d+)\s+Tahun\s+((?:18|19|20)\d{2})(.*)$/i);
+ if(law){const [,kind,no,y,rest]=law;const title=rest.replace(/\s*[,;.]?\s+Pasal\s+\d+[\s\S]*$/i,'').trim();const entry=finish(kind+' Nomor '+no+' Tahun '+y+title.replace(/^\s*(?=tentang\b)/i,' '));return {entry,incomplete:false,key:'law:'+norm(kind.replace(/ Republik Indonesia/i,''))+' '+no+' '+y};}
  // Book: remove the cited page only after a confirmed place/publisher/year group.
  const book=s.match(/^(.+?)\s*\(\s*([^():]{2,80}):\s*([^()]{2,150}?),\s*((?:18|19|20)\d{2}[a-z]?)\s*\)\s*(?:[,;:]\s*(?:(?:hlm\.?|hal(?:aman)?\.?|p{1,2}\.?)\s*)?\d{1,4}(?:\s*[-–—]\s*\d{1,4})?)?\s*\.?$/iu);
  if(book){
@@ -35,8 +42,11 @@ export function bibliographyFromFootnote(raw:string):{entry:string; incomplete:b
   const entry=finish(authorTitle(head).replace(/[.,;]+$/,'')+'. '+city.trim()+', '+y);
   return {entry,incomplete:true,key:norm(entry)};
  }
+ // Also accept bibliographic-style books with an explicit city, publisher and year outside parentheses.
+ const plainBook=s.match(/^(.+?)[.,]\s+([^,:()]{2,70}):\s*([^,()]{2,120}),\s*((?:18|19|20)\d{2}[a-z]?)(?:\s*[,;:]\s*(?:(?:hlm\.?|hal(?:aman)?\.?|p{1,2}\.?)\s*)?\d{1,4}(?:\s*[-–—]\s*\d{1,4})?)?\s*\.?$/iu);
+ if(plainBook&&!/\b(?:jurnal|journal|vol\.?|prosiding)\b/i.test(s)&&!s.includes('://')){const [,head,city,publisher,y]=plainBook;const entry=finish(authorTitle(head).replace(/[.,;]+$/,'')+'. '+city.trim()+': '+publisher.trim()+', '+y);return {entry,incomplete:!head.includes(','),key:norm(entry)};}
  const doi=s.match(/\b10\.\d{4,9}\/[^\s<>“”"]+/i)?.[0].replace(/[.,;)]+$/,'').toLowerCase();
- const journal=/\b(?:jurnal|journal|prosiding|proceedings|vol(?:ume)?\.?|no\.?\s*\d)\b/i.test(s);
+ const journal=/\b(?:jurnal|journal|prosiding|proceedings|vol(?:ume)?\.?|no\.?\s*\d)\b/i.test(s)||/\b\d+\s*\(\d+\)\s*\((?:18|19|20)\d{2}\)/.test(s);
  if(journal){
   // Keep stated publication page ranges; remove only separately labelled pinpoint
   // after a range, or a single explicitly labelled cited page.
@@ -45,7 +55,7 @@ export function bibliographyFromFootnote(raw:string):{entry:string; incomplete:b
   // A single page after a journal's year is a locator, not a publication range.
   s=s.replace(/(\((?:18|19|20)\d{2}[a-z]?\))\s*[:,]\s*\d+\s*\.?$/i,'$1');
   const entry=finish(authorTitle(s));
-  const identity=entry.replace(/\s*[,;:]\s*\d+\s*\.?$/,'');
+  const identity=entry.replace(/\s*[,;:]\s*\d+\s*\.?$/,'').replace(/\s*[:,;]\s*\d+\s*[-–—]\s*\d+\s*\.?$/,'');
   return {entry,incomplete:!year.test(s)||!s.includes(','),key:doi?'doi:'+doi:norm(identity)};
  }
  // Other publications: web, legislation, thesis, already punctuated references.
@@ -68,7 +78,7 @@ export function rebuildFootnoteBibliography(article:JournalArticle, fieldSource:
   // Original Ibid references are expanded by resolveOriginalNotes before selection.
   // Never bind an unresolved Ibid to the preceding *selected* article paragraph.
   const parsed=bibliographyFromFootnote(note.text);
-  if(parsed.entry&&!entries.has(parsed.key))entries.set(parsed.key,parsed.entry);
+  if(parsed.entry){const existing=entries.get(parsed.key);if(!existing||parsed.entry.length>existing.length)entries.set(parsed.key,parsed.entry);}
   if(parsed.incomplete){
    unmatched.push('Footnote '+number+': '+(parsed.entry?'data publikasi pada catatan kaki belum lengkap; entri dibuat dari data yang tersedia.':'rujukan singkat belum dapat dipastikan dari catatan kaki asli.'));
    unmatchedEvidence.push(note.id.replace(/_occ\d+$/,'')+':'+norm(note.text));

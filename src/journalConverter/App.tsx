@@ -2,7 +2,7 @@ import {chooseDownloadableWord,buildEditableRecoveryDraft,issueText,assertUsable
 import {ArticleProcessingBanner} from './components/ArticleProcessingBanner';
 import {matchProgram,resolveAutoProgram,requiresArticleCover} from './utils/autoJournal';
 import {exportReadiness} from './utils/exportReadiness';
-import {sanitizePublicServiceText} from './utils/publicCopy';
+import {sanitizePublicServiceText,summarizeArticleWarnings} from './utils/publicCopy';
 import {syncArticleReferences} from './utils/referenceSync';
 import {articleOutputPlan,matchesArticleOutputs,dispatchArticleOutputs,type DownloadAsset,type ArticleOutputMode} from './utils/outputMode';
 import {recoverZip,waitForBackendRecovery} from './utils/zipRecovery';
@@ -725,6 +725,7 @@ export default function App({ onGenerationStarted, onArticleComplete, onDownload
     }));
   };
 
+  const warningSummary=summarizeArticleWarnings([referenceWarnings,templateWarnings,zipLayoutWarnings]);
   // During automatic ZIP preparation, show a dedicated, mobile-friendly workspace.
   // No article editor or individual download controls can interrupt this phase.
   if (isDownloadingZip || wordPairPhase === 'preparing') {
@@ -788,9 +789,7 @@ export default function App({ onGenerationStarted, onArticleComplete, onDownload
                 {!wordOnly&&<p>{sourceThesis.word?`Skripsi: ${sourceThesis.word.name}`:'Skripsi Word belum tersedia.'}</p>}
                 {!wordOnly&&!sourceThesis.word && <input type="file" accept=".docx,application/vnd.openxmlformats-officedocument.wordprocessingml.document" onChange={e => handleThesisWordPick(e.target.files?.[0])} className="w-full max-w-full text-xs" />}
                 <p>{sanitizePublicServiceText(zipMessage)}</p>
-                {zipAutoFixed > 0 && <p>Perbaikan otomatis PDF: {zipAutoFixed} bagian.</p>}
-                {templateWarnings.length > 0 && <p>Catatan template ({templateWarnings.length}): {templateWarnings.join('; ')}</p>}
-                {zipLayoutWarnings.length > 0 && <p className="text-amber-200">Peringatan tata letak: {sanitizePublicServiceText(zipLayoutWarnings.join('; '))}</p>}
+                {isAdmin&&zipAutoFixed > 0 && <p>Perbaikan otomatis PDF: {zipAutoFixed} bagian.</p>}
               </div>
             </details>
           </div>
@@ -801,7 +800,7 @@ export default function App({ onGenerationStarted, onArticleComplete, onDownload
       <main className="flex-1 pb-16">
         
         {/* Error Notification Bar */}
-        {article&&referenceWarnings.length>0&&<div role="status" className="max-w-5xl mx-auto mt-4 px-4"><div className="rounded-xl border border-amber-300 bg-amber-50 p-4 text-sm text-amber-900"><details open={referenceWarnings.some(message => message.startsWith('Periksa data skripsi')) || undefined}><summary className="font-semibold cursor-pointer">Pemeriksaan data dan referensi sumber ({referenceWarnings.length} catatan)</summary><ul className="list-disc pl-5 mt-2 space-y-1 break-words">{referenceWarnings.map((msg,i)=><li key={i}>{sanitizePublicServiceText(msg)}</li>)}</ul></details></div></div>}
+        {article&&(warningSummary.publicNotes.length>0||(isAdmin&&warningSummary.admin.length>0))&&<section role="status" className="max-w-5xl mx-auto my-4 px-4"><div className="rounded-xl border border-amber-300 bg-amber-50 p-4 text-sm text-amber-900"><strong>Catatan pemeriksaan artikel</strong><p className="mt-1">Berkas tetap dapat diunduh apabila siap. Periksa catatan berikut sebelum publikasi.</p>{warningSummary.publicNotes.length>0&&<ul className="mt-2 list-disc pl-5 space-y-1 break-words">{warningSummary.publicNotes.map(msg=><li key={msg}>{msg}</li>)}</ul>}{isAdmin&&warningSummary.admin.length>0&&<details className="mt-3 border-t border-amber-200 pt-2"><summary className="cursor-pointer font-medium">Rincian teknis administrator ({warningSummary.admin.length})</summary><ul className="mt-2 list-disc pl-5 space-y-1 break-words">{warningSummary.admin.map(msg=><li key={msg}>{msg}</li>)}</ul></details>}</div></section>}
         {errorMsg && (
           <div className="max-w-5xl mx-auto mt-6 px-4">
             {errorMsg.includes('https://ai.studio/spend') || errorMsg.includes('Spending Cap') ? (
@@ -951,7 +950,7 @@ export default function App({ onGenerationStarted, onArticleComplete, onDownload
         )}
 
         
-        {article&&templateWarnings.length>0&&<section role="status" className="max-w-5xl mx-auto my-4 px-4"><div className="rounded-xl border border-amber-300 bg-amber-50 p-4 text-sm text-amber-900"><strong>Catatan kualitas hasil unduhan ({templateWarnings.length})</strong><p className="mt-1">Unduhan tetap dilanjutkan. Periksa bagian berikut sebelum publikasi.</p><ul className="mt-2 list-disc pl-5 space-y-1 break-words">{templateWarnings.map((msg,i)=><li key={i}>{sanitizePublicServiceText(msg)}</li>)}</ul></div></section>}
+
         {/* Tab 2: Journal Article Preview & Editor */}
         {activeTab === 'preview' && article && (
           <JournalPreview

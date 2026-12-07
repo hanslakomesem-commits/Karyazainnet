@@ -132,26 +132,22 @@ export async function processImageToBlob(
   const format = options.outputFormat || 'image/jpeg';
   const quality = options.quality ?? 0.95;
 
-  return new Promise((resolve, reject) => {
-    canvas.toBlob(
-      (blob) => {
-        if (!blob) {
-          reject(new Error('Gagal mengonversi canvas ke Blob'));
-          return;
-        }
-        const dataUrl = canvas.toDataURL(format, quality);
-        resolve({
-          blob,
-          dataUrl,
-          widthPx: targetPxW,
-          heightPx: targetPxH,
-          wasRotated,
-        });
-      },
-      format,
-      quality
-    );
-  });
+  // Encode once; avoid a canvas.toBlob callback that may stall on older browsers.
+  try {
+    const dataUrl = canvas.toDataURL(format, quality);
+    const match = /^data:([^;,]+);base64,(.+)$/.exec(dataUrl);
+    if (!match) throw new Error('Canvas tidak menghasilkan gambar.');
+    const binary = atob(match[2]);
+    const bytes = new Uint8Array(binary.length);
+    for (let i = 0; i < binary.length; i++) bytes[i] = binary.charCodeAt(i);
+    const blob = new Blob([bytes], {type: match[1]});
+    return {blob, dataUrl, widthPx: targetPxW, heightPx: targetPxH, wasRotated};
+  } finally {
+    canvas.width = 0; canvas.height = 0;
+    if (sourceDrawable instanceof HTMLCanvasElement) {
+      sourceDrawable.width = 0; sourceDrawable.height = 0;
+    }
+  }
 }
 
 /**

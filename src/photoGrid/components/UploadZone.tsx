@@ -7,6 +7,7 @@ interface UploadZoneProps {
   onLoadSamples: () => void;
   photoCount: number;
   totalCopies: number;
+  busy?: boolean;
 }
 
 export const UploadZone: React.FC<UploadZoneProps> = ({
@@ -15,9 +16,11 @@ export const UploadZone: React.FC<UploadZoneProps> = ({
   onLoadSamples,
   photoCount,
   totalCopies,
+  busy = false,
 }) => {
   const [isDragging, setIsDragging] = useState(false);
   const fileInputRef = useRef<HTMLInputElement>(null);
+  const pdfInputRef = useRef<HTMLInputElement>(null);
 
   const handleDragOver = (e: React.DragEvent) => {
     e.preventDefault();
@@ -36,13 +39,14 @@ export const UploadZone: React.FC<UploadZoneProps> = ({
     e.stopPropagation();
     setIsDragging(false);
 
+    if (busy) return;
     if (e.dataTransfer.files && e.dataTransfer.files.length > 0) {
       onFilesSelected(e.dataTransfer.files);
     }
   };
 
   const handleFileInputChange = (e: React.ChangeEvent<HTMLInputElement>) => {
-    if (e.target.files && e.target.files.length > 0) {
+    if (!busy && e.target.files && e.target.files.length > 0) {
       onFilesSelected(e.target.files);
       // Reset input value so same files can be re-selected if deleted
       e.target.value = '';
@@ -77,6 +81,7 @@ export const UploadZone: React.FC<UploadZoneProps> = ({
         <div className="flex items-center gap-2">
           <button
             type="button"
+            disabled={busy}
             onClick={onLoadSamples}
             className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-neutral-700 bg-neutral-100 hover:bg-neutral-200 rounded-lg transition-colors cursor-pointer"
           >
@@ -87,6 +92,7 @@ export const UploadZone: React.FC<UploadZoneProps> = ({
           {photoCount > 0 && (
             <button
               type="button"
+              disabled={busy}
               onClick={onClearAll}
               className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-red-600 bg-red-50 hover:bg-red-100 rounded-lg transition-colors cursor-pointer"
             >
@@ -97,12 +103,14 @@ export const UploadZone: React.FC<UploadZoneProps> = ({
         </div>
       </div>
 
+      <input ref={pdfInputRef} type="file" multiple accept=".pdf,application/pdf" disabled={busy} className="hidden" onChange={handleFileInputChange}/>
+      <button type="button" disabled={busy} onClick={()=>pdfInputRef.current?.click()} className="mb-3 w-full sm:w-auto px-4 py-2 rounded-lg bg-blue-600 text-white font-semibold text-sm disabled:opacity-50">Pilih File PDF (KTP / STNK / Dokumen)</button>
       {/* Drop area */}
       <div
         onDragOver={handleDragOver}
         onDragLeave={handleDragLeave}
         onDrop={handleDrop}
-        onClick={() => fileInputRef.current?.click()}
+        onClick={() => { if (!busy) fileInputRef.current?.click(); }}
         className={`relative border-2 border-dashed rounded-xl p-6 text-center cursor-pointer transition-all ${
           isDragging
             ? 'border-blue-500 bg-blue-50/50 scale-[0.99]'
@@ -113,6 +121,8 @@ export const UploadZone: React.FC<UploadZoneProps> = ({
           ref={fileInputRef}
           type="file"
           multiple
+          disabled={busy}
+          onClick={e => e.stopPropagation()}
           accept=".jpg,.jpeg,.png,.webp,.pdf,image/jpeg,image/png,image/webp,application/pdf"
           className="hidden"
           onChange={handleFileInputChange}

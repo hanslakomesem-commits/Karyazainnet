@@ -21,6 +21,7 @@ export interface ConvertedPdfPageResult {
   pageNumber: number;
   totalPdfPages: number;
   originalPdfName: string;
+  extractedText?: string;
 }
 
 export function isPdfFile(file: File): boolean {
@@ -155,7 +156,7 @@ export function boundedPdfScale(width: number, height: number, requested: number
 
 export async function convertPdfToJpgPages(
   file: File,
-  options?: { quality?: number; scale?: number; onProgress?: (status: string) => void }
+  options?: { quality?: number; scale?: number; onProgress?: (status: string) => void; extractText?: boolean; localOnly?: boolean }
 ): Promise<ConvertedPdfPageResult[]> {
   const quality = options?.quality ?? 0.94;
   const scale = options?.scale ?? 2.4;
@@ -196,6 +197,13 @@ export async function convertPdfToJpgPages(
     for (let pageNum = 1; pageNum <= pdf.numPages; pageNum++) {
       onProgress?.('Mengonversi halaman ' + pageNum + ' dari ' + pdf.numPages + ' pada "' + file.name + '" ke JPG...');
       const page: any = await withPdfDeadline(pdf.getPage(pageNum), 15000, 'Membaca halaman ' + pageNum, destroy);
+      let extractedText = '';
+      if (options?.extractText) {
+        try {
+          const text = await withPdfDeadline<any>(page.getTextContent(), 5000, 'Membaca teks PDF');
+          extractedText = text.items.map((item: any) => item.str || '').join(' ');
+        } catch { /* scanned PDFs and failed text extraction still render */ }
+      }
       const unit = page.getViewport({ scale: 1 });
       const viewport = page.getViewport({ scale: boundedPdfScale(unit.width, unit.height, scale) });
       const canvas = document.createElement('canvas');
@@ -211,7 +219,7 @@ export async function convertPdfToJpgPages(
         // may never invoke its callback on some legacy browser/driver combinations.
         onProgress?.('Menyimpan JPG halaman ' + pageNum + ' dari ' + pdf.numPages + '...');
         const dataUrl = canvas.toDataURL('image/jpeg', quality);
-        pages.push(result(dataUrl, canvas.width, canvas.height, pageNum, pdf.numPages));
+        pages.push({...result(dataUrl, canvas.width, canvas.height, pageNum, pdf.numPages), ...(options?.extractText ? {extractedText} : {})});
       } finally {
         try { page.cleanup(); } catch {}
         canvas.width = 0; canvas.height = 0;
@@ -232,6 +240,14 @@ export async function convertPdfToJpgPages(
   if (typeof window !== 'undefined') {
     try { return await renderBrowser('local'); }
     catch (e: any) { failures.push(e?.message || String(e)); }
+  }
+  // Identity documents can explicitly opt out of uploading to the server.
+  if (options?.localOnly) {
+    if (typeof window !== 'undefined') {
+      try { return await renderBrowser('legacy'); }
+      catch (e: any) { failures.push(e?.message || String(e)); }
+    }
+    throw new Error('PDF "' + file.name + '" belum dapat dikonversi secara lokal. ' + failures.join(' | '));
   }
   // Dedicated Poppler route; old deployments still support the previous endpoint.
   let serverError = '';

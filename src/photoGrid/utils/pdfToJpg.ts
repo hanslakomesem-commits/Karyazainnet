@@ -12,11 +12,7 @@ export interface ConvertedPdfPage {
   isKtp?: boolean;
 }
 
-import * as pdfjsLib from 'pdfjs-dist';
-
-async function loadPdfJsLibrary(): Promise<any> {
-  return pdfjsLib;
-}
+import { convertPdfToJpgPages as convertSharedPdf } from '../../gabungFile/utils/pdfConverter';
 
 /**
  * Deteksi pintar dokumen STNK / TBPKP / Pajak Kendaraan Bermotor
@@ -135,154 +131,25 @@ export function detectIsKtp(fileName = '', text = '', width = 0, height = 0): bo
   return false;
 }
 
-function dataUrlToBlob(dataUrl: string): Blob {
-  const parts = dataUrl.split(',');
-  const mime = parts[0].match(/:(.*?);/)?.[1] || 'image/jpeg';
-  const bstr = atob(parts[1]);
-  let n = bstr.length;
-  const u8arr = new Uint8Array(n);
-  while (n--) {
-    u8arr[n] = bstr.charCodeAt(n);
-  }
-  return new Blob([u8arr], { type: mime });
-}
-
-function fileToBase64(file: File): Promise<string> {
-  return new Promise((resolve, reject) => {
-    const reader = new FileReader();
-    reader.onload = () => {
-      const res = reader.result as string;
-      const b64 = res.split(',')[1] || '';
-      resolve(b64);
-    };
-    reader.onerror = reject;
-    reader.readAsDataURL(file);
-  });
-}
-
+/** Reuse the version-matched PDF worker and bounded rendering from Menu 10.
+ * Identity documents remain on the device; no PDF upload to a conversion server.
+ */
 export async function convertPdfToJpgPages(
   file: File,
   quality = 0.94,
   scale = 2.5,
   onProgress?: (msg: string) => void
 ): Promise<ConvertedPdfPage[]> {
-  const baseName = file.name.replace(/\.pdf$/i, '').trim();
-
-  // 1. Prioritize ultra-reliable server-side PDF conversion (bypasses browser CDN/worker limits)
-  try {
-    onProgress?.(`Memproses & mengonversi "${file.name}" otomatis ke JPG...`);
-    const fileBase64 = await fileToBase64(file);
-    const resp = await fetch('/api/convert-pdf-to-jpg', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        fileBase64,
-        scale,
-        quality: Math.round(quality * 100),
-      }),
-    });
-
-    if (resp.ok) {
-      const data = await resp.json();
-      if (data.pages && Array.isArray(data.pages) && data.pages.length > 0) {
-        const pages: ConvertedPdfPage[] = [];
-        const total = data.pages.length;
-        for (const p of data.pages) {
-          const blob = dataUrlToBlob(p.dataUrl);
-          const jpgFileName = total === 1 ? `${baseName}.jpg` : `${baseName}_hal_${p.pageNumber}.jpg`;
-          const jpgFile = new File([blob], jpgFileName, { type: 'image/jpeg' });
-          const isStnk = detectIsStnk(file.name, p.text || '', p.width, p.height);
-          const isKtp = detectIsKtp(file.name, p.text || '', p.width, p.height);
-
-          pages.push({
-            dataUrl: p.dataUrl,
-            blob,
-            file: jpgFile,
-            width: p.width,
-            height: p.height,
-            pageNumber: p.pageNumber,
-            fileName: jpgFileName,
-            originalFileName: file.name,
-            extractedText: p.text || '',
-            isStnk,
-            isKtp,
-          });
-        }
-        return pages;
-      }
-    }
-  } catch (err) {
-    console.warn('Server PDF conversion fallback:', err);
-  }
-
-  // 2. Client-side fallback
-  try {
-    if (typeof window === 'undefined') return [];
-
-    onProgress?.(`Menyiapkan mesin pembaca PDF untuk "${file.name}"...`);
-    const pdfjsLib = await loadPdfJsLibrary();
-
-    const arrayBuffer = await file.arrayBuffer();
-    const pdf = await pdfjsLib.getDocument({ data: arrayBuffer }).promise;
-    const pages: ConvertedPdfPage[] = [];
-
-    for (let pageNum = 1; pageNum <= pdf.numPages; pageNum++) {
-      onProgress?.(`Membaca teks & mengonversi halaman ${pageNum} dari ${pdf.numPages} ke JPG...`);
-      const page = await pdf.getPage(pageNum);
-
-      // Extract text content from the page for automatic document detection (STNK, KTP, etc.)
-      let extractedText = '';
-      try {
-        const textContent = await page.getTextContent();
-        extractedText = textContent.items.map((it: any) => it.str || '').join(' ');
-      } catch (e) {
-        console.warn('Gagal mengekstrak teks PDF:', e);
-      }
-
-      const viewport = page.getViewport({ scale });
-      const canvas = document.createElement('canvas');
-      canvas.width = viewport.width;
-      canvas.height = viewport.height;
-      const ctx = canvas.getContext('2d');
-      if (!ctx) continue;
-
-      // Solid white background to prevent dark or transparent rendering
-      ctx.fillStyle = '#FFFFFF';
-      ctx.fillRect(0, 0, canvas.width, canvas.height);
-
-      await page.render({ canvasContext: ctx, viewport }).promise;
-
-      const dataUrl = canvas.toDataURL('image/jpeg', quality);
-      const blob = await new Promise<Blob>((res) => {
-        canvas.toBlob((b) => res(b || new Blob()), 'image/jpeg', quality);
-      });
-
-      const jpgFileName = pdf.numPages === 1 
-        ? `${baseName}.jpg` 
-        : `${baseName}_hal_${pageNum}.jpg`;
-      const jpgFile = new File([blob], jpgFileName, { type: 'image/jpeg' });
-
-      const isStnk = detectIsStnk(file.name, extractedText, canvas.width, canvas.height);
-      const isKtp = detectIsKtp(file.name, extractedText, canvas.width, canvas.height);
-
-      pages.push({
-        dataUrl,
-        blob,
-        file: jpgFile,
-        width: canvas.width,
-        height: canvas.height,
-        pageNumber: pageNum,
-        fileName: jpgFileName,
-        originalFileName: file.name,
-        extractedText,
-        isStnk,
-        isKtp,
-      });
-    }
-
-    return pages;
-  } catch (error) {
-    console.warn('PDF to JPG conversion error:', error);
-    return [];
-  }
+  const pages = await convertSharedPdf(file, {quality, scale, onProgress, extractText: true, localOnly: true});
+  if (!pages.length) throw new Error('PDF tidak menghasilkan halaman JPG.');
+  return pages.map(page => {
+    const extractedText = page.extractedText || '';
+    const isStnk = detectIsStnk(file.name, extractedText, page.width, page.height);
+    return {
+      dataUrl: page.dataUrl, blob: page.file, file: page.file,
+      width: page.width, height: page.height, pageNumber: page.pageNumber,
+      fileName: page.file.name, originalFileName: file.name, extractedText,
+      isStnk, isKtp: !isStnk && detectIsKtp(file.name, extractedText, page.width, page.height),
+    };
+  });
 }

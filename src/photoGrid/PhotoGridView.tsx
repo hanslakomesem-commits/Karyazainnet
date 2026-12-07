@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useMemo } from 'react';
+import React, { useState, useEffect, useMemo, useRef } from 'react';
 import { Header } from './components/Header';
 import { UploadZone } from './components/UploadZone';
 import { PhotoList } from './components/PhotoList';
@@ -9,8 +9,9 @@ import { XmlModal } from './components/XmlModal';
 import { GridConfig, PhotoItem } from './types';
 import { calculateLayout, generateDocxBlob, generateDocumentXml, expandPhotosWithCopies } from './utils/openXmlGenerator';
 import { generatePdfBlob } from './utils/pdfGenerator';
-import { processImageToBlob, generateSamplePhotoFile } from './utils/imageProcessor';
+import { processImageToBlob, generateSamplePhotoFile, loadImage } from './utils/imageProcessor';
 import { convertPdfToJpgPages, detectIsStnk, detectIsKtp } from './utils/pdfToJpg';
+import { isPdfFile, withPdfDeadline } from '../gabungFile/utils/pdfConverter';
 import {
   A4_LAYOUT_PRESETS,
   A4LayoutPreset,
@@ -60,6 +61,10 @@ interface PhotoGridViewProps {
 
 export const PhotoGridView: React.FC<PhotoGridViewProps> = ({ onExportComplete }) => {
   const [photos, setPhotos] = useState<PhotoItem[]>([]);
+  const uploadLock = useRef(false);
+  const [uploadBusy, setUploadBusy] = useState(false);
+  const [uploadStatus, setUploadStatus] = useState('');
+  const [uploadErrors, setUploadErrors] = useState<string[]>([]);
   const [config, setConfig] = useState<GridConfig>(INITIAL_CONFIG);
   const [isGenerating, setIsGenerating] = useState(false);
   const [isGeneratingPdf, setIsGeneratingPdf] = useState(false);
@@ -109,7 +114,11 @@ export const PhotoGridView: React.FC<PhotoGridViewProps> = ({ onExportComplete }
       );
 
       if (isMounted) {
-        setPhotos(updatedPhotos);
+        setPhotos(prev => prev.map(photo => {
+          const updated = updatedPhotos.find(p => p.id === photo.id);
+          const original = photos.find(p => p.id === photo.id);
+          return updated && original && photo.rotation === original.rotation ? {...photo, processedDataUrl: updated.processedDataUrl, processedBlob: updated.processedBlob} : photo;
+        }));
       }
     };
 
@@ -123,19 +132,24 @@ export const PhotoGridView: React.FC<PhotoGridViewProps> = ({ onExportComplete }
   // Handle uploaded files (Image files and PDF files with auto-compress to JPG)
   const handleFilesSelected = async (fileList: FileList | File[]) => {
     const files = Array.from(fileList);
-    const pdfFiles = files.filter(
-      (f) => f.type === 'application/pdf' || /\.pdf$/i.test(f.name)
-    );
+    const pdfFiles = files.filter(isPdfFile);
     const validImageFiles = files.filter(
-      (f) => f.type.startsWith('image/') || /\.(jpe?g|png|webp)$/i.test(f.name)
+      (f) => !isPdfFile(f) && (f.type.startsWith('image/') || /\.(jpe?g|png|webp)$/i.test(f.name))
     );
+    if (uploadLock.current) return;
+    const failures: string[] = files.filter(f => !pdfFiles.includes(f) && !validImageFiles.includes(f)).map(f => f.name + ': format tidak didukung.');
+    setUploadErrors(failures);
 
     if (pdfFiles.length === 0 && validImageFiles.length === 0) {
       showToast('Format file tidak didukung. Harap unggah foto (JPG/PNG/WEBP) atau dokumen PDF.', 'info');
       return;
     }
 
+    uploadLock.current = true;
+    setUploadBusy(true);
+    setUploadStatus('Menyiapkan berkas...');
     const newPhotos: PhotoItem[] = [];
+    try {
 
     // 1. Proses berkas PDF jika ada (Auto-compress PDF KTP / STNK ke format JPG)
     let detectedStnkInBatch = false;
@@ -145,7 +159,7 @@ export const PhotoGridView: React.FC<PhotoGridViewProps> = ({ onExportComplete }
       showToast(`Mengonversi ${pdfFiles.length} file PDF ke format JPG berkualitas tinggi...`, 'info');
       for (const pdfFile of pdfFiles) {
         try {
-          const convertedPages = await convertPdfToJpgPages(pdfFile, 0.94, 2.5);
+          const convertedPages = await convertPdfToJpgPages(pdfFile, 0.94, 2.5, setUploadStatus);
           for (const page of convertedPages) {
             const isStnk = !!page.isStnk || /stnk|etbpkp|tbpkp|samsat|swdkllj|pkb|pajak.*(motor|mobil)/i.test(pdfFile.name);
             const isKtp = !isStnk && (!!page.isKtp || /ktp|nik|e-ktp/i.test(pdfFile.name));
@@ -157,7 +171,8 @@ export const PhotoGridView: React.FC<PhotoGridViewProps> = ({ onExportComplete }
             const itemTargetHeight = isStnk ? 7.5 : (isKtp ? 5.4 : config.targetHeightCm);
 
             // Process initial crop/stretch to target dimension
-            const { dataUrl: processedDataUrl, blob: processedBlob } = await processImageToBlob(
+            setUploadStatus('Menyiapkan JPG halaman ' + page.pageNumber + ' — ' + pdfFile.name);
+            const { dataUrl: processedDataUrl, blob: processedBlob } = await withPdfDeadline(processImageToBlob(
               page.dataUrl,
               {
                 widthCm: itemTargetWidth,
@@ -167,7 +182,7 @@ export const PhotoGridView: React.FC<PhotoGridViewProps> = ({ onExportComplete }
                 dpi: config.dpi,
                 backgroundColor: config.backgroundColor,
               }
-            );
+            ), 20000, 'Menyiapkan gambar PDF');
 
             newPhotos.push({
               id: `pdf_jpg_${Date.now()}_${Math.random().toString(36).substr(2, 9)}`,
@@ -197,25 +212,24 @@ export const PhotoGridView: React.FC<PhotoGridViewProps> = ({ onExportComplete }
           }
         } catch (pdfErr) {
           console.error('Gagal mengonversi file PDF:', pdfErr);
-          showToast(`Gagal membaca file PDF ${pdfFile.name}: ${(pdfErr as Error).message}`, 'info');
+          failures.push(`${pdfFile.name}: ${pdfErr instanceof Error ? pdfErr.message : String(pdfErr)}`);
+          setUploadErrors([...failures]);
         }
       }
     }
 
     // 2. Proses berkas gambar biasa (JPG, PNG, WEBP)
     for (const file of validImageFiles) {
-      const dataUrl = await new Promise<string>((resolve) => {
-        const reader = new FileReader();
-        reader.onload = (e) => resolve(e.target?.result as string);
+      try {
+      setUploadStatus('Membaca foto ' + file.name);
+      const reader = new FileReader();
+      const dataUrl = await withPdfDeadline(new Promise<string>((resolve, reject) => {
+        reader.onload = () => resolve(String(reader.result || ''));
+        reader.onerror = () => reject(new Error('Foto gagal dibaca.'));
+        reader.onabort = () => reject(new Error('Pembacaan foto dibatalkan.'));
         reader.readAsDataURL(file);
-      });
-
-      // Get natural dimensions
-      const img = new Image();
-      img.src = dataUrl;
-      await new Promise((resolve) => {
-        img.onload = resolve;
-      });
+      }), 15000, 'Membaca foto', () => reader.abort());
+      const img = await withPdfDeadline(loadImage(dataUrl), 15000, 'Memuat foto');
 
       const isStnk = detectIsStnk(file.name, '', img.naturalWidth, img.naturalHeight);
       const isKtp = !isStnk && detectIsKtp(file.name, '', img.naturalWidth, img.naturalHeight);
@@ -252,6 +266,10 @@ export const PhotoGridView: React.FC<PhotoGridViewProps> = ({ onExportComplete }
         processedDataUrl,
         processedBlob,
       });
+      } catch (error) {
+        failures.push(file.name + ': ' + (error instanceof Error ? error.message : String(error)));
+        setUploadErrors([...failures]);
+      }
     }
 
     if (newPhotos.length > 0) {
@@ -288,10 +306,17 @@ export const PhotoGridView: React.FC<PhotoGridViewProps> = ({ onExportComplete }
         }
       }
     }
+    } finally {
+      uploadLock.current = false;
+      setUploadBusy(false);
+      setUploadStatus('');
+      setUploadErrors([...failures]);
+    }
   };
 
   // Load sample photos for instant testing
   const handleLoadSamples = async () => {
+    if (uploadLock.current) return;
     const samples = [
       {
         name: 'Pas_Foto_Merah_Budi.jpg',
@@ -335,7 +360,9 @@ export const PhotoGridView: React.FC<PhotoGridViewProps> = ({ onExportComplete }
   };
 
   const handleClearAll = () => {
+    if (uploadLock.current) return;
     setPhotos([]);
+    setUploadErrors([]);
     showToast('Semua foto telah dihapus', 'info');
   };
 
@@ -615,7 +642,10 @@ export const PhotoGridView: React.FC<PhotoGridViewProps> = ({ onExportComplete }
           onLoadSamples={handleLoadSamples}
           photoCount={photos.length}
           totalCopies={totalCopies}
+          busy={uploadBusy}
         />
+        {uploadBusy && <div role="status" className="rounded-xl border border-blue-200 bg-blue-50 p-3 text-sm text-blue-900 flex gap-3 items-center"><span className="w-5 h-5 border-2 border-blue-500 border-t-transparent rounded-full animate-spin shrink-0" />{uploadStatus}</div>}
+        {uploadErrors.length > 0 && <div role="alert" className="rounded-xl border border-red-200 bg-red-50 p-3 text-sm text-red-900"><strong>Berkas yang belum berhasil diproses</strong><ul className="list-disc pl-5 break-words">{uploadErrors.map((error,i)=><li key={i}>{error}</li>)}</ul><p className="mt-2">File yang berhasil tetap tersedia. PDF terkunci sandi perlu dibuka dahulu.</p><button type="button" onClick={()=>setUploadErrors([])} className="underline mt-2">Tutup pesan</button></div>}
 
         {/* Uploaded Photos Grid Manager */}
         {photos.length > 0 && (

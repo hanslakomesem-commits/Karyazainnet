@@ -417,7 +417,7 @@ export function buildExtractiveArticle(input: SkripsiInput, options: ExtractiveO
     if(!sawBodyChapter&&isFrontMatterEnd(h)){active='ignore';continue;}
     if (isBibliography(h)) {
       // Ignore any bibliography mention in front-matter TOC; real bibliography is after the body.
-      if (!sawBodyChapter || chapter < 4) continue;
+      if (!sawBodyChapter || (chapterRole !== 'kesimpulan' && chapter < 4)) continue;
       active = 'daftarPustaka';
       continue;
     }
@@ -426,7 +426,7 @@ export function buildExtractiveArticle(input: SkripsiInput, options: ExtractiveO
     const section = h.length < 115 ? sectionHeader(h) : null;
     if(sawBodyChapter&&chapterRole==='pendahuluan'&&chapter===1){
       if(methodBoundary.test(h)){active='metode';continue;}
-      if(introBoundary.test(h)){active='pendahuluan';if(!isCoreHeading(h))continue;}
+      if(introBoundary.test(h)||/^definisi\s+op(?:e|ra)rasional$/i.test(h)||/^definisi\s+oprasional$/i.test(h)){active='pendahuluan';if(!isCoreHeading(h))continue;}
     }
     if (section && sawBodyChapter) {
       // A title like "latar belakang" in a bibliography is not a new article section.

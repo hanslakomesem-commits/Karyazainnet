@@ -1,4 +1,5 @@
-import {assertRenderedAbstracts,assertTemplateAbstractPolicy,requiredAbstracts,normalizeTemplateText} from './templateAbstractPolicy';
+import {collectQualityIssue} from './draftDownload';
+import {renderedAbstractWarnings,assertTemplateAbstractPolicy,requiredAbstracts,normalizeTemplateText} from './templateAbstractPolicy';
 import {samplePublicationMetadata} from './documentReconstruction';
 import {formatProgramName} from './academicV14';
 import {publicationPlaceholder} from './academicQuality';
@@ -10,7 +11,7 @@ import type { JournalArticle } from '../types/journal';
 import { buildJournalDocx } from './docxExport';
 import { findJournalMaster } from '../data/journalTemplatesCatalog';
 
-interface TemplateBuildResult { blob: Blob; warnings: string[] }
+interface TemplateBuildResult { blob: Blob; warnings: string[]; draft?:boolean }
 interface BrowserTemplateEngine {
   build: (articleBytes: ArrayBuffer, templateBytes: ArrayBuffer,
     rule: Record<string, unknown>, metadata: Record<string, string>) =>
@@ -137,8 +138,8 @@ export async function buildTemplateArticleWord(
     keywordsEn: (article.abstract.keywordsEnglish || []).join(', '),
     qcLink7:'1',
   });
-  const clean=await cleanPublicationMetadata(result.blob,templateId,!!article.metadata.email?.trim());
-  result.blob=clean.blob;if(clean.count)result.warnings.push(clean.count+' metadata contoh penerbitan dihapus; DOI dan edisi ditetapkan editor jurnal.');
+  const quality:string[]=[];
+  try{const clean=await cleanPublicationMetadata(result.blob,templateId,!!article.metadata.email?.trim());result.blob=clean.blob;if(clean.count)result.warnings.push(clean.count+' metadata contoh penerbitan dihapus; DOI dan edisi ditetapkan editor jurnal.');}catch(error){collectQualityIssue(quality,()=>{throw error;},'Metadata template: ');}
   // V8: LibreOffice must preserve source prose, table cells and native note anchors.
   if(article.extractive){
     const zip=await JSZip.loadAsync(await result.blob.arrayBuffer());
@@ -149,28 +150,33 @@ export async function buildTemplateArticleWord(
     const normalize=normalizeTemplateText;
     const textOf=(el:Element)=>Array.from(el.getElementsByTagNameNS(ns,'t')).map(n=>n.textContent||'').join('');
     const allText=normalize(textOf(doc.documentElement));
-    assertRenderedAbstracts(textOf(doc.documentElement),article.abstract,journal.abstractLanguage||'bilingual');
+    quality.push(...renderedAbstractWarnings(textOf(doc.documentElement),article.abstract,journal.abstractLanguage||'bilingual'));
     const sections=[article.pendahuluan,article.metode,article.hasil,article.pembahasan,article.kesimpulan];
+    let missingParagraphs=0;
     for(const block of sections.flatMap(s=>s.split(/\n+/))){
       if(isSourceTable(block)||block.trim().split(/\s+/).length<7)continue;
-      if(!allText.includes(normalize(block)))throw Error('Validasi template: paragraf sumber hilang atau berubah. Unduhan dibatalkan.');
+      if(!allText.includes(normalize(block)))missingParagraphs++;
     }
+    if(missingParagraphs)quality.push('Validasi template: '+missingParagraphs+' paragraf sumber hilang atau berubah; periksa naskah.');
     const tables=Array.from(doc.getElementsByTagNameNS(ns,'tbl')).map(tbl=>Array.from(tbl.children).filter(n=>n.localName==='tr').map(tr=>Array.from(tr.children).filter(n=>n.localName==='tc').map(tc=>normalize(textOf(tc)))));
-    const expected=sections.flatMap(articleSourceTables);
+    let expected:ReturnType<typeof articleSourceTables>=[];
+    collectQualityIssue(quality,()=>{expected=sections.flatMap(articleSourceTables);},'Tabel sumber: ');
     let cursor=0;
     for(const table of expected){
       const cells=table.map(row=>row.map(c=>normalize(c.text)));
       const match=tables.findIndex((t,i)=>i>=cursor&&JSON.stringify(t)===JSON.stringify(cells));
-      if(match<0)throw Error('Validasi template: tabel sumber berubah atau hilang. Unduhan dibatalkan.');
+      if(match<0){quality.push('Validasi template: tabel sumber berubah atau hilang; periksa tabel asli.');continue;}
       cursor=match+1;
     }
-    if(doc.getElementsByTagNameNS(ns,'footnoteReference').length!==article.footnotes.length)throw Error('Validasi template: jumlah catatan kaki berubah. Unduhan dibatalkan.');
+    if(doc.getElementsByTagNameNS(ns,'footnoteReference').length!==article.footnotes.length)quality.push('Validasi template: jumlah catatan kaki berubah; periksa sumber.');
   }
   const range=journal.abstractWords;
   if(range?.length===2){
     const abstracts=requiredAbstracts(journal.abstractLanguage||'bilingual').map(key=>article.abstract[key]);
-    for(const abstract of abstracts){const n=(abstract||'').trim().split(/\s+/).filter(Boolean).length;if(n<range[0]||n>range[1])result.warnings.push('Panjang abstrak '+n+' kata; pedoman '+journal.name+': '+range.join('–')+' kata. Periksa sebelum publikasi.');}
+    for(const abstract of abstracts){const n=(abstract||'').trim().split(/\s+/).filter(Boolean).length;if(n<range[0]||n>range[1])quality.push('Panjang abstrak '+n+' kata; pedoman '+journal.name+': '+range.join('–')+' kata. Periksa sebelum publikasi.');}
   }
+  result.draft=quality.length>0;
+  result.warnings.push(...new Set(quality));
   result.warnings.push('Daftar pustaka disaring dari sumber; halaman kutipan buku yang teridentifikasi dihapus hanya dari bibliografi. Tata letak mengikuti master; gaya sitasi '+journal.name+' perlu diverifikasi, tidak dikonversi dengan data rekaan.');
   return result;
 }

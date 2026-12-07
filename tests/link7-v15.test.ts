@@ -126,9 +126,36 @@ test('V15.4 all journal masters use actual mapped abstract language; English-onl
 });
 test('V15.4 no bypass of body tables and footnotes; validator and catalog use same language',()=>{
  const service=readPolicyFile(new URL('../src/journalConverter/utils/journalTemplateService.ts',import.meta.url),'utf8');
- assert.match(service,/assertRenderedAbstracts\(textOf\(doc.documentElement\),article.abstract,journal.abstractLanguage/);
+ assert.match(service,/renderedAbstractWarnings\(textOf\(doc.documentElement\),article.abstract,journal.abstractLanguage/);
  assert.match(service,/assertTemplateAbstractPolicy\(selected.abstractLanguage/);
  assert.match(service,/paragraf sumber hilang atau berubah/);
  assert.match(service,/tabel sumber berubah atau hilang/);
  assert.match(service,/jumlah catatan kaki berubah/);
+});
+
+import {chooseDownloadableWord,collectQualityIssue,buildEditableRecoveryDraft} from '../src/journalConverter/utils/draftDownload';
+import {renderedAbstractWarnings} from '../src/journalConverter/utils/templateAbstractPolicy';
+test('V15.5 quality errors are warnings; valid template bytes are returned, no fallback',async()=>{
+ const a={abstrakIndo:'Abstrak lengkap dengan 12 data.',abstrakEnglish:'Complete abstract including 12 data.'};
+ const warnings=renderedAbstractWarnings('Complete abstract',a,'en-only');
+ assert.equal(warnings.length,1);
+ collectQualityIssue(warnings,()=>{throw Error('Footnote tidak cocok. Unduhan dibatalkan.');});
+ assert.equal(warnings.length,2);assert.doesNotMatch(warnings[1],/dibatalkan/);
+ const blob=new Blob(['test']);
+ const result=await chooseDownloadableWord(async()=>({blob,warnings,draft:true}),async()=>{throw Error('unexpected fallback');},async()=>{});
+ assert.equal(result.blob,blob);assert.equal(result.draft,true);
+});
+test('V15.5 renderer or malformed Word falls back; unusable fallback remains rejected',async()=>{
+ const good=new Blob(['valid']),bad=new Blob(['broken']);
+ const verify=async(b:Blob)=>{if(b!==good)throw Error('invalid Word');};
+ for(const primary of [async()=>({blob:bad,warnings:[]}),async()=>{throw Error('LibreOffice unavailable');}]){
+ const result=await chooseDownloadableWord(primary,async()=>({blob:good,warnings:['Word standar']}),verify);
+ assert.equal(result.blob,good);assert.equal(result.fallback,true);assert.equal(result.draft,true);assert.equal(result.warnings.length,2);
+ }
+ await assert.rejects(chooseDownloadableWord(async()=>({blob:bad,warnings:[]}),async()=>({blob:bad,warnings:[]}),verify));
+});
+test('V15.5 emergency editable DOCX preserves text, raw markers, source notes and tables',async()=>{
+ const a={metadata:{judul:'Contoh',nama:'Anonim',prodi:'HES'},abstract:{abstrakIndo:'Abstrak sumber',abstrakEnglish:'',keywordsIndo:[],keywordsEnglish:[]},pendahuluan:'Kalimat asli[^4].',metode:'Metode asli',hasil:'[[ZAIN_TABLE]]'+JSON.stringify([[{text:'12',span:1}]]),pembahasan:'Analisis asli',kesimpulan:'Kesimpulan asli',daftarPustaka:['Pustaka asli'],footnotes:[{number:9,text:'Catatan asli tanpa posisi yang pasti'}]} as any;
+ const blob=await buildEditableRecoveryDraft(a);const zip=await JSZip.loadAsync(await blob.arrayBuffer());const xml=await zip.file('word/document.xml')!.async('string');
+ for(const text of ['Kalimat asli[^4].','Catatan asli tanpa posisi yang pasti','Pustaka asli','Abstrak sumber','<w:tbl>','>12<'])assert.ok(xml.includes(text),text);
 });

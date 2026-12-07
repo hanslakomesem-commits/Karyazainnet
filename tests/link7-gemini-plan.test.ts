@@ -105,5 +105,8 @@ test('V12 draft Word export retains native note with unresolved bibliography and
  const xml=await zip.file('word/document.xml')!.async('string');
  const notes=await zip.file('word/footnotes.xml')!.async('string');
  assert.match(xml,/DRAF/);assert.match(xml,/footnoteReference/);assert.match(notes,/Sari/);
- assert.throws(()=>exportReadiness({...d.article,footnotes:[]},false),/catatan kaki/i);
+ const missing={...d.article,footnotes:[]};
+ const review=exportReadiness(missing,false);
+ assert.equal(review.draft,true);assert.ok(review.warnings.some(w=>/catatan kaki/i.test(w)));
+ await assert.rejects(buildJournalDocx(missing),/catatan kaki/i);
 });

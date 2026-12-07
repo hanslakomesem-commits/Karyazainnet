@@ -58,20 +58,24 @@ test('V10 missing discussion is confirmed only by an eligible original paragraph
  assert.equal(recovered.pembahasan,analysis);
  assert.equal(recovered.hasil,result);
 });
-test('V10 accepts verified Gemini plan despite existing unresolved source notes; final export still rejects',async()=>{
+test('V10 verified Gemini plan and complete footnote generate bibliography from the article note, not thesis bibliography',async()=>{
  const doc=await buildLink7LocalFallback(input('Pembahasan'),{allowMissingEnglish:true,geminiPlan:async c=>({ids:[c[0].id]})});
  assert.equal(doc.article.selectedModel,'local-hybrid-gemini-oregon');
- assert.ok(doc.warnings.some(w=>w.includes('Footnote 1')));
- assert.throws(()=>assertSyncedArticleReferences(doc.article),/Footnote 1/);
+ assert.ok(doc.article.daftarPustaka.some(w=>/Sari/.test(w)));
+ assert.doesNotThrow(()=>assertSyncedArticleReferences(doc.article));
  const additional={...doc.article,hasil:doc.article.hasil+'[^2]',footnotes:[...doc.article.footnotes,{id:'source_8',number:2,text:'Sumber lain yang belum dapat diverifikasi.'}]};
  assert.throws(()=>assertSelectionDoesNotWorsenReferences(doc.article,additional),/belum terverifikasi/);
 });
-test('V10 short exact title, author and year can match; uncertain title cannot',()=>{
+test('V10 short footnote is converted from its own data and remains visibly incomplete; no thesis-list matching',()=>{
  const a=buildExtractiveArticle(input('Pembahasan')).article;
  const refs=['Sari. Literasi. Bandung: Penerbit Nusantara, 2021.'];
  const doc={...a,footnotes:[{...a.footnotes[0],text:'Sari, Literasi (Bandung, 2021), 12.'}]};
- assert.deepEqual(syncArticleReferences(doc,refs).references,refs);
- assert.equal(syncArticleReferences({...doc,footnotes:[{...doc.footnotes[0],text:'Sari, Buku Lain (Bandung, 2021), 12.'}]},refs).references.length,0);
+ const shortResult=syncArticleReferences({...doc,daftarPustaka:[]},refs);
+ assert.deepEqual(shortResult.references,['Sari. Literasi. Bandung, 2021.']);
+ assert.ok(shortResult.unmatched.some(w=>w.includes('Footnote 1')));
+ const uncertain=syncArticleReferences({...doc,daftarPustaka:[],footnotes:[{...doc.footnotes[0],text:'Sari, Buku Lain (Bandung, 2021), 12.'}]},refs);
+ assert.deepEqual(uncertain.references,['Sari. Buku Lain. Bandung, 2021.']);
+ assert.notDeepEqual(uncertain.references,refs);
 });
 
 test('V11 source route retains valid IDs if optional boundary invalid; cold-start budget is bounded',async()=>{
@@ -96,10 +100,10 @@ test('V11 Gemini translates before local fallback and verifies source numbers',a
 import {exportReadiness} from '../src/journalConverter/utils/exportReadiness';
 import {buildJournalDocx} from '../src/journalConverter/utils/docxExport';
 import JSZip from 'jszip';
-test('V12 draft Word export retains native note with unresolved bibliography and labels draft',async()=>{
+test('V12 draft Word export retains native note and generated bibliography from the article footnote',async()=>{
  const d=await buildLink7LocalFallback(input('Pembahasan'),{allowMissingEnglish:true});
  const q=exportReadiness(d.article,false);
- assert.equal(q.draft,true);assert.ok(q.warnings.some(w=>w.includes('Footnote')));
+ assert.equal(q.draft,true);assert.ok(d.article.daftarPustaka.some(x=>/Sari/.test(x)));assert.ok(!q.warnings.some(w=>w.includes('Footnote')));
  const blob=await buildJournalDocx(d.article,{draftWarnings:q.warnings});
  const zip=await JSZip.loadAsync(await blob.arrayBuffer());
  const xml=await zip.file('word/document.xml')!.async('string');

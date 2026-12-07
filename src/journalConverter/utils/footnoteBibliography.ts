@@ -29,6 +29,12 @@ export function bibliographyFromFootnote(raw:string):{entry:string; incomplete:b
   const entry=finish(authorTitle(head).replace(/[.,;]+$/,'')+'. '+city.trim()+': '+publisher.trim()+', '+y);
   return {entry,incomplete:!head.includes(','),key:norm(entry)};
  }
+ const shortBook=s.match(/^(.+?)\\s*\\(\\s*([^(),:]{2,80})\\s*,\\s*((?:18|19|20)\\d{2}[a-z]?)\\s*\\)\\s*(?:[,;:]\\s*(?:(?:hlm\\.?|hal(?:aman)?\\.?|p{1,2}\\.?)\\s*)?\\d{1,4}(?:\\s*[-–—]\\s*\\d{1,4})?)?\\s*\\.?$/iu);
+ if(shortBook){
+  const [,head,city,y]=shortBook;
+  const entry=finish(authorTitle(head).replace(/[.,;]+$/,'')+'. '+city.trim()+', '+y);
+  return {entry,incomplete:true,key:norm(entry)};
+ }
  const doi=s.match(/\b10\.\d{4,9}\/[^\s<>“”"]+/i)?.[0].replace(/[.,;)]+$/,'').toLowerCase();
  const journal=/\b(?:jurnal|journal|prosiding|proceedings|vol(?:ume)?\.?|no\.?\s*\d)\b/i.test(s);
  if(journal){

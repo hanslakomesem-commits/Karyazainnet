@@ -117,7 +117,10 @@ export const ToolViewerModal: React.FC<ToolViewerModalProps> = ({tool,userRole='
     }
   };
   const handleLink7DownloadsConfirmed = () => {
-    if (link7Saved.current) setStatus('Transaksi selesai. Periksa folder Download atau unduh ulang pada sesi ini.');
+    if (link7Saved.current && !link7Confirming.current) {
+      setStatus('Transaksi selesai. Permintaan unduhan telah dikirim; kembali ke menu utama.');
+      returnToHomeAfterZip(150);
+    }
   };
   const handleLink6Confirmed = async (fileName:string):Promise<boolean> => {
     if(!tool||tool.id!=='art-6'||link6Confirming.current)return false;
@@ -190,7 +193,7 @@ export const ToolViewerModal: React.FC<ToolViewerModalProps> = ({tool,userRole='
         </div>
         <h2 className="text-xl font-bold text-white mb-2">Transaksi Dinyatakan Selesai</h2>
         <p className="text-sm text-slate-300 max-w-md mb-6 leading-relaxed">
-          File dokumen berhasil diunduh. Transaksi Anda telah dinyatakan selesai dan sesi ditutup untuk melindungi keamanan akun Anda. Mengalihkan kembali ke halaman utama...
+          {isLink7?'Permintaan unduhan telah dikirim ke browser dan transaksi tercatat. Periksa folder Download. Mengalihkan kembali ke halaman utama...':'File dokumen berhasil diunduh. Transaksi Anda telah dinyatakan selesai dan sesi ditutup untuk melindungi keamanan akun Anda. Mengalihkan kembali ke halaman utama...'}
         </p>
         <div className="flex items-center gap-2 text-xs font-semibold text-emerald-400 bg-emerald-950/80 px-4 py-2.5 rounded-xl border border-emerald-800">
           <RefreshCw className="w-4 h-4 animate-spin" />

@@ -58,3 +58,26 @@ test('V13 integration: source-only article retains both objectives, method categ
  assert.ok(article.footnotes.some(n=>n.text.includes('Hasil Observasi')));assert.equal(article.daftarPustaka.length,1);
  assert.doesNotThrow(()=>assertArticleFromSource(article,raw,sourceFootnotes));
 });
+
+
+import {isTocEntry} from '../src/journalConverter/utils/extractiveArticle';
+import {academicAudit} from '../src/journalConverter/utils/academicQuality';
+test('V16 skips plain TOC chapter entries and maps four-chapter normative thesis by explicit role',()=>{
+ const intro='Penelitian ini berangkat dari persoalan independensi lembaga negara dalam pelaksanaan kewenangan menurut hukum yang berlaku.';
+ const method='Penelitian ini menggunakan penelitian hukum normatif dengan pendekatan perundang-undangan dan konseptual. Bahan hukum primer dan sekunder dikumpulkan melalui studi kepustakaan dan dianalisis secara deduktif.';
+ const result='Berdasarkan ketentuan undang-undang yang dikaji, kedudukan lembaga negara memiliki jaminan independensi dalam pelaksanaan tugas dan wewenangnya.';
+ const discussion='Analisis yuridis terhadap ketentuan tersebut menunjukkan bahwa mekanisme pengawasan perlu dibedakan dari intervensi terhadap substansi keputusan.';
+ const conclusion='Berdasarkan hasil penelitian dapat disimpulkan bahwa independensi lembaga perlu dipertahankan melalui jaminan kelembagaan yang sesuai dengan hukum.';
+ const raw=['DAFTAR ISI','BAB I PENDAHULUAN','A. Latar Belakang Masalah 1','BAB II METODE PENELITIAN','BAB III HASIL PENELITIAN','A. Kedudukan lembaga dalam sistem hukum negara dan pengaruh perubahan peraturan terhadap independensi kelembagaan dalam pelaksanaan tugas dan wewenang sesuai hukum yang berlaku 43','BAB IV PENUTUP','Kesimpulan 70','BAB I PENDAHULUAN',intro,'BAB II METODE PENELITIAN',method,'BAB III HASIL PENELITIAN',result,'PEMBAHASAN',discussion,'BAB IV PENUTUP',conclusion,'DAFTAR PUSTAKA'].join('\n\n');
+ const {article}=buildExtractiveArticle({rawText:raw,metadata:{judul:'Kajian Hukum',nama:'Penulis Contoh',prodi:'Hukum Tata Negara',email:''},footnoteStyle:'custom_footnote',targetLengthPages:16,sourceFootnotes:{}},{academicQuality:true});
+ assert.match(article.pendahuluan,/persoalan independensi/);assert.match(article.metode,/hukum normatif/);assert.match(article.hasil,/jaminan independensi/);assert.match(article.pembahasan,/Analisis yuridis/);assert.match(article.kesimpulan,/dapat disimpulkan/);
+ assert.doesNotMatch([article.pendahuluan,article.metode,article.hasil,article.pembahasan,article.kesimpulan].join(' '),/Kesimpulan 70|wewenang sesuai hukum yang berlaku 43/);
+ assert.deepEqual(methodCoverage(method),['pendekatan','bahanHukum','pengumpulan','analisis']);
+ assert.doesNotMatch(academicAudit(article,method,result,conclusion).join(' '),/lokasi|informan|keabsahan/);
+ assert.equal(isTocEntry('Kesimpulan 70'),true);assert.equal(isTocEntry('A. Ketentuan Pasal 3'),false);assert.equal(isTocEntry('Penelitian melibatkan 70'),false);
+});
+test('V16 embedded method subsection is routed out of introduction',()=>{
+ const raw=['BAB I PENDAHULUAN','Penelitian ini membahas persoalan hukum dalam pelaksanaan kewenangan lembaga negara berdasarkan peraturan yang berlaku.','B. Metode Penelitian','Penelitian hukum normatif ini menggunakan bahan hukum primer dan sekunder yang diperoleh melalui studi kepustakaan.','C. Tujuan Penelitian','Untuk mengetahui kedudukan lembaga negara dalam sistem ketatanegaraan Indonesia.','BAB II KAJIAN TEORI','Konsep negara hukum merupakan landasan bagi pembatasan kewenangan lembaga negara.','BAB III HASIL PENELITIAN','Hasil penelitian menunjukkan bahwa lembaga memiliki kewenangan sesuai dengan peraturan yang mengatur tugasnya.','PEMBAHASAN','Analisis terhadap kewenangan tersebut menunjukkan pentingnya pembatasan kekuasaan dalam sistem hukum negara.','BAB IV PENUTUP','Penelitian ini menyimpulkan bahwa pembatasan kewenangan diperlukan untuk menjamin independensi lembaga.'].join('\n\n');
+ const {article}=buildExtractiveArticle({rawText:raw,metadata:{judul:'Kajian Hukum',nama:'Penulis Contoh',prodi:'Hukum Tata Negara',email:''},footnoteStyle:'custom_footnote',targetLengthPages:16},{academicQuality:true});
+ assert.match(article.metode,/bahan hukum primer/);assert.doesNotMatch(article.pendahuluan,/studi kepustakaan/);assert.match(article.pendahuluan,/Untuk mengetahui/);assert.ok(article.kesimpulan);
+});

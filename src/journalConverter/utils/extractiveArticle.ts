@@ -21,6 +21,19 @@ const norm = (s: string) => s.replace(/\s+/g, ' ').trim().toLocaleLowerCase('id-
 const words = (s: string) => s.split(/\s+/).filter(Boolean).length;
 const headingText = (s: string) => s.replace(/^#+\s*/, '').replace(/^[*_]{1,3}\s*/, '').replace(/[*_]{1,3}\s*$/, '').replace(/^(?:\d+(?:\.\d+)*[.)]?|[A-Z][.)]|[IVX]+[.)])\s+/i, '').trim();
 const isTOC = (s: string) => /^daftar\s+(?:isi|tabel|gambar|lampiran|bagan)\b/i.test(s);
+export const isTocEntry=(s:string)=>{
+ const t=s.trim();
+ if(/\[\^\d+\]/.test(t)||isSourceTable(t))return false;
+ if(/(?:\.{2,}|…{2,}|\t)\s*(?:\d{1,4}|[ivxlcdm]{1,8})\s*$/i.test(t))return true;
+ return /^(?:BAB\s+[IVX\d]+\b|[A-Z][.)]\s+|(?:pendahuluan|metode(?: penelitian)?|hasil(?: penelitian)?|pembahasan|kesimpulan(?: dan saran)?|penutup|daftar pustaka)\b)/i.test(t)&&
+  /\s+\d{1,3}$/.test(t)&&!/[.!?;:]/.test(t.replace(/^[A-Z][.)]\s+/i,''))&&
+  !/\b(?:pasal|nomor|tahun|ayat|sebanyak|sebesar|halaman)\s+\d{1,3}$/i.test(t);
+};
+const proseEvidence=(s:string)=>!isTocEntry(s)&&!isTOC(s)&&!getChapter(s)&&!isCoreHeading(headingText(s))&&!sectionHeader(headingText(s))&&
+ !isBackMatter(headingText(s))&&!isBibliography(headingText(s))&&
+ (words(s)>=12&&/[.!?](?:\s*\[\^\d+\])*$/.test(s)||words(s)>=8&&/\[\^\d+\]/.test(s));
+const introBoundary=/^(?:latar belakang(?: masalah)?|konteks penelitian|rumusan masalah|fokus penelitian|tujuan penelitian|manfaat penelitian|kegunaan penelitian|penelitian terdahulu|kajian penelitian terdahulu|definisi istilah|sistematika (?:penulisan|pembahasan)|kajian (?:teori|pustaka))\s*[:.]?$/i;
+const methodBoundary=/^(?:metode(?: penelitian| analisis data)?|metodologi(?: penelitian)?|jenis(?: dan pendekatan)? penelitian|pendekatan(?: dan jenis)? penelitian|pendekatan penelitian|bahan hukum(?: primer| sekunder| tersier)?|sumber bahan hukum|jenis(?: dan sumber)? bahan hukum|teknik (?:pengumpulan|penelusuran|analisis|pengolahan) bahan hukum|(?:teknik|metode) pengumpulan data|(?:teknik|metode) analisis data|lokasi penelitian|sumber data)\s*[:.]?$/i;
 const isAppendix = (s: string) => /^(?:pernyataan\s+keaslian\s+(?:tulisan|skripsi|karya(?:\s+ilmiah)?)|surat\s+keaslian\s+tulisan|pedoman\s+(?:wawancara|observasi|dokumentasi)|dokumentasi\s+penelitian)\s*[:.]?$/i.test(s) || /^(?:Lampiran|LAMPIRAN|Appendix|APPENDIX)(?:\s+\p{Lu}[\p{L}\p{M}-]*){1,8}$/u.test(s) || /^(?:lampiran(?:-lampiran)?|appendix)(?:\s+(?:ke-?)?(?:\d+|[IVX]+|[A-Z]))?(?:\s*[:.\-–]\s*.*)?$/i.test(s) || /^(?:daftar riwayat hidup|riwayat hidup|biodata penulis|curriculum vitae)\b/i.test(s);
 // Appendix titles without the word LAMPIRAN are common in thesis DOCX.
 const isBackMatter = (s:string) => isAppendix(s) || /^(?:(?:surat\s+)?pernyataan\s+keaslian(?:\s+(?:tulisan|skripsi|karya(?:\s+ilmiah)?))?|kuesioner(?:\s+penelitian)?|angket(?:\s+penelitian)?|identitas\s+responden|petunjuk\s+pengisian\s+(?:kuesioner|angket)|(?:data\s+)?tabulasi\s+data|hasil\s+uji\s+statistik|hasil\s+pengolahan\s+(?:data|spss)|instrumen\s+penelitian|surat\s+(?:izin|tugas|keterangan|permohonan|persetujuan)\s+penelitian|saya\s+yang\s+bertanda\s+tangan\s+di\s+bawah\s+ini)\s*[:.]?$/i.test(s);
@@ -46,8 +59,8 @@ const possibleDiscussionStart=(s:string)=>s.length>=50&&
  /\b(?:sejalan|selaras|konsisten|bertentangan|berbeda|mendukung|memperkuat|sesuai dengan|dikaitkan dengan|ditinjau dari)\b/i.test(s)&&
  /\b(?:teori|penelitian terdahulu|penelitian sebelumnya|kajian sebelumnya|pendapat|konsep|literatur|studi sebelumnya)\b/i.test(s);
 const sectionHeader = (s: string): Section | null => {
-  if (/^(?:pendahuluan|latar belakang|konteks penelitian)$/i.test(s)) return 'pendahuluan';
-  if (/^(?:metode(?: penelitian)?|metodologi(?: penelitian)?|pendekatan dan jenis penelitian)$/i.test(s)) return 'metode';
+  if (/^(?:pendahuluan|latar belakang(?: masalah)?|konteks penelitian|kajian (?:teori|pustaka|literatur|kepustakaan)|landasan teori|tinjauan (?:pustaka|teoritis|teoretis)|kerangka teori(?:tis)?)\s*[:.]?$/i.test(s)) return 'pendahuluan';
+  if (methodBoundary.test(s)) return 'metode';
   if (/^(?:hasil(?: penelitian)?|paparan data|temuan penelitian|penyajian data|deskripsi hasil penelitian)$/i.test(s)) return 'hasil';
   if (/^(?:pembahasan(?:\s+(?:temuan(?: penelitian)?|hasil(?: penelitian| analisis(?: data)?)?|data(?: penelitian)?|penelitian|hipotesis|dan interpretasi))?|(?:analisis|interpretasi|diskusi)\s+(?:temuan(?: penelitian)?|hasil(?: penelitian| analisis)?|data(?: penelitian)?)|diskusi(?: penelitian)?|discussion|analisis(?: data)?)\s*[:.]?$/i.test(s)) return 'pembahasan';
   if (/^(?:penutup|kesimpulan(?: dan saran)?|simpulan(?: dan saran)?|kesimpulan dan saran|kesimpulan)$/i.test(s)) return 'kesimpulan';
@@ -55,7 +68,7 @@ const sectionHeader = (s: string): Section | null => {
 };
 function getChapter(s: string): number {
   // Reject TOC entries, normally ending in the printed page number.
-  if (/\t\s*(?:\d+|[ivxlcdm]+)\s*$/i.test(s) || /\.{3,}\s*(?:\d+|[ivxlcdm]+)\s*$/i.test(s)) return 0;
+  if (isTocEntry(s)) return 0;
   const m = normalizeChapterHeading(s).match(/^BAB\s+(VIII|VII|VI|IV|III|II|V|I|[1-8])\b(?:\s*[.:\-–]?\s*[^\t]*)?$/i);
   if (!m || s.length > 115) return 0;
   return roman[m[1].toUpperCase()] || Number(m[1]);
@@ -69,10 +82,11 @@ function splitBlocks(raw: string): string[] {
       const str = line.trim();
       if (!str) { flush(); continue; }
       if(isSourceTable(str)){flush();blocks.push(str);continue;}
+      if(isTocEntry(str)){flush();continue;}
       const h = headingText(str);
       const abstractHeading=localAbstractHeading(h);
       if(abstractHeading){flush();blocks.push(abstractHeading.language==='abstrakEnglish'?'ABSTRACT':'ABSTRAK');if(abstractHeading.rest)blocks.push(abstractHeading.rest);continue;}
-      if (getChapter(str) || isTOC(h) || isBibliography(h) || isBackMatter(h) || isAdvice(h) || isAdviceIntro(str) || isCoreHeading(h) || isDiscussionTopic(h) || isNumbered(str) || isAbstract(h) || isFrontMatterEnd(h) || isCombinedResults(h) ||
+      if (getChapter(str) || introBoundary.test(h) || methodBoundary.test(h) || isTOC(h) || isBibliography(h) || isBackMatter(h) || isAdvice(h) || isAdviceIntro(str) || isCoreHeading(h) || isDiscussionTopic(h) || isNumbered(str) || isAbstract(h) || isFrontMatterEnd(h) || isCombinedResults(h) ||
           (h.length < 115 && sectionHeader(h))) { flush(); blocks.push(str); }
       else pending.push(str);
     }
@@ -261,6 +275,8 @@ function condenseSection(blocks: Block[], key: Section, budget: number, geminiPr
       if (/^(?:jika|apabila|dasar pengambilan|secara umum|hipotesis penelitian adalah)/i.test(text)) rank -= 12;
       if (/(?:grafik|tabel|gambar) (?:di\s*atas|tersebut)/i.test(text)) rank -= 12;
       if (key === 'pendahuluan' && (units.length === 0 || /pra-survei|kesenjangan|belum konsisten|penelitian ini (?:bertujuan|difokuskan)/i.test(text))) rank += 18;
+      if ((key==='hasil'||key==='pembahasan')&&/\b(?:penelitian yang saya kaji|persamaan (?:dan|serta) perbedaan penelitian|penelitian terdahulu|perbedaan antara (?:artikel|penelitian) ini)\b/i.test(text))rank-=18;
+      if ((key==='hasil'||key==='pembahasan')&&/\b(?:analisis yuridis|berdasarkan ketentuan|implikasi hukum|akibat hukum|kedudukan hukum|putusan mahkamah|berdasarkan pasal)\b/i.test(text))rank+=10;
       if (key === 'metode') {
         if (/penelitian ini menggunakan|teknik pengambilan sampel|skala pengukuran|purposive sampling/i.test(text)) rank += 15;
         if (/jumlah minimal sampel|kriteria (?:sampel|responden)|\b\d[\d.]* (?:mahasiswa|responden|informan)|skor yang tinggi/i.test(text)) rank += 28;
@@ -346,6 +362,12 @@ export function buildExtractiveArticle(input: SkripsiInput, options: ExtractiveO
   let chapter = 0;
   let active: Label = 'ignore';
   let insideTOC = false;
+  const realChapter=(index:number)=>{
+    const next=blocks.findIndex((b,i)=>i>index&&!!getChapter(b));
+    return blocks.slice(index+1,Math.min(next<0?blocks.length:next,index+24)).some(proseEvidence);
+  };
+  const frontToc=blocks.findIndex(b=>isTOC(headingText(b)));
+  const confirmedStart=frontToc<0?-1:blocks.findIndex((b,i)=>i>frontToc&&getChapter(b)===1&&realChapter(i));
   let bibliographyFinished = false;
   let sawBodyChapter = false;
   let sawDiscussion = false;
@@ -376,17 +398,14 @@ export function buildExtractiveArticle(input: SkripsiInput, options: ExtractiveO
       if (insideTOC) {
         // In a TOC, BAB entries have page leaders or do not have following prose.
         // An actual BAB must be followed soon by substantive body text.
-        const lookahead = blocks.slice(index + 1, index + 8);
-        const isReal = !/\t\s*(?:\d+|[ivxlcdm]+)\s*$/i.test(text) &&
-          lookahead.some(s => words(s) >= 22 && !/\.{3,}\s*\d+\s*$/.test(s));
-        if (!isReal) continue;
+        if ((confirmedStart>=0&&index<confirmedStart)||!realChapter(index)) continue;
         insideTOC = false;
       }
       sawBodyChapter = true;
       chapter = number;
       inAdvice = false;
       const inlineTitle = normalizeChapterHeading(text).replace(/^BAB\s+(?:VIII|VII|VI|IV|III|II|V|I|[1-8])\b\s*[:.\-–—]?\s*/i, '');
-      const title = (inlineTitle || blocks[index + 1] || '').trim();
+      const title = headingText((inlineTitle || blocks[index + 1] || '').trim());
       combinedResults = isCombinedResults(title);
       chapterRole = combinedResults ? 'hasil' : sectionHeader(title) || chapterSection(chapter);
       active = chapterRole;
@@ -404,9 +423,13 @@ export function buildExtractiveArticle(input: SkripsiInput, options: ExtractiveO
     if (isAbstract(h)) { if(!sawBodyChapter){active=localAbstractHeading(h)!.language;sawAbstract=true;}else active='ignore'; continue; }
     if(chapterRole==='hasil'&&isCombinedResults(h)){active='hasil';combinedResults=true;continue;}
     const section = h.length < 115 ? sectionHeader(h) : null;
+    if(sawBodyChapter&&chapterRole==='pendahuluan'&&chapter===1){
+      if(methodBoundary.test(h)){active='metode';continue;}
+      if(introBoundary.test(h)){active='pendahuluan';if(!isCoreHeading(h))continue;}
+    }
     if (section && sawBodyChapter) {
       // A title like "latar belakang" in a bibliography is not a new article section.
-      if (section === chapterRole || (chapterRole === 'hasil' && section === 'pembahasan')) {
+      if (section === chapterRole || (chapterRole === 'hasil' && section === 'pembahasan') || (chapterRole==='pembahasan'&&section==='hasil')) {
         active = section;
         if (section === 'kesimpulan') inAdvice=false;
         if (section === 'pembahasan') sawDiscussion = true;
@@ -485,6 +508,7 @@ export function buildExtractiveArticle(input: SkripsiInput, options: ExtractiveO
     if(key==='kesimpulan'&&selected.length&&pool.some(b=>b.advice)&&!selected.some(b=>b.advice&&!isAdvice(headingText(b.text))&&!isAdviceIntro(b.text)))warnings.push('Saran pada sumber belum memiliki isi yang dapat dikenali.');
     // Preserve short valid findings; reject isolated table labels as section content.
     if(key!=='kesimpulan'&&!selected.some(b=>isSubstantive(b.text)&&!isCoreHeading(headingText(b.text))))selected=[];
+    if(!selected.length){const recovery=planningPool.filter(b=>proseEvidence(b.text)&&(key!=='kesimpulan'||isConclusionFinding(b)));if(recovery.length)selected=[recovery[0]];}
     if(options.collectCandidate){
       const retained=new Set(selected.map(b=>b.sourceIndex));
       for(const b of planningPool){

@@ -167,6 +167,9 @@ export async function extractDocxSource(file: File): Promise<{
   const walkBody=(el:Element)=>{
     if(el.namespaceURI!==NS)return;
     if(el.localName==='p'){
+      const tocStyle=el.getElementsByTagNameNS(NS,'pStyle')[0]?.getAttributeNS(NS,'val')||'';
+      const instructions=Array.from(el.getElementsByTagNameNS(NS,'instrText')).map(n=>n.textContent||'').join(' ');
+      if(/^(?:TOC|TableofContents|DaftarIsi)\s*\d*$/i.test(tocStyle)||/\b(?:TOC|PAGEREF)\b/i.test(instructions))return;
       if(converted&&noteParagraphs.has(el)){layout.push({text:runText(el),noteId:noteParagraphs.get(el)});return;}
       const t=paragraphBlock(el);
       if(t){
@@ -197,6 +200,10 @@ export async function extractDocxSource(file: File): Promise<{
         const encoded=encodeSourceTable(rows);blocks.push(encoded);layout.push({text:encoded});
       }
       return;
+    }
+    if(el.localName==='sdt'){
+      const gallery=el.getElementsByTagNameNS(NS,'docPartGallery')[0]?.getAttributeNS(NS,'val')||'';
+      if(/table of contents|daftar isi/i.test(gallery))return;
     }
     if(['sdt','sdtContent','customXml','ins'].includes(el.localName))Array.from(el.children).forEach(walkBody);
   };

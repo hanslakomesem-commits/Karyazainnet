@@ -15,7 +15,14 @@ export const methodGroups:Record<string,RegExp>={
  analisis:/\b(?:analisis data|reduksi data|penyajian data|penarikan kesimpulan|regresi|uji hipotesis|pengkodean|coding)\b/i,
  keabsahan:/\b(?:keabsahan|validitas|reliabilitas|triangulasi|member check|uji instrumen)\b/i
 };
-export function methodCoverage(text:string){return Object.keys(methodGroups).filter(k=>methodGroups[k].test(text));}
+export const normativeMethodGroups:Record<string,RegExp>={
+ pendekatan:/\b(?:yuridis[-\s]+normatif|hukum normatif|penelitian normatif|doktrinal|pendekatan (?:perundang-undangan|konseptual|kasus|historis|komparatif)|statute approach|conceptual approach)\b/i,
+ bahanHukum:/\b(?:bahan hukum|sumber hukum|bahan pustaka|data sekunder)\b/i,
+ pengumpulan:/\b(?:studi (?:kepustakaan|pustaka|dokumen)|penelusuran bahan hukum|pengumpulan bahan hukum|kajian kepustakaan|library research)\b/i,
+ analisis:/\b(?:analisis (?:bahan hukum|kualitatif|yuridis|normatif|preskriptif|deduktif)|(?:dianalisis|menganalisis)|interpretasi hukum|penafsiran hukum|deduktif)\b/i
+};
+export function methodProfile(text:string){return /\b(?:yuridis[-\s]+normatif|hukum normatif|penelitian normatif|doktrinal|normative legal research)\b/i.test(text)&&!/\b(?:yuridis[-\s]+empiris|socio[-\s]+legal|penelitian hukum empiris|normatif[-\s]+empiris)\b/i.test(text)?normativeMethodGroups:methodGroups;}
+export function methodCoverage(text:string){const groups=methodProfile(text);return Object.keys(groups).filter(k=>groups[k].test(text));}
 export function topicHeading(s:string){
  const h=plain(s);
  return qualitativeTopic(h)||wordCount(h)>=3&&wordCount(h)<=24&&!marked(s)&&!/[.!?;]$/.test(h)&&/^(?:strategi|faktor (?:pendukung|penghambat)|kendala|upaya|pengaruh|hubungan|peran|dampak|kontribusi|efektivitas|implementasi|analisis|pelaksanaan|penerapan|bagi (?:guru|siswa|sekolah|peneliti))\b/i.test(h);
@@ -44,7 +51,7 @@ export function recoverCoverage<T extends QualityBlock>(pool:T[],selected:T[],se
  const eligible=(b:T)=>!isThesisSubheading(b.text,section)&&!topicHeading(b.text)&&!isSourceTable(b.text)&&wordCount(b.text)>=8;
  const prose=pool.filter(eligible);
  const pick=(c:T[])=>{if(c.length&&!c.some(b=>keep.has(b.sourceIndex)))keep.add(c[0].sourceIndex);};
- if(section==='metode')for(const pattern of Object.values(methodGroups)){
+ if(section==='metode')for(const pattern of Object.values(methodProfile(prose.map(b=>b.text).join(' ')))){
  const matches=prose.filter(b=>pattern.test(b.text));const concrete=matches.filter(b=>/\b(?:penelitian ini|dilakukan|digunakan|dikumpulkan|melalui|terdiri|dipilih|diperoleh|diterapkan)\b/i.test(b.text));pick(concrete.length?concrete:matches);
  }
  if(section==='pendahuluan'){
@@ -128,8 +135,8 @@ export function journalCompatibility(prodi:string,journalId:string,title=''){
  return '';
 }
 export function academicAudit(article:JournalArticle,sourceMethods:string,sourceFindings:string,sourceClosing:string){
- const warnings:string[]=[];const method=methodCoverage(article.metode);const available=methodCoverage(sourceMethods);
- const missing=Object.keys(methodGroups).filter(k=>!method.includes(k));if(missing.length)warnings.push('Metode perlu diperiksa: '+missing.map(k=>k+(available.includes(k)?' (belum terambil)':' (belum dikenali pada sumber)')).join(', ')+'.');
+ const warnings:string[]=[];const groups=methodProfile(sourceMethods||article.metode);const method=Object.keys(groups).filter(k=>groups[k].test(article.metode));const available=Object.keys(groups).filter(k=>groups[k].test(sourceMethods));
+ const missing=Object.keys(groups).filter(k=>!method.includes(k));if(missing.length)warnings.push('Metode perlu diperiksa: '+missing.map(k=>k+(available.includes(k)?' (belum terambil)':' (belum dikenali pada sumber)')).join(', ')+'.');
  const absent=focusCategories(sourceFindings).filter(k=>!focusCategories(article.hasil+' '+article.pembahasan).includes(k));if(absent.length)warnings.push('Fokus temuan belum terambil: '+absent.join(', ')+'.');
  const ps=article.pembahasan.split(/\n\s*\n/);if(ps.some((p,i)=>dependent(p)&&!ps.slice(Math.max(0,i-3),i).some(q=>theory(q)&&!dependent(q))))warnings.push('Pembahasan: terdapat perbandingan tanpa teori pendahulu yang terverifikasi; periksa skripsi asli.');
  if(field(sourceFindings)&&!field(article.hasil))warnings.push('Bukti wawancara/observasi belum terambil.');

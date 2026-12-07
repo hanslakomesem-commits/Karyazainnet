@@ -1,6 +1,6 @@
 import {reviseJournalLayout} from './revisedJournalLayout';
 import {collectQualityIssue,assertUsableWord} from './draftDownload';
-import {renderedAbstractWarnings,assertTemplateAbstractPolicy,requiredAbstracts,normalizeTemplateText} from './templateAbstractPolicy';
+import {renderedAbstractWarnings,assertTemplateAbstractPolicy,requiredAbstracts,normalizeTemplateText,abstractExportFields} from './templateAbstractPolicy';
 import {samplePublicationMetadata} from './documentReconstruction';
 import {formatProgramName} from './academicV14';
 import {publicationPlaceholder} from './academicQuality';
@@ -13,7 +13,7 @@ import { buildJournalDocx } from './docxExport';
 import { findJournalMaster } from '../data/journalTemplatesCatalog';
 
 interface TemplateBuildResult { blob: Blob; warnings: string[]; draft?:boolean; fallback?:boolean; templateApplied?:boolean }
-const TEMPLATE_ENGINE_VERSION='20261207-master-retention-v1';
+const TEMPLATE_ENGINE_VERSION='20261208-clean-abstract-v2';
 interface BrowserTemplateEngine {
   build: (articleBytes: ArrayBuffer, templateBytes: ArrayBuffer,
     rule: Record<string, unknown>, metadata: Record<string, string>) =>
@@ -138,7 +138,7 @@ export async function buildTemplateArticleWord(
     email: article.metadata.email || '', abstractId: article.abstract.abstrakIndo || '',
     abstractEn: article.abstract.abstrakEnglish || '', keywordsId: (article.abstract.keywordsIndo || []).join(', '),
     keywordsEn: (article.abstract.keywordsEnglish || []).join(', '),
-    qcLink7:'1',
+    qcLink7:'1',abstractEnglishFallback:article.abstractEnglishFallback?'1':'0',
   });
   const quality:string[]=[];
   try{const clean=await cleanPublicationMetadata(result.blob,templateId,!!article.metadata.email?.trim());result.blob=clean.blob;if(clean.count)result.warnings.push(clean.count+' metadata contoh penerbitan dihapus; DOI dan edisi ditetapkan editor jurnal.');}catch(error){collectQualityIssue(quality,()=>{throw error;},'Metadata template: ');}
@@ -197,19 +197,8 @@ export async function applyJournalMasterToWord(word: Blob, templateId: string, m
   const rule = rules[templateId];
   if (!rule) throw new Error('Aturan jurnal terpilih tidak ditemukan.');
   assertTemplateAbstractPolicy(selected.abstractLanguage||'bilingual',rule);
-  // Keep incomplete translations editable in the selected master.
-  const fields = { ...metadata };
-  const missingEnglish: string[] = [];
-  if (selected.abstractLanguage !== 'id-only') {
-    if (!fields.abstractEn?.trim()) {
-      fields.abstractEn = '[Lengkapi abstrak bahasa Inggris]';
-      missingEnglish.push('Abstract');
-    }
-    if (!fields.keywordsEn?.trim()) {
-      fields.keywordsEn = '[Lengkapi kata kunci bahasa Inggris]';
-      missingEnglish.push('Keywords');
-    }
-  }
+  const fields=abstractExportFields(selected.abstractLanguage||'bilingual',metadata);
+  const missingEnglish=selected.abstractLanguage!=='id-only'&&(fields.omitEnglishAbstract==='1'||fields.abstractEnglishFallback==='1'||!fields.keywordsEn?.trim());
   const interim = await engine.build(await word.arrayBuffer(), master, {...rule,...(metadata.qcLink7==='1'?{qcLink7:true}:{})}, {...fields, phone:'', doi:'', volume:'', issue:'', publicationDate:'', received:'', revised:'', accepted:'', published:''});
   if (!interim.blob || interim.blob.size < 1000) throw new Error('Mesin template menghasilkan file kosong.');
   if(interim.details?.templateBased!==true||interim.details?.journal!==templateId)throw new Error('Mesin tidak mengonfirmasi bahwa master jurnal '+selected.name+' benar-benar diterapkan.');
@@ -227,6 +216,6 @@ export async function applyJournalMasterToWord(word: Blob, templateId: string, m
     console.warn('[Link7 template] LibreOffice normalization unavailable; retaining original master DOCX:',reason);
     warnings.push('Master '+selected.name+' berhasil diterapkan. Normalisasi tambahan server tidak tersedia ('+reason+'); file tetap menggunakan DOCX yang disusun langsung dari master jurnal.');
   }
-  if (missingEnglish.length) warnings.push('Draf ' + selected.name + '. Lengkapi ' + missingEnglish.join(' dan ') + ' pada kolom bertanda sebelum publikasi.');
+  if(missingEnglish)warnings.push('Abstract atau Keywords Inggris belum lengkap. Periksa sebelum publikasi; keterangan ini hanya ditampilkan pada website.');
   return { blob: saved, warnings, templateApplied:true };
 }

@@ -129,6 +129,7 @@ function unifyMeta(info,meta){const out={...info};
 }
 function valueOf(slot,info,meta,warnings,rule){
  const en=info.abstractEn||'',id=info.abstractId||'';
+ if(meta.omitEnglishAbstract==='1'&&(/^(?:abstractEn(?:Label|Prefix)?|keywordsEn(?:Label)?)$/.test(slot)||/^literal:(?:abstract|keywords)\s*:?$/i.test(slot)))return '';
  const ke=info.keywordsEn||info.keywordsId||'',ki=info.keywordsId||info.keywordsEn||'';
  const [titleLine1,titleLine2]=splitJournalTitle(info.title,65);
  const vals={title:info.title,titleLine1,titleLine2,shortTitle:shortTitle(info.title,52),author:displayAuthor(info.author),affiliation:info.affiliation,email:info.email,phoneLabel:'Nomor WA yang bisa dihubungi: '+(meta?.phone||'—'),
@@ -1073,6 +1074,7 @@ async function build(articleBuffer,templateBuffer,rule,metadata={}){
  const [srcXml,tplXml]=await Promise.all([srcZip.file('word/document.xml').async('string'),tplZip.file('word/document.xml').async('string')]);
  const srcDoc=parse(srcXml),tplDoc=parse(tplXml),warnings=[];
  const extracted=fromSource(srcDoc),info=unifyMeta(extracted,metadata);
+ if(metadata.omitEnglishAbstract==='1'){info.abstractEn='';info.keywordsEn='';}
  // Custom ZAIN.NET RABBANI variant only: the student's English abstract and
  // English keyword field are not inserted. Other journals remain bilingual.
  const rabbaniIndonesiaOnly=rule.id==='rabbani' && rule.abstractLanguage==='id-only';
@@ -1089,10 +1091,23 @@ async function build(articleBuffer,templateBuffer,rule,metadata={}){
  const actualRule={...rule,pageWidthTwips:availablePageWidth(tplDoc)};
  if(rule.release==='six-20261130'){
   if(Object.values(rule.fields||{}).includes('titleEn')&&!metadata.titleEn?.trim())throw Error('Isi judul Bahasa Inggris yang sudah diperiksa.');
-  if(!info.abstractEn||!info.keywordsEn)throw Error('Abstract dan Keywords Inggris diperlukan untuk jurnal ini.');
+  if(metadata.qcLink7!=='1'&&(!info.abstractEn||!info.keywordsEn))throw Error('Abstract dan Keywords Inggris diperlukan untuk jurnal ini.');
   if(rule.abstractLanguage==='bilingual'&&(!info.abstractId||!info.keywordsId))throw Error('Abstrak dan Kata Kunci Indonesia diperlukan.');
  }
  const frontCount=replaceFront(tplDoc,rule,info,metadata,warnings)+fillRabbaniWord2010Table(tplDoc,info,metadata,rule,warnings);
+ // Keep original master indices and table cell structure; collapse empty English
+ // fields and any unmapped standalone headings, without touching source body.
+ if(metadata.omitEnglishAbstract==='1'&&rule.abstractLanguage!=='id-only'){
+  const emptyEnglish=new Set();
+  const isEnglish=slot=>/^(?:abstractEn(?:Label|Prefix)?|keywordsEn(?:Label)?)$/.test(slot)||/^literal:(?:abstract|keywords)\s*:?$/i.test(slot);
+  for(const [idx,slot] of Object.entries(rule.fields||{}))if(isEnglish(slot))emptyEnglish.add(locateP(tplDoc,idx));
+  for(const [bi,ri,ci,pi,slot] of rule.table||[])if(isEnglish(slot))emptyEnglish.add(locateCellP(tplDoc,bi,ri,ci,pi));
+  for(const [bi,pi,slot] of rule.textboxes||[])if(isEnglish(slot))emptyEnglish.add(locateNestedP(tplDoc,bi,pi));
+  for(const el of bodyEls(tplDoc).slice(0,Number(rule.cut))){
+   for(const p of (el.localName==='p'?[el,...get(el,'p')]:get(el,'p')))if(/^(?:abstract|keywords)\s*:?$/i.test(textOf(p).trim()))emptyEnglish.add(p);
+  }
+  for(const p of emptyEnglish)if(p&&!['drawing','pict','object','sectPr','br','fldChar','instrText'].some(k=>get(p,k).length))fillPlainFrontField(p,'',rule);
+ }
  if(rule.id==='mubtadi'){
   for(const p of get(bodyEls(tplDoc)[32],'p')){
    if(/^https:\/\/doi\.org\/10\.19105\/tjpi$/i.test(textOf(p)))replaceText(p,'');
@@ -1153,5 +1168,5 @@ async function build(articleBuffer,templateBuffer,rule,metadata={}){
  return {blob,details:{journal:rule.id,templateBased:true,frontFields:frontCount,contentBlocks:imported,sourceTables:extracted.tables,sourceFootnotes:extracted.hasNotes,sourceAssets:deps.assets,sourceRelationships:deps.relationships,packageErrors:guard.errors.length,packageWarnings:guard.warnings.length,headersModified:headers,footerFixes,propertyOrderFixes,otherPartOrderFixes,compatFixes,boundaryFixes,abstractFlowFixes,journalFlowFixes,warnings:[...new Set(warnings)],extracted:{title:info.title,author:info.author,affiliation:info.affiliation,email:info.email,abstractEnWords:absEnWords,abstractIdWords:absIdWords}}};
 }
 global.ZainDocxEngine={build};
-global.ZainDocxEngineVersion='20261207-master-retention-v1';
+global.ZainDocxEngineVersion='20261208-clean-abstract-v2';
 })(typeof window!=='undefined'?window:globalThis);

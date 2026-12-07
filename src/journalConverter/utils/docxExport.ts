@@ -454,7 +454,7 @@ export async function buildJournalDocx(article: JournalArticle, options:{allowMi
     ? abstract.keywordsEnglish.map(sanitizeXmlText).join(', ')
     : sanitizeXmlText(abstract?.keywordsEnglish || '');
 
-  if (abstrakEnglishClean.trim()) {
+  if (abstrakEnglishClean.trim() && !(article.abstractEnglishFallback && abstrakEnglishClean.trim()===sanitizeXmlText(abstract?.abstrakIndo||'').trim())) {
     docChildren.push(
       new Paragraph({
         children: [

@@ -43,7 +43,7 @@ export async function buildEditableRecoveryDraft(article:JournalArticle):Promise
   }
  };
  add('ABSTRAK',article.abstract.abstrakIndo);add('Kata Kunci',(article.abstract.keywordsIndo||[]).join(', '));
- add('ABSTRACT',article.abstract.abstrakEnglish);add('Keywords',(article.abstract.keywordsEnglish||[]).join(', '));
+ if(article.abstract.abstrakEnglish?.trim()&&!(article.abstractEnglishFallback&&article.abstract.abstrakEnglish.trim()===article.abstract.abstrakIndo?.trim())){add('ABSTRACT',article.abstract.abstrakEnglish);add('Keywords',(article.abstract.keywordsEnglish||[]).join(', '));}
  for(const [heading,key] of [['PENDAHULUAN','pendahuluan'],['METODE PENELITIAN','metode'],['HASIL PENELITIAN','hasil'],['PEMBAHASAN','pembahasan'],['KESIMPULAN DAN SARAN','kesimpulan']] as const)add(heading,article[key]);
  add('DAFTAR PUSTAKA',(article.daftarPustaka||[]).join('\n'));
  if(article.footnotes?.length)add('CATATAN KAKI SUMBER — POSISI PERLU DIPERIKSA',article.footnotes.map(n=>'['+n.number+'] '+n.text).join('\n'));

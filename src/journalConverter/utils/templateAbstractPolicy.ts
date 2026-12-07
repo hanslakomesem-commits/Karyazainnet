@@ -30,3 +30,17 @@ export function renderedAbstractWarnings(text:string,abstract:Pick<JournalAbstra
  return warnings;
 }
 export function assertRenderedAbstracts(text:string,abstract:Pick<JournalAbstract,'abstrakIndo'|'abstrakEnglish'>,language:AbstractLanguage){const warnings=renderedAbstractWarnings(text,abstract,language);if(warnings.length)throw Error(warnings.join(' '));}
+
+/** On translation failure, bilingual output keeps only the real Indonesian block.
+ * English-only masters retain the Indonesian source in their sole abstract slot.
+ * Do not put editing instructions or fake translations into a student document. */
+export function abstractExportFields(language:AbstractLanguage,metadata:Record<string,string>){
+ const fields={...metadata};
+ const fallback=fields.abstractEnglishFallback==='1' && fields.abstractEn?.trim()===fields.abstractId?.trim();
+ const missing=!fields.abstractEn?.trim()||/^\[?Lengkapi abstrak bahasa Inggris\]?$/i.test(fields.abstractEn.trim());
+ const omit=language==='id-only'||(language==='bilingual'&&(fallback||missing))||(language==='en-only'&&missing&&!fields.abstractId?.trim());
+ if(omit){fields.abstractEn='';fields.keywordsEn='';fields.omitEnglishAbstract='1';}
+ else if(language==='en-only'&&missing){fields.abstractEn=fields.abstractId;fields.keywordsEn=fields.keywordsId||'';fields.abstractEnglishFallback='1';}
+ if(/^\[?Lengkapi kata kunci bahasa Inggris\]?$/i.test((fields.keywordsEn||'').trim()))fields.keywordsEn='';
+ return fields;
+}

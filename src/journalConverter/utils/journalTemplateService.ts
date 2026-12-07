@@ -1,3 +1,4 @@
+import {assertRenderedAbstracts,assertTemplateAbstractPolicy,requiredAbstracts,normalizeTemplateText} from './templateAbstractPolicy';
 import {samplePublicationMetadata} from './documentReconstruction';
 import {formatProgramName} from './academicV14';
 import {publicationPlaceholder} from './academicQuality';
@@ -145,11 +146,10 @@ export async function buildTemplateArticleWord(
     if(!xmlEntry)throw Error('Hasil template tidak memiliki isi Word.');
     const doc=new DOMParser().parseFromString(await xmlEntry.async('string'),'application/xml');
     const ns='http://schemas.openxmlformats.org/wordprocessingml/2006/main';
-    const normalize=(s:string)=>s.replace(/\[\^\d+\]/g,'').normalize('NFKC').replace(/[^\p{L}\p{N},.%+-]/gu,'').toLowerCase();
+    const normalize=normalizeTemplateText;
     const textOf=(el:Element)=>Array.from(el.getElementsByTagNameNS(ns,'t')).map(n=>n.textContent||'').join('');
     const allText=normalize(textOf(doc.documentElement));
-    const expectedAbstracts=journal.abstractLanguage==='id-only'?[article.abstract.abstrakIndo]:journal.abstractLanguage==='en-only'?[article.abstract.abstrakEnglish]:[article.abstract.abstrakIndo,article.abstract.abstrakEnglish];
-    for(const abstract of expectedAbstracts)if(abstract?.trim()&&!allText.includes(normalize(abstract)))throw Error('Validasi template: abstrak lengkap tidak ditemukan; jangan unduh hasil terpotong.');
+    assertRenderedAbstracts(textOf(doc.documentElement),article.abstract,journal.abstractLanguage||'bilingual');
     const sections=[article.pendahuluan,article.metode,article.hasil,article.pembahasan,article.kesimpulan];
     for(const block of sections.flatMap(s=>s.split(/\n+/))){
       if(isSourceTable(block)||block.trim().split(/\s+/).length<7)continue;
@@ -168,7 +168,7 @@ export async function buildTemplateArticleWord(
   }
   const range=journal.abstractWords;
   if(range?.length===2){
-    const abstracts=journal.abstractLanguage==='id-only'?[article.abstract.abstrakIndo]:journal.abstractLanguage==='en-only'?[article.abstract.abstrakEnglish]:[article.abstract.abstrakIndo,article.abstract.abstrakEnglish];
+    const abstracts=requiredAbstracts(journal.abstractLanguage||'bilingual').map(key=>article.abstract[key]);
     for(const abstract of abstracts){const n=(abstract||'').trim().split(/\s+/).filter(Boolean).length;if(n<range[0]||n>range[1])result.warnings.push('Panjang abstrak '+n+' kata; pedoman '+journal.name+': '+range.join('–')+' kata. Periksa sebelum publikasi.');}
   }
   result.warnings.push('Daftar pustaka disaring dari sumber; halaman kutipan buku yang teridentifikasi dihapus hanya dari bibliografi. Tata letak mengikuti master; gaya sitasi '+journal.name+' perlu diverifikasi, tidak dikonversi dengan data rekaan.');
@@ -181,12 +181,13 @@ export async function applyJournalMasterToWord(word: Blob, templateId: string, m
   if(selected.bundleEntry)await verifyAdditionalJournalsReady();
   const [master, rulesResp, engine] = await Promise.all([
     selected.bundleEntry ? loadAdditionalJournalMasters().then(zip=>zip.file(selected.bundleEntry!)!.async('arraybuffer')) : loadFile(assetUrl(selected.docx)),
-    fetch(assetUrl('rules.json?v=six-20261130-1')), loadEngine(),
+    fetch(assetUrl('rules.json?v=abstract-policy-v15-4')), loadEngine(),
   ]);
   if (!rulesResp.ok) throw new Error('Aturan jurnal gagal dimuat.');
   const rules = await rulesResp.json() as Record<string, Record<string, unknown>>;
   const rule = rules[templateId];
   if (!rule) throw new Error('Aturan jurnal terpilih tidak ditemukan.');
+  assertTemplateAbstractPolicy(selected.abstractLanguage||'bilingual',rule);
   // Keep incomplete translations editable in the selected master.
   const fields = { ...metadata };
   const missingEnglish: string[] = [];

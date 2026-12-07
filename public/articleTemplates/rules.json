@@ -40,7 +40,8 @@
     "id": "karsa",
     "indentTwips": 560,
     "headerMaxChars": 46,
-    "auditStatus": "Pemetaan header dari DOCX asli, masih memerlukan review visual"
+    "auditStatus": "Pemetaan header dari DOCX asli, masih memerlukan review visual",
+    "abstractLanguage": "bilingual"
   },
   "sociale": {
     "cut": 15,
@@ -156,7 +157,8 @@
       "default": "shortTitle"
     },
     "headerMaxChars": 55,
-    "auditStatus": "Pemetaan header dari DOCX asli, masih memerlukan review visual"
+    "auditStatus": "Pemetaan header dari DOCX asli, masih memerlukan review visual",
+    "abstractLanguage": "bilingual"
   },
   "perdikan": {
     "cut": 10,
@@ -243,7 +245,8 @@
       "default": "authorShort"
     },
     "headerMaxChars": 55,
-    "auditStatus": "Pemetaan header dari DOCX asli, masih memerlukan review visual"
+    "auditStatus": "Pemetaan header dari DOCX asli, masih memerlukan review visual",
+    "abstractLanguage": "bilingual"
   },
   "panyonara": {
     "cut": 19,
@@ -279,7 +282,8 @@
     },
     "exactLinePt": 17,
     "headerMaxChars": 55,
-    "auditStatus": "Pemetaan header dari DOCX asli, masih memerlukan review visual"
+    "auditStatus": "Pemetaan header dari DOCX asli, masih memerlukan review visual",
+    "abstractLanguage": "en-only"
   },
   "mabny": {
     "cut": 43,
@@ -331,7 +335,8 @@
       "default": "shortTitle"
     },
     "headerMaxChars": 55,
-    "auditStatus": "Pemetaan header dari DOCX asli, masih memerlukan review visual"
+    "auditStatus": "Pemetaan header dari DOCX asli, masih memerlukan review visual",
+    "abstractLanguage": "en-only"
   },
   "meyarsa": {
     "cut": 31,
@@ -376,7 +381,8 @@
       "default": "shortTitle"
     },
     "headerMaxChars": 55,
-    "auditStatus": "Pemetaan header dari DOCX asli, masih memerlukan review visual"
+    "auditStatus": "Pemetaan header dari DOCX asli, masih memerlukan review visual",
+    "abstractLanguage": "bilingual"
   },
   "kiddo": {
     "cut": 2,
@@ -513,7 +519,8 @@
       "default": "shortTitle"
     },
     "headerMaxChars": 46,
-    "auditStatus": "Pemetaan header dari DOCX asli, masih memerlukan review visual"
+    "auditStatus": "Pemetaan header dari DOCX asli, masih memerlukan review visual",
+    "abstractLanguage": "bilingual"
   },
   "elnubuwwah": {
     "cut": 34,
@@ -562,7 +569,8 @@
       "default": "shortTitle"
     },
     "headerMaxChars": 55,
-    "auditStatus": "Pemetaan header dari DOCX asli, masih memerlukan review visual"
+    "auditStatus": "Pemetaan header dari DOCX asli, masih memerlukan review visual",
+    "abstractLanguage": "bilingual"
   },
   "ghancaran": {
     "cut": 16,
@@ -614,7 +622,8 @@
       "default": "author"
     },
     "headerMaxChars": 55,
-    "auditStatus": "Pemetaan header dari DOCX asli, masih memerlukan review visual"
+    "auditStatus": "Pemetaan header dari DOCX asli, masih memerlukan review visual",
+    "abstractLanguage": "en-only"
   },
   "alhuquq": {
     "cut": 12,
@@ -644,7 +653,8 @@
       "default": "shortTitle"
     },
     "headerMaxChars": 55,
-    "auditStatus": "Pemetaan header dari DOCX asli, masih memerlukan review visual"
+    "auditStatus": "Pemetaan header dari DOCX asli, masih memerlukan review visual",
+    "abstractLanguage": "id-only"
   },
   "shafin": {
     "cut": 20,
@@ -690,7 +700,8 @@
       "even": "author"
     },
     "headerMaxChars": 55,
-    "auditStatus": "Pemetaan header dari DOCX asli, masih memerlukan review visual"
+    "auditStatus": "Pemetaan header dari DOCX asli, masih memerlukan review visual",
+    "abstractLanguage": "en-only"
   },
   "nuansa": {
     "cut": 43,
@@ -731,7 +742,8 @@
       "default": "shortTitle"
     },
     "headerMaxChars": 55,
-    "auditStatus": "Pemetaan header dari DOCX asli, masih memerlukan review visual"
+    "auditStatus": "Pemetaan header dari DOCX asli, masih memerlukan review visual",
+    "abstractLanguage": "bilingual"
   },
   "enasa": {
     "cut": 19,
@@ -848,7 +860,8 @@
       "default": "shortTitle"
     },
     "headerMaxChars": 55,
-    "auditStatus": "Pemetaan header dari DOCX asli, masih memerlukan review visual"
+    "auditStatus": "Pemetaan header dari DOCX asli, masih memerlukan review visual",
+    "abstractLanguage": "bilingual"
   },
   "iqtishadia": {
     "cut": 12,
@@ -893,7 +906,8 @@
       "default": "shortTitle"
     },
     "headerMaxChars": 55,
-    "auditStatus": "Pemetaan header dari DOCX asli, masih memerlukan review visual"
+    "auditStatus": "Pemetaan header dari DOCX asli, masih memerlukan review visual",
+    "abstractLanguage": "en-only"
   },
   "rabbani": {
     "id": "rabbani",

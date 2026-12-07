@@ -12,7 +12,7 @@ export interface ConvertedPdfPage {
   isKtp?: boolean;
 }
 
-import { convertPdfToJpgPages as convertSharedPdf } from '../../gabungFile/utils/pdfConverter';
+import { convertPdfToJpgPages as convertSharedPdf, warmPhotoGridPdf } from '../../gabungFile/utils/pdfConverter';
 
 /**
  * Deteksi pintar dokumen STNK / TBPKP / Pajak Kendaraan Bermotor
@@ -131,6 +131,13 @@ export function detectIsKtp(fileName = '', text = '', width = 0, height = 0): bo
   return false;
 }
 
+function prefersLegacyBrowser(): boolean {
+  return typeof navigator !== 'undefined' && /Windows NT 6\.[01]|Firefox\/(?:[1-9]\d|10\d|11[0-5])\b/.test(navigator.userAgent);
+}
+export function preparePhotoGridPdf(): Promise<void> {
+  return warmPhotoGridPdf(prefersLegacyBrowser());
+}
+
 /** Reuse the version-matched PDF worker and bounded rendering from Menu 10.
  * Identity documents remain on the device unless server conversion is explicitly selected.
  */
@@ -141,11 +148,11 @@ export async function convertPdfToJpgPages(
   onProgress?: (msg: string) => void,
   useServer = false
 ): Promise<ConvertedPdfPage[]> {
-  const legacyBrowser = typeof navigator !== 'undefined' && /Windows NT 6\.[01]|Firefox\/(?:[1-9]\d|10\d|11[0-5])\b/.test(navigator.userAgent);
+  const legacyBrowser = prefersLegacyBrowser();
   const knownDocument = detectIsStnk(file.name) || detectIsKtp(file.name);
   const pages = await convertSharedPdf(file, {quality, scale, onProgress,
     extractText: !knownDocument, localOnly: !useServer, preferServer: useServer,
-    preferLegacy: legacyBrowser, fastFallback: true});
+    preferLegacy: legacyBrowser, fastFallback: true, photoGridFast: true});
   if (!pages.length) throw new Error('PDF tidak menghasilkan halaman JPG.');
   return pages.map(page => {
     const extractedText = page.extractedText || '';

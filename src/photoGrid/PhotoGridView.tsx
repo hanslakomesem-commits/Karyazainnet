@@ -10,7 +10,7 @@ import { GridConfig, PhotoItem } from './types';
 import { calculateLayout, generateDocxBlob, generateDocumentXml, expandPhotosWithCopies } from './utils/openXmlGenerator';
 import { generatePdfBlob } from './utils/pdfGenerator';
 import { processImageToBlob, generateSamplePhotoFile, loadImage } from './utils/imageProcessor';
-import { convertPdfToJpgPages, detectIsStnk, detectIsKtp } from './utils/pdfToJpg';
+import { convertPdfToJpgPages, detectIsStnk, detectIsKtp, preparePhotoGridPdf } from './utils/pdfToJpg';
 import { isPdfFile, withPdfDeadline } from '../gabungFile/utils/pdfConverter';
 import {
   A4_LAYOUT_PRESETS,
@@ -55,6 +55,10 @@ const INITIAL_CONFIG: GridConfig = {
   dpi: 300,
 };
 
+function photoPreviewKey(config: GridConfig, width: number, height: number, mode: GridConfig['resizeMode'], rotation = 0): string {
+  return JSON.stringify([width, height, mode, config.autoRotateMode, rotation, config.dpi, config.backgroundColor]);
+}
+
 interface PhotoGridViewProps {
   onExportComplete?: (fileName: string) => void;
 }
@@ -66,6 +70,7 @@ export const PhotoGridView: React.FC<PhotoGridViewProps> = ({ onExportComplete }
   const [uploadStatus, setUploadStatus] = useState('');
   const [uploadSeconds, setUploadSeconds] = useState(0);
   const [pdfServerMode, setPdfServerMode] = useState(false);
+  useEffect(() => { void preparePhotoGridPdf(); }, []);
   useEffect(() => {
     if (!uploadBusy) return;
     const start = Date.now();
@@ -101,6 +106,8 @@ export const PhotoGridView: React.FC<PhotoGridViewProps> = ({ onExportComplete }
           try {
             const isItemStnk = !!p.isStnk || (Math.abs(config.targetWidthCm - 23.0) < 0.2 && Math.abs(config.targetHeightCm - 7.5) < 0.2);
             const effectiveMode = isItemStnk ? 'stretch' : config.resizeMode;
+            const processedKey = photoPreviewKey(config, config.targetWidthCm, config.targetHeightCm, effectiveMode, p.rotation || 0);
+            if (p.processedKey === processedKey && p.processedBlob && p.processedDataUrl) return p;
             const { dataUrl, blob } = await processImageToBlob(p.dataUrl, {
               widthCm: config.targetWidthCm,
               heightCm: config.targetHeightCm,
@@ -114,6 +121,7 @@ export const PhotoGridView: React.FC<PhotoGridViewProps> = ({ onExportComplete }
               ...p,
               processedDataUrl: dataUrl,
               processedBlob: blob,
+              processedKey,
             };
           } catch (e) {
             console.error('Error re-processing photo:', e);
@@ -126,7 +134,7 @@ export const PhotoGridView: React.FC<PhotoGridViewProps> = ({ onExportComplete }
         setPhotos(prev => prev.map(photo => {
           const updated = updatedPhotos.find(p => p.id === photo.id);
           const original = photos.find(p => p.id === photo.id);
-          return updated && original && photo.rotation === original.rotation ? {...photo, processedDataUrl: updated.processedDataUrl, processedBlob: updated.processedBlob} : photo;
+          return updated && original && photo.rotation === original.rotation ? {...photo, processedDataUrl: updated.processedDataUrl, processedBlob: updated.processedBlob, processedKey: updated.processedKey} : photo;
         }));
       }
     };
@@ -136,7 +144,7 @@ export const PhotoGridView: React.FC<PhotoGridViewProps> = ({ onExportComplete }
     return () => {
       isMounted = false;
     };
-  }, [config.targetWidthCm, config.targetHeightCm, config.resizeMode, config.autoRotateMode, config.backgroundColor]);
+  }, [config.targetWidthCm, config.targetHeightCm, config.resizeMode, config.autoRotateMode, config.backgroundColor, config.dpi]);
 
   // Handle uploaded files (Image files and PDF files with auto-compress to JPG)
   const handleFilesSelected = async (fileList: FileList | File[]) => {
@@ -209,6 +217,7 @@ export const PhotoGridView: React.FC<PhotoGridViewProps> = ({ onExportComplete }
               isKtp,
               processedDataUrl,
               processedBlob,
+              processedKey: photoPreviewKey(config, itemTargetWidth, itemTargetHeight, isStnk ? 'stretch' : config.resizeMode),
             });
           }
 
@@ -274,6 +283,7 @@ export const PhotoGridView: React.FC<PhotoGridViewProps> = ({ onExportComplete }
         isKtp,
         processedDataUrl,
         processedBlob,
+        processedKey: photoPreviewKey(config, itemTargetWidth, itemTargetHeight, isStnk ? 'stretch' : config.resizeMode),
       });
       } catch (error) {
         failures.push(file.name + ': ' + (error instanceof Error ? error.message : String(error)));
@@ -489,6 +499,7 @@ export const PhotoGridView: React.FC<PhotoGridViewProps> = ({ onExportComplete }
               rotation: newRot,
               processedDataUrl: dataUrl,
               processedBlob: blob,
+              processedKey: undefined,
             };
           }
           return p;
@@ -520,6 +531,7 @@ export const PhotoGridView: React.FC<PhotoGridViewProps> = ({ onExportComplete }
             rotation: newRot,
             processedDataUrl: dataUrl,
             processedBlob: blob,
+            processedKey: undefined,
           };
         })
       );

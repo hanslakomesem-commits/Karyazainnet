@@ -69,6 +69,7 @@ export interface PhotoItem {
   // Processed preview cache
   processedDataUrl?: string;
   processedBlob?: Blob;
+  processedKey?: string; // dimensions/mode/rotation/DPI of preview cache
 }
 
 export interface SizePreset {

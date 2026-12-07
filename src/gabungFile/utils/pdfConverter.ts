@@ -106,6 +106,38 @@ async function loadLegacyPdfJsLibrary(): Promise<any> {
   try { return await job; } finally { if (libraryJob === job) libraryJob = null; }
 }
 
+type BrowserPdfEngine = 'local' | 'legacy';
+let photoGridSuccessfulEngine: BrowserPdfEngine | null = null;
+let localLibraryJob: Promise<any> | null = null;
+function loadBundledPdfJs(): Promise<any> {
+  if (!localLibraryJob) {
+    localLibraryJob = import('pdfjs-dist/legacy/build/pdf.mjs').catch(error => {
+      localLibraryJob = null;
+      throw error;
+    });
+  }
+  return localLibraryJob;
+}
+export function photoGridPdfEngine(preferLegacy: boolean): BrowserPdfEngine {
+  return photoGridSuccessfulEngine || (preferLegacy ? 'legacy' : 'local');
+}
+/** Warm only library assets, never read/upload a customer document. */
+export async function warmPhotoGridPdf(preferLegacy: boolean): Promise<void> {
+  if (typeof window === 'undefined') return;
+  const engine = photoGridPdfEngine(preferLegacy);
+  try {
+    const lib = engine === 'legacy' ? await loadLegacyPdfJsLibrary() : await loadBundledPdfJs();
+    const workerUrl = engine === 'legacy' ? lib.GlobalWorkerOptions.workerSrc : bundledWorkerUrl;
+    // Start fetching the version-matched worker before file selection.
+    if (workerUrl && !document.querySelector('link[data-zain-photo-worker]')) {
+      const link = document.createElement('link');
+      link.rel = 'prefetch';
+      link.href = workerUrl;
+      link.setAttribute('data-zain-photo-worker', '');
+      document.head.appendChild(link);
+    }
+  } catch { /* upload path retains normal retries and error reporting */ }
+}
 function dataUrlToBlob(dataUrl: string): Blob {
   if (typeof dataUrl !== 'string' || !dataUrl.startsWith('data:image/jpeg;base64,')) {
     throw new Error('Hasil JPG tidak valid.');
@@ -156,7 +188,7 @@ export function boundedPdfScale(width: number, height: number, requested: number
 
 export async function convertPdfToJpgPages(
   file: File,
-  options?: { quality?: number; scale?: number; onProgress?: (status: string) => void; extractText?: boolean; localOnly?: boolean; preferLegacy?: boolean; preferServer?: boolean; fastFallback?: boolean }
+  options?: { quality?: number; scale?: number; onProgress?: (status: string) => void; extractText?: boolean; localOnly?: boolean; preferLegacy?: boolean; preferServer?: boolean; fastFallback?: boolean; photoGridFast?: boolean }
 ): Promise<ConvertedPdfPageResult[]> {
   const quality = options?.quality ?? 0.94;
   const scale = options?.scale ?? 2.4;
@@ -178,7 +210,7 @@ export async function convertPdfToJpgPages(
   try {
     onProgress?.(engine === 'local' ? 'Membuka PDF dengan worker lokal...' : 'Mencoba pembaca PDF kompatibilitas...');
     const pdfjsLib: any = engine === 'local'
-      ? await withPdfDeadline(import('pdfjs-dist/legacy/build/pdf.mjs'), 20000, 'Memuat pembaca PDF lokal')
+      ? await withPdfDeadline(loadBundledPdfJs(), 20000, 'Memuat pembaca PDF lokal')
       : await loadLegacyPdfJsLibrary();
     if (engine === 'local') pdfjsLib.GlobalWorkerOptions.workerSrc = bundledWorkerUrl;
     loadingTask = pdfjsLib.getDocument({
@@ -239,12 +271,18 @@ export async function convertPdfToJpgPages(
   };
 
   const failures: string[] = [];
-  const engines: ('local'|'legacy')[] = options?.preferLegacy ? ['legacy','local'] : ['local','legacy'];
+  const firstEngine = options?.photoGridFast ? photoGridPdfEngine(!!options.preferLegacy) : options?.preferLegacy ? 'legacy' : 'local';
+  const engines: BrowserPdfEngine[] = [firstEngine, firstEngine === 'legacy' ? 'local' : 'legacy'];
   const tried = new Set<string>();
   const tryBrowser = async (engine: 'local'|'legacy') => {
     tried.add(engine);
-    try { return await renderBrowser(engine); }
+    try {
+      const pages = await renderBrowser(engine);
+      if (options?.photoGridFast) photoGridSuccessfulEngine = engine;
+      return pages;
+    }
     catch (e: any) {
+      if (options?.photoGridFast && photoGridSuccessfulEngine === engine) photoGridSuccessfulEngine = null;
       failures.push(e?.message || String(e));
       onProgress?.('Mesin PDF gagal atau tidak merespons; mencoba jalur cadangan...');
       return null;
@@ -284,7 +322,7 @@ export async function convertPdfToJpgPages(
       if (resp.status === 404 || resp.status === 405) resp = await request('/api/convert-pdf-to-jpg');
       if (!resp.ok) throw new Error('Server PDF HTTP ' + resp.status);
       return await resp.json();
-    })(), 100000, 'Konversi PDF server', () => controller.abort());
+    })(), options?.photoGridFast ? 35000 : 100000, 'Konversi PDF server', () => controller.abort());
     validatePdfPageSet(data);
     return data.pages.map((p: any) => ({...result(p.dataUrl, p.width, p.height, p.pageNumber, data.totalPages), ...(options?.extractText ? {extractedText: p.text || ''} : {})}));
     } catch (error:any) {

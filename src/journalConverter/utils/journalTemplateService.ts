@@ -173,7 +173,7 @@ export async function buildTemplateArticleWord(
   const range=journal.abstractWords;
   if(range?.length===2){
     const abstracts=requiredAbstracts(journal.abstractLanguage||'bilingual').map(key=>article.abstract[key]);
-    for(const abstract of abstracts){const n=(abstract||'').trim().split(/\s+/).filter(Boolean).length;if(n<range[0]||n>range[1])result.warnings.push('Panjang abstrak '+n+' kata; pedoman '+journal.name+': '+range.join('–')+' kata. Periksa sebelum publikasi.');}
+    for(const abstract of abstracts){const n=(abstract||'').trim().split(/\s+/).filter(Boolean).length;if(n<range[0]||n>range[1])quality.push('Panjang abstrak '+n+' kata; pedoman '+journal.name+': '+range.join('–')+' kata. Periksa sebelum publikasi.');}
   }
   result.draft=quality.length>0;
   result.warnings.push(...new Set(quality));

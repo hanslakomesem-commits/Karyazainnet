@@ -1,4 +1,4 @@
-import {chooseDownloadableWord,buildEditableRecoveryDraft,issueText} from './utils/draftDownload';
+import {chooseDownloadableWord,buildEditableRecoveryDraft,issueText,assertUsableWord} from './utils/draftDownload';
 import {ArticleProcessingBanner} from './components/ArticleProcessingBanner';
 import {matchProgram,resolveAutoProgram,requiresArticleCover} from './utils/autoJournal';
 import {exportReadiness} from './utils/exportReadiness';
@@ -165,7 +165,7 @@ export default function App({ onGenerationStarted, onArticleComplete, onDownload
       ()=>articleMode==='template'?buildTemplateArticleWord(readyArticle,selectedJournalId,journalTitleEn.trim()):standard(),
       async reason=>{
         const warnings=[articleMode==='template'?'Master jurnal gagal diterapkan; file Word standar cadangan tetap diunduh.':'Ekspor Word utama gagal; file cadangan digunakan.'];
-        try{return {...await standard(),warnings};}
+        try{const recovered=await standard();await assertUsableWord(recovered.blob);return {...recovered,warnings};}
         catch(error){return {blob:await buildEditableRecoveryDraft(readyArticle),warnings:[...warnings,'Draf pemulihan: posisi catatan kaki tidak dijamin; nomor dan teks asli dipertahankan. '+issueText(error)]};}
       });
     const info={draft:quality.draft||!!formatted.draft,fallback:!!formatted.fallback,warnings:[...new Set([...quality.warnings,...formatted.warnings])]};

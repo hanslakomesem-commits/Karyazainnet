@@ -29,8 +29,8 @@ export function ArticleProcessingBanner({message,percent,phase='article',detail,
    <span className="zain-processing-note">Layanan akademik · Percetakan · Dokumen digital</span>
    {phase==='article'&&!deskUnavailable?<div className="zain-processing-desk" aria-hidden="true">
     <picture>
-     <source media="(prefers-reduced-motion: reduce)" srcSet={assetBase+'zain-academic-desk-poster.jpg'}/>
-     <img src={assetBase+'zain-desk-loop.webp'} alt="" width={308} height={191} decoding="async" onError={()=>setDeskUnavailable(true)}/>
+     <source media="(prefers-reduced-motion: reduce)" srcSet={assetBase+'zain-uin-desk-hd-poster.jpg'}/>
+     <img src={assetBase+'zain-uin-desk-hd.webp'} alt="" width={1280} height={720} decoding="async" onError={()=>setDeskUnavailable(true)}/>
     </picture>
    </div>:<div className="zain-processing-art" aria-hidden="true">
     <div className="zain-processing-orbit zain-processing-orbit-one"/>

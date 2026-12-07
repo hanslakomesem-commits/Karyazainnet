@@ -282,6 +282,7 @@ export const ToolViewerModal: React.FC<ToolViewerModalProps> = ({tool,userRole='
         ) : tool.id === 'art-7' || tool.url === 'internal://journal-converter' || tool.url === '/journal-converter' ? (
           <div key={iframeKey} className="w-full h-full overflow-y-auto bg-slate-100">
             <JournalConverterApp
+              isAdmin={isAdmin}
               onGenerationStarted={handleLink7GenerationStarted}
               onArticleComplete={handleLink7GenerationReady}
               reservationId={link7HoldId}

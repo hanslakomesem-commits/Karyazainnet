@@ -2,7 +2,7 @@ import {chooseDownloadableWord,buildEditableRecoveryDraft,issueText,assertUsable
 import {ArticleProcessingBanner} from './components/ArticleProcessingBanner';
 import {matchProgram,resolveAutoProgram,requiresArticleCover} from './utils/autoJournal';
 import {exportReadiness} from './utils/exportReadiness';
-import {AiEngineIndicator,engineFromModel} from '../components/AiEngineIndicator';
+import {sanitizePublicServiceText} from './utils/publicCopy';
 import {syncArticleReferences} from './utils/referenceSync';
 import {articleOutputPlan,matchesArticleOutputs,dispatchArticleOutputs,type DownloadAsset,type ArticleOutputMode} from './utils/outputMode';
 import {recoverZip} from './utils/zipRecovery';
@@ -31,10 +31,11 @@ interface JournalConverterAppProps {
   onArticleComplete?: (fileName: string) => boolean | void | Promise<boolean | void>;
   reservationId?: string;
   onDownloadsConfirmed?: () => void;
+  isAdmin?: boolean;
 }
 
 // ZAINNET_LINK7_DOWNLOAD_SYNC_FIX_20261112
-export default function App({ onGenerationStarted, onArticleComplete, onDownloadsConfirmed, reservationId }: JournalConverterAppProps) {
+export default function App({ onGenerationStarted, onArticleComplete, onDownloadsConfirmed, reservationId, isAdmin=false }: JournalConverterAppProps) {
   const [activeTab, setActiveTab] = useState<'upload' | 'preview' | 'footnotes'>('upload');
   const [article, setArticle] = useState<JournalArticle | null>(null);
   const mountedRef=useRef(true);
@@ -100,7 +101,13 @@ export default function App({ onGenerationStarted, onArticleComplete, onDownload
   const [outputMode,setOutputMode]=useState<ArticleOutputMode|''>('');
   const outputModeRef=useRef<ArticleOutputMode|null>(null);
   const wordOnly=outputMode==='word';
-  const libraryPackage=outputMode==='zip-split';
+  const libraryPackage=outputMode==='zip-split'&&isAdmin;
+  useEffect(()=>{
+    if(!isAdmin&&outputMode==='zip-split'){
+      setOutputMode('');
+      outputModeRef.current=null;
+    }
+  },[isAdmin,outputMode]);
   const articleCoverRef=useRef(false);
   const wordBusy=useRef(false);
   const [articleMode, setArticleMode] = useState<'choose' | 'normal' | 'template'>('template');
@@ -350,7 +357,7 @@ export default function App({ onGenerationStarted, onArticleComplete, onDownload
   // Keep the article and the student files from the SAME final AI result.
   // The browser can block an automatic download; manual retry uses the cached ZIP.
   const prepareAndDownloadZip = async (readyArticle: JournalArticle, originalWord: File | null): Promise<boolean> => {
-    if (zipBusy.current||(outputModeRef.current!=='zip'&&outputModeRef.current!=='zip-split')) return false;
+    if (zipBusy.current||(outputModeRef.current!=='zip'&&outputModeRef.current!=='zip-split')||(outputModeRef.current==='zip-split'&&!isAdmin)) return false;
     if (!originalWord) {
       setWordPairPhase('error');
       setWordPairMessage('ZIP otomatis membutuhkan skripsi Word .docx asli. Unggah Word pada panel paket lalu pilih Unduh Ulang ZIP; proses penyusunan tidak perlu diulang.');
@@ -363,7 +370,7 @@ export default function App({ onGenerationStarted, onArticleComplete, onDownload
     setZipMessage('');
     const templateId = articleMode === 'template' ? selectedJournalId : '';
     const revision=articleRevision.current;
-    const ensureCurrent=async()=>{await verifyDownloadReservation();if(revision!==articleRevision.current)throw Error('Artikel berubah; buat ulang file terbaru.');};
+    const ensureCurrent=async()=>{if(outputModeRef.current==='zip-split'&&!isAdmin)throw Error('Paket pemisahan file hanya tersedia untuk administrator.');await verifyDownloadReservation();if(revision!==articleRevision.current)throw Error('Artikel berubah; buat ulang file terbaru.');};
     let lightCompression=false;
     try {
       return await recoverZip(async()=>{
@@ -453,7 +460,7 @@ export default function App({ onGenerationStarted, onArticleComplete, onDownload
 
   const retryReadyDownload=async():Promise<boolean>=>{
     const cached=readyDownload.current;
-    if(!cached||cached.revision!==articleRevision.current||!matchesArticleOutputs(outputModeRef.current!,cached.assets.map(a=>a.filename),articleCoverRef.current))return false;
+    if(!cached||cached.revision!==articleRevision.current||(outputModeRef.current==='zip-split'&&!isAdmin)||!matchesArticleOutputs(outputModeRef.current!,cached.assets.map(a=>a.filename),articleCoverRef.current))return false;
     if(confirmBusy.current||wordBusy.current||zipBusy.current)return true;
     try {
       if(!downloadConfirmed)await verifyDownloadReservation();
@@ -466,7 +473,7 @@ export default function App({ onGenerationStarted, onArticleComplete, onDownload
     return true;
   };
   const retryZipDownload = async () => {
-    if ((outputModeRef.current!=='zip'&&outputModeRef.current!=='zip-split')||!article || zipBusy.current || confirmBusy.current) return;
+    if ((outputModeRef.current!=='zip'&&outputModeRef.current!=='zip-split')||(outputModeRef.current==='zip-split'&&!isAdmin)||!article || zipBusy.current || confirmBusy.current) return;
     if(await retryReadyDownload())return;
     if(!downloadConfirmed)await prepareAndDownloadZip(article, sourceThesis.word);
   };
@@ -483,6 +490,7 @@ export default function App({ onGenerationStarted, onArticleComplete, onDownload
     if(findJournalMaster(templateId)?.requiresEnglishTitle&&!journalTitleEn.trim()){setErrorMsg('Isi judul artikel dalam Bahasa Inggris terlebih dahulu.');return;}
     if (templateId==='mubtadi'&&mubtadiMasterStatus!=='ready') { setErrorMsg('Master MUBTADI belum terverifikasi. Jangan lanjutkan sebelum tersedia.'); return; }
     if(!outputMode){setErrorMsg('Pilih jenis hasil unduhan sebelum membuat artikel.');return;}
+    if(outputMode==='zip-split'&&!isAdmin){setErrorMsg('Pilihan paket pemisahan file hanya tersedia untuk administrator.');return;}
     if(outputMode!=='word'&&!original?.name.toLowerCase().endsWith('.docx')){setErrorMsg('Paket ZIP membutuhkan skripsi Word (.docx) asli.');return;}
     if (generationBusy.current || confirmBusy.current || downloadConfirmed) return; // Prevent double-click / duplicate charge.
     const includeCover=outputMode==='word'&&requiresArticleCover(input.rawText,input.metadata.prodi);
@@ -526,18 +534,18 @@ export default function App({ onGenerationStarted, onArticleComplete, onDownload
     const generateLocal = async () => {
       setGenerationStatus({ stage: 1, percent: 20, message: 'Memeriksa akses dan membaca struktur skripsi...' });
       await verifyDownloadReservation();
-      await safeFetchJson('/api/journal7/authorize-local', { method: 'POST' }, 'Verifikasi akses artikel lokal');
+      await safeFetchJson('/api/journal7/authorize-local', { method: 'POST' }, 'Verifikasi akses penyusunan artikel');
       setGenerationStatus({ stage: 2, percent: 50, message: 'Menyusun artikel dan mencocokkan referensi asli...' });
       const rendered = new WeakMap<JournalArticle, { word: Blob; pdf: Blob }>();
       const local = await buildLink7LocalFallback({...input,selectedModel:'local-link7'}, {
         academicQuality:true,journalId:templateId,abstractWords:findJournalMaster(templateId||'')?.abstractWords,
-        geminiPlan: async candidates => safeFetchJson('/api/journal7/gemini-oregon-plan', {method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({candidates})}, 'Gemini Oregon',1,85000),
+        geminiPlan: async candidates => safeFetchJson('/api/journal7/gemini-oregon-plan', {method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({candidates})}, 'Pemeriksaan struktur artikel',1,85000),
         allowMissingEnglish: articleMode === 'template' && findJournalMaster(selectedJournalId)?.abstractLanguage === 'id-only',
-        geminiTranslate: async a => safeFetchJson('/api/journal7/translate-abstract-gemini', {method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({abstractId:a.abstrakIndo,keywordsId:a.keywordsIndo})},'Terjemahan Gemini',1,40000),
+        geminiTranslate: async a => safeFetchJson('/api/journal7/translate-abstract-gemini', {method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({abstractId:a.abstrakIndo,keywordsId:a.keywordsIndo})},'Penerjemahan abstrak',1,40000),
         translate: async a => safeFetchJson('/api/journal7/translate-abstract-local', {
           method: 'POST', headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({ abstractId: a.abstrakIndo, keywordsId: a.keywordsIndo }),
-        }, 'Penerjemah lokal'),
+        }, 'Penerjemahan cadangan'),
         status: message => setGenerationStatus({ stage: 3, percent: 85, message }),
         measure: async candidate => {
           const thesisJob = thesisPdfJob.current;
@@ -563,7 +571,7 @@ export default function App({ onGenerationStarted, onArticleComplete, onDownload
       await generateLocal();
     } catch (err: any) {
       console.error('[Link7] Local generation error:', err);
-      setErrorMsg((err?.message || 'Penyusunan artikel lokal belum berhasil.')+' Jangan membeli ulang; periksa sumber atau coba kembali pada sesi ini.');
+      setErrorMsg((err?.message || 'Penyusunan artikel belum berhasil.')+' Jangan membeli ulang; periksa sumber atau coba kembali pada sesi ini.');
     } finally {
       generationBusy.current = false;
       console.info(`[Link7] Durasi total proses yang diamati: ${Math.round((Date.now() - totalStartedAt) / 1000)} detik.`);
@@ -636,7 +644,7 @@ export default function App({ onGenerationStarted, onArticleComplete, onDownload
 
   // Handle Cover CD Export (.docx)
   const handleDownloadCoverCd = async () => {
-    if (!article||(outputModeRef.current!=='zip'&&outputModeRef.current!=='zip-split')) return;
+    if (!article||(outputModeRef.current!=='zip'&&outputModeRef.current!=='zip-split')||(outputModeRef.current==='zip-split'&&!isAdmin)) return;
     setIsDownloadingCoverCd(true);
     try {
       await verifyDownloadReservation();
@@ -713,7 +721,7 @@ export default function App({ onGenerationStarted, onArticleComplete, onDownload
     const compression = /^Mengemas ZIP: (\d+)%$/.exec(zipMessage);
     return (
       <main aria-label="Penyiapan berkas artikel">
-        <ArticleProcessingBanner phase="download" message={wordOnly?wordPairMessage:zipMessage} percent={!wordOnly&&compression?Number(compression[1]):undefined}
+        <ArticleProcessingBanner phase="download" message={sanitizePublicServiceText(wordOnly?wordPairMessage:zipMessage)} percent={!wordOnly&&compression?Number(compression[1]):undefined}
           detail={wordOnly?(wordWithCover?'Artikel Word + Cover CD Word — dua file terpisah':'Artikel Word (.docx)'):(libraryPackage?'Paket CD + PERPUS · ':'Paket ZIP 5 file · ')+Math.floor(zipElapsedSeconds/60)+' menit '+zipElapsedSeconds%60+' detik'}/>
       </main>
     );
@@ -744,7 +752,7 @@ export default function App({ onGenerationStarted, onArticleComplete, onDownload
               <span aria-hidden="true" className="text-emerald-300 text-xl shrink-0">{wordPairPhase === 'requested' ? '✓' : '📦'}</span>
               <div className="min-w-0 flex-1">
                 <h2 className="text-sm sm:text-base font-bold leading-snug break-words">{wordPairPhase==='requested'?(wordOnly?(wordWithCover?'Artikel + Cover CD Siap':'Artikel Word Siap'):(libraryPackage?'ZIP CD + PERPUS Siap':'ZIP 5 File Siap')):wordPairPhase==='error'?(wordOnly?'Word Belum Berhasil':'ZIP Belum Berhasil'):(wordOnly?(wordWithCover?'Artikel + Cover CD (2 file)':'Artikel Word'):(libraryPackage?'Paket CD + PERPUS':'Paket ZIP 5 File'))}</h2>
-                <p className="text-xs sm:text-sm text-slate-200 mt-1 break-words">{wordPairPhase === 'requested' ? 'Unduhan dimulai otomatis. Periksa folder Download. Jika belum ada, tekan Unduh Ulang.' : wordPairMessage}</p>
+                <p className="text-xs sm:text-sm text-slate-200 mt-1 break-words">{wordPairPhase === 'requested' ? 'Unduhan dimulai otomatis. Periksa folder Download. Jika belum ada, tekan Unduh Ulang.' : sanitizePublicServiceText(wordPairMessage)}</p>
               </div>
             </div>
             <div className="mt-3 flex flex-col sm:flex-row gap-2">
@@ -761,7 +769,7 @@ export default function App({ onGenerationStarted, onArticleComplete, onDownload
             {reviewRequired&&<div className="mt-3 space-y-2 text-sm"><p>Catatan sumber tersedia. Jika belum lengkap, berkas diberi nama Draf. Catatan kualitas tidak menghentikan unduhan. Berkas yang tidak dapat dibuka tetap tidak dikirim; periksa sebelum publikasi.</p><button type="button" onClick={()=>handleTabChange('footnotes')} className="rounded-lg border border-cyan-400 px-3 py-2 text-cyan-100">Periksa catatan kaki sumber</button></div>}
             {!wordOnly&&!sourceThesis.word&&<label className="block mt-3 text-sm">Unggah Word skripsi asli untuk ZIP lengkap<input type="file" accept=".docx" onChange={e=>void handleThesisWordPick(e.target.files?.[0])} className="block mt-2 w-full text-xs"/></label>}
             {actualPages!==null&&<p className="mt-2 text-sm">Jumlah halaman PDF aktual: {actualPages}. {articleMode==='template'?'Periksa batas jurnal terpilih.':'Target artikel biasa: '+(lastGenerationInput.current?.targetLengthPages||16)+' halaman (tidak dipaksa dengan mengarang data).'}</p>}
-            {confirmError&&<p className="mt-2 text-xs text-red-300">{confirmError}</p>}
+            {confirmError&&<p className="mt-2 text-xs text-red-300">{sanitizePublicServiceText(confirmError)}</p>}
             <p className="mt-2 text-[11px] leading-relaxed text-slate-300">Periksa folder Download. Jika browser memblokir unduhan, gunakan Unduh Ulang pada sesi ini tanpa pembelian baru. Transaksi otomatis diproses setelah permintaan unduhan.</p>
             <details className="mt-2 text-xs text-slate-300">
               <summary className="cursor-pointer py-1">Rincian paket dan pemeriksaan</summary>
@@ -769,10 +777,10 @@ export default function App({ onGenerationStarted, onArticleComplete, onDownload
                 <p>{wordOnly?(wordWithCover?'Isi: Artikel Word + Cover CD Word (dua DOCX terpisah).':'Isi: 1 file artikel Word (.docx).'):(libraryPackage?'Isi: folder CD (5 file) + folder PERPUS (PDF per bagian skripsi).':'Isi: Skripsi Word + PDF, Artikel Word + PDF, dan Cover CD Word.')}</p>
                 {!wordOnly&&<p>{sourceThesis.word?`Skripsi: ${sourceThesis.word.name}`:'Skripsi Word belum tersedia.'}</p>}
                 {!wordOnly&&!sourceThesis.word && <input type="file" accept=".docx,application/vnd.openxmlformats-officedocument.wordprocessingml.document" onChange={e => handleThesisWordPick(e.target.files?.[0])} className="w-full max-w-full text-xs" />}
-                <p>{zipMessage}</p>
+                <p>{sanitizePublicServiceText(zipMessage)}</p>
                 {zipAutoFixed > 0 && <p>Perbaikan otomatis PDF: {zipAutoFixed} bagian.</p>}
                 {templateWarnings.length > 0 && <p>Catatan template ({templateWarnings.length}): {templateWarnings.join('; ')}</p>}
-                {zipLayoutWarnings.length > 0 && <p className="text-amber-200">Peringatan tata letak: {zipLayoutWarnings.join('; ')}</p>}
+                {zipLayoutWarnings.length > 0 && <p className="text-amber-200">Peringatan tata letak: {sanitizePublicServiceText(zipLayoutWarnings.join('; '))}</p>}
               </div>
             </details>
           </div>
@@ -783,7 +791,7 @@ export default function App({ onGenerationStarted, onArticleComplete, onDownload
       <main className="flex-1 pb-16">
         
         {/* Error Notification Bar */}
-        {article&&referenceWarnings.length>0&&<div role="status" className="max-w-5xl mx-auto mt-4 px-4"><div className="rounded-xl border border-amber-300 bg-amber-50 p-4 text-sm text-amber-900"><details open={referenceWarnings.some(message => message.startsWith('Periksa data skripsi')) || undefined}><summary className="font-semibold cursor-pointer">Pemeriksaan data dan referensi sumber ({referenceWarnings.length} catatan)</summary><ul className="list-disc pl-5 mt-2 space-y-1 break-words">{referenceWarnings.map((msg,i)=><li key={i}>{msg}</li>)}</ul></details></div></div>}
+        {article&&referenceWarnings.length>0&&<div role="status" className="max-w-5xl mx-auto mt-4 px-4"><div className="rounded-xl border border-amber-300 bg-amber-50 p-4 text-sm text-amber-900"><details open={referenceWarnings.some(message => message.startsWith('Periksa data skripsi')) || undefined}><summary className="font-semibold cursor-pointer">Pemeriksaan data dan referensi sumber ({referenceWarnings.length} catatan)</summary><ul className="list-disc pl-5 mt-2 space-y-1 break-words">{referenceWarnings.map((msg,i)=><li key={i}>{sanitizePublicServiceText(msg)}</li>)}</ul></details></div></div>}
         {errorMsg && (
           <div className="max-w-5xl mx-auto mt-6 px-4">
             {errorMsg.includes('https://ai.studio/spend') || errorMsg.includes('Spending Cap') ? (
@@ -820,7 +828,7 @@ export default function App({ onGenerationStarted, onArticleComplete, onDownload
               <div className="p-4 bg-rose-50 border border-rose-200 text-rose-800 rounded-xl text-sm flex flex-col sm:flex-row sm:items-center justify-between gap-3 shadow-sm">
                 <div className="flex items-start sm:items-center space-x-2.5">
                   <AlertCircle className="w-5 h-5 text-rose-600 flex-shrink-0 mt-0.5 sm:mt-0" />
-                  <span className="leading-relaxed">{errorMsg}</span>
+                  <span className="leading-relaxed">{sanitizePublicServiceText(errorMsg)}</span>
                 </div>
                 <button
                   onClick={() => setErrorMsg(null)}
@@ -899,7 +907,7 @@ export default function App({ onGenerationStarted, onArticleComplete, onDownload
           <section className="max-w-5xl mx-auto my-4 px-4">
             <fieldset disabled={isLoading} className="rounded-2xl border border-slate-200 bg-white p-4 sm:p-5">
               <legend className="px-2 font-bold text-slate-900">Pilih hasil unduhan sebelum membuat artikel</legend>
-              <div className="grid sm:grid-cols-3 gap-3">
+              <div className={'grid '+(isAdmin?'sm:grid-cols-3':'sm:grid-cols-2')+' gap-3'}>
                 <label className={'cursor-pointer rounded-xl border-2 p-4 '+(outputMode==='word'?'border-blue-600 bg-blue-50':'border-slate-200')}>
                   <input type="radio" name="article-output" checked={outputMode==='word'} onChange={()=>setOutputMode('word')} className="mr-2 accent-blue-600"/>
                   <strong>{wordWithCover?'Artikel + Cover CD (2 Word)':'Artikel Word (.docx)'}</strong><p className="mt-2 text-xs text-slate-600">Artikel Word tanpa konversi PDF skripsi. Khusus FEBI dan Syariah otomatis disertai Cover CD (2 Word).</p>
@@ -908,10 +916,10 @@ export default function App({ onGenerationStarted, onArticleComplete, onDownload
                   <input type="radio" name="article-output" checked={outputMode==='zip'} onChange={()=>setOutputMode('zip')} className="mr-2 accent-emerald-600"/>
                   <strong>Paket lengkap 5 file (.zip)</strong><p className="mt-2 text-xs text-slate-600">Skripsi Word + PDF, artikel Word + PDF, dan Cover CD Word. Memerlukan skripsi DOCX asli.</p>
                 </label>
-                <label className={'cursor-pointer rounded-xl border-2 p-4 '+(outputMode==='zip-split'?'border-emerald-600 bg-emerald-50':'border-slate-200')}>
+                {isAdmin&&<label className={'cursor-pointer rounded-xl border-2 p-4 '+(outputMode==='zip-split'?'border-emerald-600 bg-emerald-50':'border-slate-200')}>
                   <input type="radio" name="article-output" checked={outputMode==='zip-split'} onChange={()=>setOutputMode('zip-split')} className="mr-2 accent-emerald-600"/>
                   <strong>Paket Lengkap + Pisah-pisah File (.zip)</strong><p className="mt-2 text-xs text-slate-600">Folder CD (5 file) + PERPUS (PDF per bagian skripsi). Nama file NAMA_NIM_BAGIAN_PRODI.</p>
-                </label>
+                </label>}
               </div>
               <p className="text-xs text-slate-500 mt-3">Pilih salah satu. Unduhan otomatis setelah berkas siap; catatan referensi tetap tersedia.</p>
             </fieldset>
@@ -925,15 +933,15 @@ export default function App({ onGenerationStarted, onArticleComplete, onDownload
             isLoading={isLoading}
             generationStatus={{
               ...generationStatus,
-              message: isLoading ? `${generationStatus.message} (${elapsedSeconds} detik berjalan)` : generationStatus.message,
+              message: sanitizePublicServiceText(isLoading ? `${generationStatus.message} (${elapsedSeconds} detik berjalan)` : generationStatus.message),
             }}
-            thesisPdfStatus={wordOnly?undefined:thesisPdfStatus}
+            thesisPdfStatus={wordOnly?undefined:thesisPdfStatus?{...thesisPdfStatus,message:sanitizePublicServiceText(thesisPdfStatus.message)}:undefined}
           />}
           </div>
         )}
 
-        {article&&activeTab!=='upload'&&<div className="mb-3"><AiEngineIndicator engine={engineFromModel(article.selectedModel)} scope="Penyusunan artikel"/>{article.translationEngine&&<AiEngineIndicator engine={article.translationEngine} scope="Abstrak Inggris"/>}</div>}
-        {article&&templateWarnings.length>0&&<section role="status" className="max-w-5xl mx-auto my-4 px-4"><div className="rounded-xl border border-amber-300 bg-amber-50 p-4 text-sm text-amber-900"><strong>Catatan kualitas hasil unduhan ({templateWarnings.length})</strong><p className="mt-1">Unduhan tetap dilanjutkan. Periksa bagian berikut sebelum publikasi.</p><ul className="mt-2 list-disc pl-5 space-y-1 break-words">{templateWarnings.map((msg,i)=><li key={i}>{msg}</li>)}</ul></div></section>}
+        
+        {article&&templateWarnings.length>0&&<section role="status" className="max-w-5xl mx-auto my-4 px-4"><div className="rounded-xl border border-amber-300 bg-amber-50 p-4 text-sm text-amber-900"><strong>Catatan kualitas hasil unduhan ({templateWarnings.length})</strong><p className="mt-1">Unduhan tetap dilanjutkan. Periksa bagian berikut sebelum publikasi.</p><ul className="mt-2 list-disc pl-5 space-y-1 break-words">{templateWarnings.map((msg,i)=><li key={i}>{sanitizePublicServiceText(msg)}</li>)}</ul></div></section>}
         {/* Tab 2: Journal Article Preview & Editor */}
         {activeTab === 'preview' && article && (
           <JournalPreview
@@ -986,7 +994,7 @@ export default function App({ onGenerationStarted, onArticleComplete, onDownload
       {/* Footer */}
       <footer className="border-t border-slate-200 bg-white py-6 text-center text-xs text-slate-500">
         <p>
-          ZAIN.NET • Aplikasi Pembuat Artikel Ilmiah Skripsi (IAIN Madura) + Cover CD Word • Sesuai Kaidah Jurnal (Times New Roman 12pt, Spasi 1.5, Margins 3cm & Footnote) • Dikelola melalui sistem pemrosesan akademik ZAIN.NET
+          ZAIN.NET • Layanan Penyusunan Artikel Ilmiah • Format mengikuti template jurnal dan ketentuan penulisan yang dipilih.
         </p>
       </footer>
     </div>

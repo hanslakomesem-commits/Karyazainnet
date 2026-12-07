@@ -19,7 +19,21 @@ export function planLibrarySections(pages:PageTextInfo[],metadata:JournalArticle
  if(total<1||pages.length!==total||pages.some((p,i)=>p.pageNumber!==i+1))throw Error('Jumlah halaman fisik PDF tidak cocok dengan hasil pembacaan.');
  const identity=libraryIdentity(metadata);
  const all=detectSectionsFromText(pages,identity);
- const active=all.filter(s=>s.detected).sort((a,b)=>a.startPage-b.startPage);
+ const detected=all.filter(s=>s.detected).sort((a,b)=>a.startPage-b.startPage);
+ // MOTTO pages are retained inside the preceding section (or the following
+ // section when MOTTO appears first), but never exported as a separate PDF.
+ const motto=detected.find(s=>s.key==='MOTTO');
+ const active=detected.filter(s=>s.key!=='MOTTO');
+ if(motto){
+  const previous=active.filter(s=>s.endPage+1===motto.startPage).at(-1);
+  if(previous){previous.endPage=motto.endPage;previous.pageCount=previous.endPage-previous.startPage+1;}
+  else{
+   const next=active.find(s=>s.startPage===motto.endPage+1);
+   if(!next)throw Error('Halaman MOTTO tidak dapat digabungkan dengan bagian skripsi lain. Periksa urutan halaman.');
+   next.startPage=motto.startPage;next.pageCount=next.endPage-next.startPage+1;
+  }
+ }
+ active.sort((a,b)=>a.startPage-b.startPage);
  const keys=new Set(active.map(s=>s.key));
  if(!(['BAB_I','BAB_II','BAB_III','DAFTAR_PUSTAKA'] as SectionKey[]).every(k=>keys.has(k))||keys.has('BAB_V')&&!keys.has('BAB_IV'))throw Error('Batas BAB atau daftar pustaka belum dapat dipastikan. Periksa PDF di Menu 1 Link 3 (Pisah Skripsi).');
  validateSplitRanges(active,total,true);

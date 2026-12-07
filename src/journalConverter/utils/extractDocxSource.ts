@@ -44,6 +44,52 @@ export async function extractDocxSource(file: File): Promise<{
     return xml;
   };
   const doc = await parseXml(documentEntry);
+
+  // Word can display "BAB I" via a numbering level inherited from Heading 1.
+  // Restore only chapter labels proven by the numbering definition, never
+  // invent labels for arbitrary headings or modify source prose/citations.
+  const stylesEntry=zip.file('word/styles.xml'), numberingEntry=zip.file('word/numbering.xml');
+  const stylesDoc=stylesEntry?await parseXml(stylesEntry):null;
+  const numberingDoc=numberingEntry?await parseXml(numberingEntry):null;
+  const child=(el:Element|null|undefined,name:string)=>Array.from(el?.children||[]).find(x=>x.namespaceURI===NS&&x.localName===name);
+  const val=(el:Element|null|undefined)=>el?.getAttributeNS(NS,'val')||'';
+  const styles=new Map(Array.from(stylesDoc?.getElementsByTagNameNS(NS,'style')||[]).map(s=>[s.getAttributeNS(NS,'styleId'),s]));
+  const nums=new Map(Array.from(numberingDoc?.getElementsByTagNameNS(NS,'num')||[]).map(n=>[n.getAttributeNS(NS,'numId'),n]));
+  const abstracts=new Map(Array.from(numberingDoc?.getElementsByTagNameNS(NS,'abstractNum')||[]).map(n=>[n.getAttributeNS(NS,'abstractNumId'),n]));
+  const chapterCounters=new Map<string,number>();
+  const chapterTitle=/^(?:pendahuluan|kajian (?:pustaka|teori|literatur|kepustakaan)|landasan teori|tinjauan pustaka|metode(?: penelitian)?|metodologi(?: penelitian)?|hasil(?: penelitian)?(?: dan pembahasan)?|paparan data(?:\s*[,;]?\s*(?:dan\s+)?temuan(?: penelitian)?(?: dan pembahasan)?)?|pembahasan|penutup|kesimpulan(?: dan saran)?|simpulan(?: dan saran)?)\s*[:.]?$/i;
+  const chapterLabel=(p:Element,text:string)=>{
+    const props=child(p,'pPr'), styleId=val(child(props,'pStyle'));
+    let numId=val(child(child(props,'numPr'),'numId'));
+    let level=val(child(child(props,'numPr'),'ilvl'));
+    const visited=new Set<string>();
+    for(let id=styleId;id&&!visited.has(id);){
+      visited.add(id);
+      const style=styles.get(id), np=child(child(style,'pPr'),'numPr');
+      if(!numId)numId=val(child(np,'numId'));
+      if(!level)level=val(child(np,'ilvl'));
+      id=val(child(style,'basedOn'));
+    }
+    if(!numId||numId==='0'||!text.trim())return text;
+    const num=nums.get(numId), abs=abstracts.get(val(child(num,'abstractNumId')));
+    const levels=Array.from(abs?.children||[]).filter(x=>x.namespaceURI===NS&&x.localName==='lvl');
+    const linked=levels.find(x=>val(child(x,'pStyle'))===styleId&&!!styleId);
+    const ilvl=level||linked?.getAttributeNS(NS,'ilvl')||'0';
+    const override=Array.from(num?.children||[]).find(x=>x.namespaceURI===NS&&x.localName==='lvlOverride'&&x.getAttributeNS(NS,'ilvl')===ilvl);
+    const def=child(override,'lvl')||levels.find(x=>x.getAttributeNS(NS,'ilvl')===ilvl);
+    const format=val(child(def,'lvlText')), kind=val(child(def,'numFmt'));
+    if(ilvl!=='0'||!/^BAB\s+%1\s*[.:\-–—]?\s*$/i.test(format)||!['upperRoman','lowerRoman','decimal'].includes(kind))return text;
+    const explicit=text.match(/^BAB\s+(VIII|VII|VI|IV|III|II|V|I|[1-8])\b/i);
+    const roman=['','I','II','III','IV','V','VI','VII','VIII'];
+    if(explicit){chapterCounters.set(numId,/^\d+$/.test(explicit[1])?Number(explicit[1]):roman.indexOf(explicit[1].toUpperCase()));return text;}
+    if(!chapterTitle.test(text.replace(/\s+/g,' ').trim()))return text;
+    const start=Number(val(child(override,'startOverride'))||val(child(def,'start'))||1);
+    const index=(chapterCounters.get(numId)??(start-1))+1;
+    chapterCounters.set(numId,index);
+    if(index<1||index>8)return text;
+    return 'BAB '+(kind==='decimal'?index:roman[index])+' '+text;
+  };
+
   const tableWarnings: string[] = [];
   const mathNamespace = 'http://schemas.openxmlformats.org/officeDocument/2006/math';
   const readMath = (node: Element): string => {
@@ -171,7 +217,7 @@ export async function extractDocxSource(file: File): Promise<{
       const instructions=Array.from(el.getElementsByTagNameNS(NS,'instrText')).map(n=>n.textContent||'').join(' ');
       if(/^(?:TOC|TableofContents|DaftarIsi)\s*\d*$/i.test(tocStyle)||/\b(?:TOC|PAGEREF)\b/i.test(instructions))return;
       if(converted&&noteParagraphs.has(el)){layout.push({text:runText(el),noteId:noteParagraphs.get(el)});return;}
-      const t=paragraphBlock(el);
+      const t=chapterLabel(el,paragraphBlock(el));
       if(t){
        blocks.push(t);
        const style=el.getElementsByTagNameNS(NS,'pStyle')[0]?.getAttributeNS(NS,'val')||'';
@@ -203,7 +249,8 @@ export async function extractDocxSource(file: File): Promise<{
     }
     if(el.localName==='sdt'){
       const gallery=el.getElementsByTagNameNS(NS,'docPartGallery')[0]?.getAttributeNS(NS,'val')||'';
-      if(/table of contents|daftar isi/i.test(gallery))return;
+      const field=Array.from(el.getElementsByTagNameNS(NS,'instrText')).map(n=>n.textContent||'').join(' ');
+      if(/table of contents|daftar isi/i.test(gallery)||/\bTOC\b/i.test(field))return;
     }
     if(['sdt','sdtContent','customXml','ins'].includes(el.localName))Array.from(el.children).forEach(walkBody);
   };

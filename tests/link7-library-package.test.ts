@@ -2,9 +2,9 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {libraryIdentity,planLibrarySections} from '../src/journalConverter/utils/libraryPackage';
 import {articleOutputPlan,matchesArticleOutputs} from '../src/journalConverter/utils/outputMode';
-const meta={nama:'Priyangga Eka Saputra',nim:'22382041014',prodi:'Hukum Ekonomi Syariah',judul:'Judul',email:''};
+const meta={nama:'Mahasiswa Contoh',nim:'12345678901',prodi:'Hukum Ekonomi Syariah',judul:'Judul',email:''};
 test('library names and independent output mode',()=>{
- assert.equal(libraryIdentity(meta).folder,'PRIYANGGA_EKA_SAPUTRA_22382041014_HES');
+ assert.equal(libraryIdentity(meta).folder,'MAHASISWA_CONTOH_12345678901_HES');
  assert.throws(()=>libraryIdentity({...meta,nim:''}));
  assert.throws(()=>libraryIdentity({...meta,prodi:'Tidak diketahui'}));
  assert.equal(articleOutputPlan('zip-split').zip,true);
@@ -17,6 +17,6 @@ test('split physical pages, no lost pages or fabricated missing chapters',()=>{
  const plan=planLibrarySections(pages,meta,pages.length);
  assert.equal(plan.sections.length,16);
  assert.equal(plan.sections.reduce((n,s)=>n+s.pageCount,0),pages.length);
- assert.equal(plan.sections.find(s=>s.key==='BAB_I')?.filename,'PRIYANGGA_EKA_SAPUTRA_22382041014_BAB_I_HES.pdf');
+ assert.equal(plan.sections.find(s=>s.key==='BAB_I')?.filename,'MAHASISWA_CONTOH_12345678901_BAB_I_HES.pdf');
  assert.throws(()=>planLibrarySections(pages.slice(0,5),meta,5));
 });

@@ -1,10 +1,12 @@
-import React,{useEffect,useRef} from 'react';
+import React,{useEffect,useRef,useState} from 'react';
 import {createPortal} from 'react-dom';
 import {BookOpen,FileText,FileArchive,FileSearch,PenLine,Sparkles} from 'lucide-react';
 import './ArticleProcessingBanner.css';
 type Props={message:string;percent?:number;phase?:'article'|'download';detail?:string;scrollIntoView?:boolean};
 export function ArticleProcessingBanner({message,percent,phase='article',detail,scrollIntoView=false}:Props){
  const ref=useRef<HTMLElement>(null);
+ const [deskUnavailable,setDeskUnavailable]=useState(false);
+ const assetBase=import.meta.env.BASE_URL+'assets/link7/';
  // Keep the portal inside the tool overlay so browser fullscreen mode also works.
  const host=typeof document==='undefined'?null:document.querySelector('.zain-tool-overlay')||document.fullscreenElement||document.body;
  useEffect(()=>{
@@ -25,7 +27,12 @@ export function ArticleProcessingBanner({message,percent,phase='article',detail,
    <div className="zain-processing-rule"/>
    <p>Pusat layanan akademik &amp; percetakan digital.</p>
    <span className="zain-processing-note">Layanan akademik · Percetakan · Dokumen digital</span>
-   <div className="zain-processing-art" aria-hidden="true">
+   {phase==='article'&&!deskUnavailable?<div className="zain-processing-desk" aria-hidden="true">
+    <picture>
+     <source media="(prefers-reduced-motion: reduce)" srcSet={assetBase+'zain-academic-desk-poster.jpg'}/>
+     <img src={assetBase+'zain-desk-loop.webp'} alt="" width={308} height={191} decoding="async" onError={()=>setDeskUnavailable(true)}/>
+    </picture>
+   </div>:<div className="zain-processing-art" aria-hidden="true">
     <div className="zain-processing-orbit zain-processing-orbit-one"/>
     <div className="zain-processing-orbit zain-processing-orbit-two"/>
     <div className="zain-processing-visual zain-processing-visual-book"><BookOpen size={28}/></div>
@@ -39,7 +46,7 @@ export function ArticleProcessingBanner({message,percent,phase='article',detail,
     </div>
     <Sparkles className="zain-processing-star zain-processing-star-one" size={17}/>
     <Sparkles className="zain-processing-star zain-processing-star-two" size={14}/>
-   </div>
+   </div>}
   </div>
   <div className="zain-processing-panel">
    <div className="zain-processing-shine" aria-hidden="true"/>

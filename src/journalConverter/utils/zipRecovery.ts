@@ -11,3 +11,13 @@ export async function recoverZip<T>(attempt:(index:number)=>Promise<T>, beforeRe
   catch(error){if(index>=maxRetries||!isRecoverableZipError(error))throw error;await beforeRetry(error,index+1);}
  }
 }
+
+// Wait only for a transient backend failure; keep the completed article and blobs in the current session.
+export async function waitForBackendRecovery(check:()=>Promise<boolean>,sleep:(ms:number)=>Promise<void>,timeoutMs=90000,now=()=>Date.now()):Promise<void>{
+ const deadline=now()+timeoutMs;let delay=1500;
+ while(now()<deadline){
+  try{if(await check())return;}catch{}
+  await sleep(Math.min(delay,Math.max(0,deadline-now())));delay=Math.min(5000,delay*2);
+ }
+ throw Error('Server belum siap kembali. Artikel dan berkas yang sudah selesai tetap tersedia pada sesi ini.');
+}

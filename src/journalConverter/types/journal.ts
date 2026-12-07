@@ -44,6 +44,7 @@ export interface JournalArticle {
   bibliographyMode?: 'footnotes';
   qualityEdits?:string[];
   translationEngine?: 'source'|'gemini'|'fallback';
+  abstractEnglishFallback?: boolean;
   footnotes: FootnoteItem[];
   selectedModel?: string;
   detectedMethodType?: 'kualitatif' | 'kuantitatif' | 'pustaka' | 'rnd' | 'campuran';

@@ -18,5 +18,6 @@ export function exportReadiness(article:JournalArticle,requireEnglish=true){
  }
  if(!article.abstract.abstrakIndo?.trim()||!article.abstract.keywordsIndo?.length)warnings.push('Abstrak Indonesia atau kata kunci belum lengkap.');
  if(requireEnglish&&(!article.abstract.abstrakEnglish?.trim()||!article.abstract.keywordsEnglish?.length))warnings.push('Abstract atau Keywords Inggris belum lengkap.');
+ if(requireEnglish&&article.abstractEnglishFallback&&article.abstract.abstrakEnglish?.trim()===article.abstract.abstrakIndo?.trim())warnings.push('Abstract Inggris masih memakai teks Indonesia; terjemahkan sebelum publikasi.');
  return {draft:warnings.length>0,warnings};
 }

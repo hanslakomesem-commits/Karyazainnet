@@ -5,7 +5,7 @@ import {exportReadiness} from './utils/exportReadiness';
 import {sanitizePublicServiceText} from './utils/publicCopy';
 import {syncArticleReferences} from './utils/referenceSync';
 import {articleOutputPlan,matchesArticleOutputs,dispatchArticleOutputs,type DownloadAsset,type ArticleOutputMode} from './utils/outputMode';
-import {recoverZip} from './utils/zipRecovery';
+import {recoverZip,waitForBackendRecovery} from './utils/zipRecovery';
 import {buildLink7LocalFallback,missingArticleSections} from './utils/link7LocalFallback';
 import React, { useState, useRef, useEffect } from 'react';
 import { Header } from './components/Header';
@@ -443,7 +443,16 @@ export default function App({ onGenerationStarted, onArticleComplete, onDownload
         if((error as any)?.zipPacking)lightCompression=true;
         setWordPairMessage(`Optimasi otomatis ZIP (${index}/2): ${lightCompression?'kompresi ringan':'memulihkan komponen yang gagal'}. Artikel dan file yang sudah selesai tetap digunakan.`);
         setZipMessage('Tidak perlu menekan tombol ulang. Pemulihan otomatis berjalan...');
-        await new Promise(resolve=>setTimeout(resolve,index*2500));
+        if((error as any)?.zipPacking)await new Promise(resolve=>setTimeout(resolve,index*1500));
+        else {
+          setZipMessage('Menunggu layanan pemrosesan kembali siap; artikel tidak disusun ulang...');
+          await waitForBackendRecovery(async()=>{
+            const response=await fetch('/api/journal7/health',{cache:'no-store',signal:AbortSignal.timeout(5000)});
+            if(!response.ok)return false;
+            const status=await response.json();return status?.status==='ok'&&status?.resourceBusy!==true;
+          },ms=>new Promise(resolve=>setTimeout(resolve,ms)));
+          await new Promise(resolve=>setTimeout(resolve,index*2000));
+        }
         await ensureCurrent();
       });
     } catch (err: any) {
@@ -515,9 +524,9 @@ export default function App({ onGenerationStarted, onArticleComplete, onDownload
     zipReadyAssets.current = null;
     setWordPairPhase('idle');
     setDownloadRequested('');setDownloadConfirmed(false);setConfirmError('');
-    if(plan.thesisPdf&&original)startThesisPdfInParallel(original);
+    if(plan.thesisPdf&&original){thesisPdfJob.current=null;setThesisPdfStatus({status:'idle',message:'PDF skripsi disiapkan setelah penyusunan artikel.'});}
     else {thesisPdfJob.current=null;setThesisPdfStatus({status:'skipped',message:'Mode artikel Word saja — konversi PDF skripsi tidak diperlukan.'});}
-    setZipMessage(plan.zip?(libraryPackage?'PDF skripsi disiapkan bersama artikel; folder CD dan PERPUS akan dikemas setelah siap.':'PDF skripsi disiapkan bersama artikel; ZIP lima file akan diunduh setelah siap.'):(includeCover?'Artikel Word dan Cover CD disiapkan sebagai dua file DOCX terpisah.':'Hanya artikel Word (.docx) yang akan dibuat dan diunduh.'));
+    setZipMessage(plan.zip?(libraryPackage?'PDF skripsi dan artikel disiapkan berurutan; folder CD dan PERPUS dikemas setelah siap.':'PDF skripsi dan artikel disiapkan berurutan; ZIP lima file diunduh setelah siap.'):(includeCover?'Artikel Word dan Cover CD disiapkan sebagai dua file DOCX terpisah.':'Hanya artikel Word (.docx) yang akan dibuat dan diunduh.'));
     setIsLoading(true);
     setErrorMsg(null);
 
@@ -633,8 +642,9 @@ export default function App({ onGenerationStarted, onArticleComplete, onDownload
     invalidateExport();
     setSourceThesis(prev => ({ ...prev, word: file }));
     zipReadyAssets.current = null;
-    startThesisPdfInParallel(file);
-    setZipMessage(`${file.name} diterima. Konversi PDF skripsi dimulai di latar belakang.`);
+    thesisPdfJob.current=null;
+    setThesisPdfStatus({status:'idle',message:'PDF skripsi akan disiapkan saat membuat paket.'});
+    setZipMessage(`${file.name} diterima. Konversi dimulai saat membuat paket.`);
   };
 
   // Optional fallback when Chrome blocks the automatic ZIP download.

@@ -116,6 +116,11 @@ export async function buildLink7LocalFallback(input:SkripsiInput,options:{academ
  }
  const applyTranslation=(a:JournalArticle)=>{
   if(translation){a.abstract.abstrakEnglish=translation.abstractEn;a.abstract.keywordsEnglish=translation.keywordsEn;}
+  else if(!options.allowMissingEnglish&&!a.abstract.abstrakEnglish?.trim()&&a.abstract.abstrakIndo?.trim()){
+   a.abstract.abstrakEnglish=a.abstract.abstrakIndo;
+   a.abstract.keywordsEnglish=[...(a.abstract.keywordsIndo||[])];
+   a.abstractEnglishFallback=true;
+  }
   if(nativeItalics){
    const selected = [a.pendahuluan,a.metode,a.hasil,a.pembahasan,a.kesimpulan].flatMap(value=>value.split(/\n\s*\n/));
    a.sourceItalicRanges = Object.fromEntries(selected.flatMap(value=>{
@@ -171,7 +176,8 @@ export async function buildLink7LocalFallback(input:SkripsiInput,options:{academ
  const missing=missingArticleSections(article);
  if(!article.abstract.abstrakIndo?.trim())warnings.push('Abstrak Indonesia belum dapat dipulihkan dari sumber. Draf artikel tetap tersedia; isi abstrak asli melalui editor sebelum publikasi.');
  if(missing.length)warnings.push('Bagian sumber belum lengkap: '+missing.join(', ')+'. Lengkapi dari skripsi asli di pratinjau sebelum mengunduh.');
- if(!article.abstract.abstrakEnglish?.trim()&&!options.allowMissingEnglish){article.abstract.abstrakEnglish='';article.abstract.keywordsEnglish=[];warnings.push('Penerjemah cadangan belum menghasilkan Abstract Inggris. Artikel tetap dapat diunduh tanpa Abstract dan Keywords Inggris. Lengkapi sebelum publikasi jika diwajibkan jurnal.');}
+ if(article.abstractEnglishFallback)warnings.push('Abstract Inggris dan Keywords sementara memakai teks Indonesia karena penerjemahan belum berhasil. Artikel tetap dapat diunduh; terjemahkan sebelum publikasi.');
+ if(!article.abstract.abstrakEnglish?.trim()&&!options.allowMissingEnglish)warnings.push('Abstract Inggris dan abstrak sumber belum tersedia. Artikel tetap dapat diunduh; lengkapi sebelum publikasi.');
  if(!article.abstract.keywordsIndo?.length||(!!article.abstract.abstrakEnglish?.trim()&&!article.abstract.keywordsEnglish?.length))warnings.push('Kata kunci yang tidak tersedia pada sumber harus dilengkapi manual.');
  if(/\[\^\d+\]/.test([article.abstract.abstrakIndo,article.abstract.abstrakEnglish,...article.daftarPustaka].join('\n')))throw Error('Footnote pada abstrak/daftar pustaka memerlukan penanganan native Link 6; jangan ekspor dengan posisi yang hilang.');
  validateLocalMarkers(body,article.footnotes);
@@ -182,6 +188,7 @@ export async function buildLink7LocalFallback(input:SkripsiInput,options:{academ
   missing.length>0 || !input.originalFile?.name.toLowerCase().endsWith('.docx') ||
   Object.keys(sourceFootnotes).length>0 || article.footnotes.length>0 || input.footnoteStyle!=='apa' ||
   !article.abstract.abstrakIndo?.trim() || !article.abstract.keywordsIndo?.length ||
+  article.abstractEnglishFallback===true ||
   (!options.allowMissingEnglish && (!article.abstract.abstrakEnglish?.trim() || !article.abstract.keywordsEnglish?.length)) ||
   result.warnings.some(w=>/^(?:DRAF ABSTRAK|Hasil dan Pembahasan dipisahkan|Metode perlu diperiksa|Fokus temuan belum|Pembahasan:)/.test(w));
  const consolidated=[...new Set([...warnings,...result.warnings])].filter(w=>!(missing.includes('pembahasan')&&/^(?:Bagian PEMBAHASAN tidak tersedia|Heading PEMBAHASAN tidak ditemukan)/.test(w)));

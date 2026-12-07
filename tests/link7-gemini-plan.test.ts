@@ -114,3 +114,10 @@ test('V12 draft Word export retains native note and generated bibliography from 
  assert.equal(review.draft,true);assert.ok(review.warnings.some(w=>/catatan kaki/i.test(w)));
  await assert.rejects(buildJournalDocx(missing),/catatan kaki/i);
 });
+
+test('failed English translation uses Indonesian source in English slot and flags draft; Indonesian-only template is unchanged',async()=>{
+ const fixture={...input('Pembahasan'),rawText:['ABSTRAK','Penelitian ini menggunakan sampel 12 peserta untuk menilai kegiatan literasi di kelas.','Kata Kunci: literasi',raw('Pembahasan')].join('\n\n')};
+ const a=await buildLink7LocalFallback(fixture,{geminiTranslate:async()=>{throw Error('timeout')},translate:async()=>{throw Error('unavailable')}});
+ assert.ok(a.article.abstract.abstrakIndo.trim());assert.equal(a.article.abstract.abstrakEnglish,a.article.abstract.abstrakIndo);assert.deepEqual(a.article.abstract.keywordsEnglish,a.article.abstract.keywordsIndo);assert.equal(a.article.abstractEnglishFallback,true);assert.equal(exportReadiness(a.article,true).draft,true);
+ const b=await buildLink7LocalFallback(fixture,{allowMissingEnglish:true});assert.notEqual(b.article.abstractEnglishFallback,true);
+});

@@ -230,7 +230,7 @@ export async function buildFiveFileBundle(
   let blob:Blob;
   try {
     blob = await zip.generateAsync(
-      { type:'blob',compression:prepared?.lightCompression?'STORE':'DEFLATE',compressionOptions:{level:5},streamFiles:true },
+      { type:'blob',compression:prepared?.includeLibrary||prepared?.lightCompression?'STORE':'DEFLATE',compressionOptions:{level:3},streamFiles:true },
       state=>onProgress?.(`Mengemas ZIP${prepared?.lightCompression?' (mode ringan)':''}: ${Math.round(state.percent)}%`),
     );
     if(blob.size<1000)throw Error('ZIP gagal terbentuk atau kosong.');

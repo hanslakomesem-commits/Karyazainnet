@@ -1,3 +1,4 @@
+import {tryAcquire} from './server/journal7/resourceGate';
 import {validateAbstractTranslation} from './src/journalConverter/utils/localAbstractTranslation';
 process.env.DISABLE_HMR = 'true';
 import 'dotenv/config';
@@ -1968,13 +1969,11 @@ app.post('/api/convert-pdf-to-jpg', async (req, res) => {
 
 // API: Ultra-fast server-side PDF page text extraction without heavy canvas rendering
 // Limit concurrent extraction on the memory-constrained Render instance.
-let pdfTextExtractionBusy = false;
 app.post('/api/extract-pdf-text', async (req, res) => {
-  if (pdfTextExtractionBusy) return res.status(503).json({error:'Server sedang membaca PDF lain. Coba kembali.'});
   const {fileBase64} = req.body || {};
   if (typeof fileBase64 !== 'string' || !fileBase64) return res.status(400).json({error:'fileBase64 diperlukan'});
   if (fileBase64.length > 28 * 1024 * 1024) return res.status(413).json({error:'PDF terlalu besar untuk server cadangan'});
-  pdfTextExtractionBusy=true;
+  const release=tryAcquire();if(!release){res.set('Retry-After','5');return res.status(503).json({error:'Server sedang membaca dokumen lain. Coba kembali.'});}
   let dir: string | undefined;
   try {
     const {tmpdir}=await import('node:os');
@@ -2003,7 +2002,7 @@ app.post('/api/extract-pdf-text', async (req, res) => {
     if(!res.headersSent)return res.status(500).json({error:'Ekstraksi PDF gagal: '+String(error?.message||error).slice(0,300)});
   }finally{
     try{if(dir)await fs.promises.rm(dir,{recursive:true,force:true});}catch{}
-    pdfTextExtractionBusy=false;
+    release();
   }
 });
 

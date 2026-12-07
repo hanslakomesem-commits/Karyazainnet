@@ -1,3 +1,4 @@
+import {tryAcquire,resourceBusy} from './resourceGate';
 import {validateAbstractTranslation} from '../../src/journalConverter/utils/localAbstractTranslation';
 import {offlineTranslationInstalled,translateOffline} from './offlineTranslation';
 import { repairGeneratedBody } from '../../src/lib/articleStructureGuard';
@@ -23,7 +24,6 @@ import { isSuspiciousFilenameTitle, isValidThesisTitle, extractMetadataFromSkrip
 
 // Link 7: keep PDF parsing outside the Node heap. Poppler is installed in Dockerfile.
 const extractExec = promisify(execFile);
-let activeThesisUpload = false;
 async function extractPdfText(inputPath: string): Promise<string> {
   const {stdout}=await extractExec('pdftotext',['-layout','-enc','UTF-8',inputPath,'-'],{
     timeout:45000,maxBuffer:8*1024*1024,encoding:'utf8'
@@ -287,43 +287,27 @@ async function generateContentWithFallback(params: {
 // Convert an uploaded original DOCX into a real PDF using LibreOffice.
 // Files live in an isolated temp directory and are always deleted afterward.
 const zipPdfExecFile = promisify(execFile);
-const zipPdfUpload = multer({ storage: multer.memoryStorage(), limits: { fileSize: 25 * 1024 * 1024, files: 1 } });
-let activeZipPdfConversion = 0;
+const wordUpload=async(req:express.Request,res:express.Response,dir:string,name:string)=>{
+ const upload=multer({storage:multer.diskStorage({destination:dir,filename:(_req,_file,cb)=>cb(null,name)}),limits:{fileSize:25*1024*1024,files:1,fields:4,parts:5}});
+ await new Promise<void>((resolve,reject)=>upload.single('file')(req,res,(err:any)=>err?reject(err):resolve()));
+};
+const validFile=async(file:string,minSize:number,signature:Buffer)=>{const handle=await fsPromises.open(file,'r');try{const stat=await handle.stat();const bytes=Buffer.alloc(signature.length);await handle.read(bytes,0,bytes.length,0);return stat.size>=minSize&&bytes.equals(signature);}finally{await handle.close();}};
+const sendFile=async(res:express.Response,file:string)=>new Promise<void>((resolve,reject)=>res.sendFile(file,err=>err?reject(err):resolve()));
 const zipPdfUsage = new Map<string, { count: number; expires: number }>();
 
-router.post('/docx-to-pdf', (req, res) => {
-  zipPdfUpload.single('file')(req, res, async (uploadErr: any) => {
-    if (uploadErr) return res.status(413).json({ error: 'File Word terlalu besar (maksimal 25 MB) atau unggahan tidak valid.' });
-    const file = req.file;
-    if (!file || !/\.docx$/i.test(file.originalname) || file.buffer.length < 200 ||
-        file.buffer[0] !== 0x50 || file.buffer[1] !== 0x4b ||
-        file.buffer[2] !== 0x03 || file.buffer[3] !== 0x04) {
-      return res.status(400).json({ error: 'Unggah file Word .docx asli, bukan file yang diubah ekstensinya.' });
-    }
-    const ip = String(req.ip || 'unknown');
-    const now = Date.now();
-    // Opportunistic expiry cleanup avoids an unbounded map on public endpoints.
-    if (zipPdfUsage.size > 2000) {
-      for (const [key, item] of zipPdfUsage) if (item.expires <= now) zipPdfUsage.delete(key);
-    }
-    const record = zipPdfUsage.get(ip);
-    const usage = record && record.expires > now ? record : { count: 0, expires: now + 15 * 60_000 };
-    if (usage.count >= 20) {
-      return res.status(429).json({ error: 'Batas konversi tercapai. Coba lagi nanti.' });
-    }
-    if (activeZipPdfConversion >= 1 || activeThesisUpload) {
-      return res.status(429).json({ error: 'Konverter PDF sedang digunakan. Ulangi beberapa saat lagi.' });
-    }
-    usage.count++;
-    zipPdfUsage.set(ip, usage);
-    activeZipPdfConversion++;
-    let dir: string | null = null;
-    try {
-      dir = await fsPromises.mkdtemp(path.join(os.tmpdir(), 'zainnet-word-to-pdf-'));
-      const inputPath = path.join(dir, 'document.docx');
-      let outputPath = path.join(dir, 'document.pdf');
-      const profile = path.join(dir, 'lo-user-profile');
-      await fsPromises.writeFile(inputPath, file.buffer, { flag: 'wx' });
+router.post('/docx-to-pdf', async (req,res)=>{
+ const release=tryAcquire();if(!release){res.set('Retry-After','5');return res.status(429).json({error:'Konverter sedang digunakan. Coba kembali.'});}
+ let dir:string|undefined;
+ try{
+  const ip=String(req.ip||'unknown'),now=Date.now();
+  if(zipPdfUsage.size>2000)for(const [key,item] of zipPdfUsage)if(item.expires<=now)zipPdfUsage.delete(key);
+  const record=zipPdfUsage.get(ip),usage=record&&record.expires>now?record:{count:0,expires:now+15*60_000};
+  if(usage.count>=20)return res.status(429).json({error:'Batas konversi tercapai. Coba lagi nanti.'});
+  dir=await fsPromises.mkdtemp(path.join(os.tmpdir(),'zainnet-word-to-pdf-'));
+  try{await wordUpload(req,res,dir,'document.docx');}catch{return res.status(413).json({error:'File Word terlalu besar (maksimal 25 MB) atau unggahan tidak valid.'});}
+  const inputPath=path.join(dir,'document.docx');let outputPath=path.join(dir,'document.pdf');const profile=path.join(dir,'lo-user-profile');
+  if(!req.file||!/\.docx$/i.test(req.file.originalname)||!await validFile(inputPath,200,Buffer.from([0x50,0x4b,0x03,0x04])))return res.status(400).json({error:'Unggah file Word .docx asli.'});
+  usage.count++;zipPdfUsage.set(ip,usage);
       // ZAINNET_LINK7_AUTOHEAL_DOCX_PDF_20261111
       // Never touch the uploaded Word. Only convert the temporary repaired copy.
       let conversionInput = inputPath;
@@ -351,27 +335,13 @@ router.post('/docx-to-pdf', (req, res) => {
         '--headless', '--nologo', '--nodefault', '--nofirststartwizard',
         '--convert-to', 'pdf:writer_pdf_Export', '--outdir', dir, conversionInput,
       ], { timeout: 115_000, maxBuffer: 512 * 1024, killSignal: 'SIGKILL' });
-      const pdf = await fsPromises.readFile(outputPath);
-      if (pdf.length < 500 || pdf.subarray(0, 5).toString('ascii') !== '%PDF-') {
-        throw new Error('LibreOffice tidak menghasilkan PDF valid.');
-      }
-      res.setHeader('X-Zainnet-AutoFixed', String(autoFixedCount));
-      res.setHeader('Content-Type', 'application/pdf');
-      res.setHeader('Cache-Control', 'no-store, private');
-      res.setHeader('X-Content-Type-Options', 'nosniff');
-      return res.send(pdf);
-    } catch (err: any) {
-      console.error('[ZAIN.NET Link7 DOCX→PDF]', err?.message || err);
-      if (!res.headersSent) {
-        return res.status(503).json({ error: 'Konversi Word ke PDF gagal di Render: ' + String(err?.message || 'periksa LibreOffice').slice(0, 180) });
-      }
-    } finally {
-      activeZipPdfConversion = Math.max(0, activeZipPdfConversion - 1);
-      if (dir) await fsPromises.rm(dir, { recursive: true, force: true }).catch(() => {});
-    }
-  });
-});
 
+  if(!await validFile(outputPath,500,Buffer.from('%PDF-')))throw Error('Konversi tidak menghasilkan PDF valid.');
+  res.setHeader('X-Zainnet-AutoFixed',String(autoFixedCount));res.setHeader('Content-Type','application/pdf');res.setHeader('Cache-Control','no-store, private');res.setHeader('X-Content-Type-Options','nosniff');
+  await sendFile(res,outputPath);
+ }catch(err:any){console.error('[Link7 PDF]',err?.message);if(!res.headersSent&&!res.destroyed)return res.status(503).json({error:'Konversi Word ke PDF gagal. '+String(err?.message||'').slice(0,180)});}
+ finally{try{if(dir)await fsPromises.rm(dir,{recursive:true,force:true});}catch{}release();}
+});
 
 // ZAINNET_LINK7_DUA_MODE_TEMPLATE_V1
 // Save browser-formatted master-journal DOCX through server LibreOffice.
@@ -382,68 +352,37 @@ router.get('/additional-template-support', (_req,res)=> {
  res.set('Cache-Control','no-store');
  return res.json({version:'six-20261130',ids});
 });
-router.post('/normalize-template', (req, res) => {
-  zipPdfUpload.single('file')(req, res, async (uploadErr: any) => {
-    if (uploadErr) return res.status(413).json({ error: 'Dokumen template maksimal 25 MB.' });
-    const templateId = String(req.body?.template_id || '');
-    if (!findJournalMaster(templateId)) return res.status(400).json({ error: 'Master jurnal tidak dikenal.' });
-    const file = req.file;
-    if (!file || !/\.docx$/i.test(file.originalname) || file.buffer.length < 1024 ||
-      file.buffer[0] !== 0x50 || file.buffer[1] !== 0x4b || file.buffer[2] !== 0x03 || file.buffer[3] !== 0x04) {
-      return res.status(400).json({ error: 'DOCX sementara tidak valid.' });
-    }
-    const ip = String(req.ip || 'unknown');
-    const now = Date.now();
-    const recent = zipPdfUsage.get(ip);
-    const usage = recent && recent.expires > now ? recent : { count: 0, expires: now + 15 * 60_000 };
-    if (usage.count >= 20 || activeZipPdfConversion >= 1 || activeThesisUpload) {
-      return res.status(429).json({ error: 'Konverter sibuk atau kuota sementara terpenuhi. Coba kembali.' });
-    }
-    usage.count++;
-    zipPdfUsage.set(ip, usage);
-    activeZipPdfConversion++;
-    let dir: string | null = null;
-    try {
-      dir = await fsPromises.mkdtemp(path.join(os.tmpdir(), 'zainnet-template-final-'));
-      const src = path.join(dir, 'article_draft.docx');
-      const out = path.join(dir, 'final');
-      await fsPromises.mkdir(out);
-      await fsPromises.writeFile(src, file.buffer, { flag: 'wx' });
-      await zipPdfExecFile(process.env.LIBREOFFICE_BIN || 'libreoffice', [
-        '-env:UserInstallation=file://' + path.join(dir, 'profile'),
-        '--headless', '--nologo', '--nodefault', '--nofirststartwizard',
-        '--convert-to', 'docx:Office Open XML Text', '--outdir', out, src,
-      ], { timeout: 110_000, maxBuffer: 512 * 1024, killSignal: 'SIGKILL' });
-      const result = await fsPromises.readFile(path.join(out, 'article_draft.docx'));
-      if (result.length < 1024 || result[0] !== 0x50 || result[1] !== 0x4b) {
-        throw new Error('LibreOffice tidak menghasilkan DOCX normal.');
-      }
-      res.setHeader('Content-Type', 'application/vnd.openxmlformats-officedocument.wordprocessingml.document');
-      res.setHeader('Cache-Control', 'no-store, private');
-      res.setHeader('X-Content-Type-Options', 'nosniff');
-      return res.send(result);
-    } catch (error: any) {
-      console.error('[Link7 Journal Master Normalize]', error?.message || error);
-      if (!res.headersSent) return res.status(503).json({ error: 'Normalisasi jurnal gagal: ' + String(error?.message || error).slice(0, 160) });
-    } finally {
-      activeZipPdfConversion = Math.max(0, activeZipPdfConversion - 1);
-      if (dir) await fsPromises.rm(dir, { recursive: true, force: true }).catch(() => {});
-    }
-  });
+router.post('/normalize-template',async(req,res)=>{
+ const release=tryAcquire();if(!release){res.set('Retry-After','5');return res.status(429).json({error:'Konverter sedang digunakan. Coba kembali.'});}
+ let dir:string|undefined;
+ try{
+  const ip=String(req.ip||'unknown'),now=Date.now();const recent=zipPdfUsage.get(ip),usage=recent&&recent.expires>now?recent:{count:0,expires:now+15*60_000};
+  if(usage.count>=20)return res.status(429).json({error:'Kuota konversi sementara terpenuhi.'});
+  dir=await fsPromises.mkdtemp(path.join(os.tmpdir(),'zainnet-template-final-'));
+  try{await wordUpload(req,res,dir,'article_draft.docx');}catch{return res.status(413).json({error:'Dokumen template maksimal 25 MB.'});}
+  if(!findJournalMaster(String(req.body?.template_id||'')))return res.status(400).json({error:'Master jurnal tidak dikenal.'});
+  const src=path.join(dir,'article_draft.docx'),out=path.join(dir,'final');
+  if(!req.file||!/\.docx$/i.test(req.file.originalname)||!await validFile(src,1024,Buffer.from([0x50,0x4b,0x03,0x04])))return res.status(400).json({error:'DOCX sementara tidak valid.'});
+  usage.count++;zipPdfUsage.set(ip,usage);await fsPromises.mkdir(out);
+  await zipPdfExecFile(process.env.LIBREOFFICE_BIN||'libreoffice',['-env:UserInstallation=file://'+path.join(dir,'profile'),'--headless','--nologo','--nodefault','--nofirststartwizard','--convert-to','docx:Office Open XML Text','--outdir',out,src],{timeout:110000,maxBuffer:512*1024,killSignal:'SIGKILL'});
+  const result=path.join(out,'article_draft.docx');if(!await validFile(result,1024,Buffer.from([0x50,0x4b,0x03,0x04])))throw Error('Dokumen hasil normalisasi tidak valid.');
+  res.setHeader('Content-Type','application/vnd.openxmlformats-officedocument.wordprocessingml.document');res.setHeader('Cache-Control','no-store, private');res.setHeader('X-Content-Type-Options','nosniff');await sendFile(res,result);
+ }catch(err:any){console.error('[Link7 normalize]',err?.message);if(!res.headersSent&&!res.destroyed)return res.status(503).json({error:'Normalisasi jurnal gagal: '+String(err?.message||'').slice(0,160)});}
+ finally{try{if(dir)await fsPromises.rm(dir,{recursive:true,force:true});}catch{}release();}
 });
 
 // Health check endpoint
 router.get(['/health', '/api/health'], (req, res) => {
-  res.json({ status: 'ok', timestamp: new Date().toISOString() });
+  res.json({ status: 'ok', timestamp: new Date().toISOString(), resourceBusy:resourceBusy() });
 });
 
 // 1. File Upload Handler Endpoint (Extract text from PDF, DOCX, TXT)
 router.post(['/upload-skripsi', '/api/upload-skripsi'], async (req,res) => {
-  if(activeThesisUpload || activeZipPdfConversion>=1){
+  const release=tryAcquire();
+  if(!release){
     res.set('Retry-After','5');
     return res.status(503).json({error:'Server sedang membaca dokumen lain. Silakan coba kembali.'});
   }
-  activeThesisUpload=true;
   let dir:string|undefined;
   try{
     dir=await fsPromises.mkdtemp(path.join(os.tmpdir(),'zain-link7-upload-'));
@@ -474,7 +413,7 @@ router.post(['/upload-skripsi', '/api/upload-skripsi'], async (req,res) => {
     }
   }finally{
     if(dir)await fsPromises.rm(dir,{recursive:true,force:true}).catch(()=>{});
-    activeThesisUpload=false;
+    release();
   }
 });
 

@@ -1,3 +1,4 @@
+import {tryAcquire} from './resourceGate';
 import {spawn} from 'node:child_process';
 import path from 'node:path';
 import fs from 'node:fs';
@@ -13,6 +14,7 @@ export const offlineTranslationInstalled=()=>{
 export async function translateOffline(abstractId:string,keywordsId:string[]):Promise<{abstractEn:string;keywordsEn:string[]}>{
  if(!offlineTranslationInstalled())throw Error('Model penerjemah lokal belum terpasang.');
  if(busy)throw Object.assign(Error('Penerjemah lokal sedang memproses artikel lain.'),{status:503});
+ const release=tryAcquire();if(!release)throw Object.assign(Error('Layanan dokumen sedang sibuk; penerjemahan ditunda.'),{status:503});
  busy=true;
  try{
   return await new Promise((resolve,reject)=>{
@@ -37,5 +39,5 @@ export async function translateOffline(abstractId:string,keywordsId:string[]):Pr
    });
    child.stdin.end(JSON.stringify({abstractId,keywordsId}));
   });
- }finally{busy=false;}
+ }finally{busy=false;release();}
 }

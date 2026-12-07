@@ -42,11 +42,12 @@ export function planLibrarySections(pages:PageTextInfo[],metadata:JournalArticle
 }
 export async function appendLibraryPackage(zip:JSZip,thesisPdf:Blob,metadata:JournalArticle['metadata'],onProgress?:(s:string)=>void){
  const bytes=await thesisPdf.arrayBuffer();
- const count=(await PDFDocument.load(bytes)).getPageCount();
+ const count=await (async()=> (await PDFDocument.load(bytes)).getPageCount())();
  const {extractPdfText}=await import('../../pisahSkripsi/lib/pdfExtractor');
  const result=await extractPdfText(bytes,(n,total)=>onProgress?.('PERPUS: membaca halaman '+n+'/'+total),()=>onProgress?.('PERPUS: memakai pembaca PDF cadangan...'));
  try{
   const plan=planLibrarySections(result.pages,metadata,count);
+  if(result.pdfDoc){await result.pdfDoc.destroy();result.pdfDoc=null;}
   const files=await splitPdfSections(bytes,plan.sections,(n,total)=>onProgress?.('PERPUS: memisahkan bagian '+n+'/'+total),true);
   try{
    if(files.length!==plan.sections.length)throw Error('Jumlah file PERPUS tidak cocok.');

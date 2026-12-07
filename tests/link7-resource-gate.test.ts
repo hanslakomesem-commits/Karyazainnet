@@ -1,0 +1,2 @@
+import test from 'node:test';import assert from 'node:assert/strict';import {tryAcquire,resourceBusy} from '../server/journal7/resourceGate';
+test('all document conversions use exclusive reusable lease',()=>{const release=tryAcquire();assert.ok(release);assert.equal(resourceBusy(),true);assert.equal(tryAcquire(),null);release!();const next=tryAcquire();assert.ok(next);release!();assert.equal(resourceBusy(),true);next!();assert.equal(resourceBusy(),false);});

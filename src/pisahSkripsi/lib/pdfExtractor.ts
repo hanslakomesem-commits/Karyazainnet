@@ -88,6 +88,7 @@ export async function extractPdfText(
       }
 
       pages.push({ pageNumber, text, isOcr: false });
+      page.cleanup();
       onProgress?.(pageNumber, totalPages);
     }
     return { pages, pdfDoc };

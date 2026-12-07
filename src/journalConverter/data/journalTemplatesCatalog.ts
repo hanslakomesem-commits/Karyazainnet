@@ -10,7 +10,7 @@ export interface JournalMasterChoice {
   line?: number | string | null;
   titleMax?: number | null;
   abstractWords?: number[] | null;
-  abstractLanguage?: string;
+  abstractLanguage?: 'id-only'|'en-only'|'bilingual';
   note: string;
   hasMaster: boolean;
   bundleEntry?: string;
@@ -81,7 +81,7 @@ export const JOURNAL_MASTER_CATALOG: JournalMasterChoice[] = [
       150,
       250
     ],
-    "abstractLanguage": "bilingual",
+    "abstractLanguage": "en-only",
     "note": "PANYONARA: spasi persis 17 pt untuk isi, abstrak miring dengan indent 2 cm, maksimal 4 kata kunci.",
     "hasMaster": true
   },
@@ -98,7 +98,7 @@ export const JOURNAL_MASTER_CATALOG: JournalMasterChoice[] = [
       150,
       250
     ],
-    "abstractLanguage": "bilingual",
+    "abstractLanguage": "en-only",
     "note": "MABNY: template mengharuskan abstrak terstruktur (Purpose, Methodology, Findings, Implications, Originality). Jika artikel tidak terstruktur, penulis harus melengkapinya sendiri.",
     "hasMaster": true
   },
@@ -166,7 +166,7 @@ export const JOURNAL_MASTER_CATALOG: JournalMasterChoice[] = [
       150,
       250
     ],
-    "abstractLanguage": "bilingual",
+    "abstractLanguage": "en-only",
     "note": "GHANCARAN: sampel memiliki judul contoh di awal badan dan beberapa section; judul utama dipasang pada area artikel, judul sampel dihapus.",
     "hasMaster": true
   },
@@ -183,7 +183,7 @@ export const JOURNAL_MASTER_CATALOG: JournalMasterChoice[] = [
       200,
       250
     ],
-    "abstractLanguage": "bilingual",
+    "abstractLanguage": "id-only",
     "note": "Al-Huquq: abstrak dalam satu kolom, penulisan footnote dari sumber dipertahankan.",
     "hasMaster": true
   },
@@ -200,7 +200,7 @@ export const JOURNAL_MASTER_CATALOG: JournalMasterChoice[] = [
       150,
       250
     ],
-    "abstractLanguage": "bilingual",
+    "abstractLanguage": "en-only",
     "note": "SHAFIN: logo/kepala jurnal dan tabel ARTICLE INFO–ABSTRACT asli tetap dipertahankan.",
     "hasMaster": true
   },
@@ -251,7 +251,7 @@ export const JOURNAL_MASTER_CATALOG: JournalMasterChoice[] = [
       150,
       250
     ],
-    "abstractLanguage": "bilingual",
+    "abstractLanguage": "en-only",
     "note": "IQTISHADIA: templat asli menuliskan Cambria 11 pada isi, Garamond 13 pada judul.",
     "hasMaster": true
   },

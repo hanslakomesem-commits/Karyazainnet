@@ -99,3 +99,36 @@ test('Link 7 branded loading uses existing progress and export states, no fake t
  assert.match(app,/phase="download"/);assert.match(app,/wordOnly&&compression/);
  assert.match(app,/dua file terpisah/);
 });
+
+import {JOURNAL_MASTER_CATALOG} from '../src/journalConverter/data/journalTemplatesCatalog';
+import {assertRenderedAbstracts,assertTemplateAbstractPolicy,requiredAbstracts} from '../src/journalConverter/utils/templateAbstractPolicy';
+import {readFileSync as readPolicyFile} from 'node:fs';
+test('V15.4 all journal masters use actual mapped abstract language; English-only SHAFIN no longer blocked by missing Indonesian slot',()=>{
+ const rules=JSON.parse(readPolicyFile(new URL('../public/articleTemplates/rules.json',import.meta.url),'utf8'));
+ const english=['panyonara','mabny','ghancaran','shafin','iqtishadia','alibbaa','almanhaj'];
+ const indonesian=['alhuquq','rabbani'];
+ assert.equal(JOURNAL_MASTER_CATALOG.length,Object.keys(rules).length);
+ const a={abstrakIndo:'Penelitian ini mengkaji pencatatan keuangan dengan 12 informan.',abstrakEnglish:'This study examines financial accounting with 12 informants.'};
+ for(const j of JOURNAL_MASTER_CATALOG){
+  const expected=english.includes(j.id)?'en-only':indonesian.includes(j.id)?'id-only':'bilingual';
+  assert.equal(j.abstractLanguage,expected,j.id);
+  assert.doesNotThrow(()=>assertTemplateAbstractPolicy(expected,rules[j.id]),j.id);
+  const text=requiredAbstracts(expected).map(k=>a[k]).join(' ');
+  assert.doesNotThrow(()=>assertRenderedAbstracts(text,a,expected),j.id);
+  for(const missing of requiredAbstracts(expected)){
+   const broken=requiredAbstracts(expected).map(k=>k===missing?a[k].slice(0,-17):a[k]).join(' ');
+   assert.throws(()=>assertRenderedAbstracts(broken,a,expected),/lengkap tidak ditemukan/,j.id+' '+missing);
+  }
+ }
+ assert.throws(()=>assertTemplateAbstractPolicy('bilingual',rules.shafin),/tidak sinkron/);
+ assert.throws(()=>assertTemplateAbstractPolicy('en-only',{...rules.shafin,table:[]}),/tidak ditemukan/);
+ assert.throws(()=>assertRenderedAbstracts(a.abstrakEnglish.replace('12','13'),a,'en-only'),/Abstract Inggris/);
+});
+test('V15.4 no bypass of body tables and footnotes; validator and catalog use same language',()=>{
+ const service=readPolicyFile(new URL('../src/journalConverter/utils/journalTemplateService.ts',import.meta.url),'utf8');
+ assert.match(service,/assertRenderedAbstracts\(textOf\(doc.documentElement\),article.abstract,journal.abstractLanguage/);
+ assert.match(service,/assertTemplateAbstractPolicy\(selected.abstractLanguage/);
+ assert.match(service,/paragraf sumber hilang atau berubah/);
+ assert.match(service,/tabel sumber berubah atau hilang/);
+ assert.match(service,/jumlah catatan kaki berubah/);
+});

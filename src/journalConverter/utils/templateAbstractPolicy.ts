@@ -1,0 +1,29 @@
+import type {JournalAbstract} from '../types/journal';
+export type AbstractLanguage='id-only'|'en-only'|'bilingual';
+type Rule={id?:unknown;abstractLanguage?:unknown;fields?:Record<string,unknown>;table?:unknown[][];textboxes?:unknown[][]};
+export function requiredAbstracts(language:AbstractLanguage){
+ return language==='id-only'?['abstrakIndo'] as const:language==='en-only'?['abstrakEnglish'] as const:['abstrakIndo','abstrakEnglish'] as const;
+}
+// Verify the language declaration against mapped Word fields. The custom
+// RABBANI native table is filled by a dedicated renderer, not ordinary slots.
+export function mappedAbstractLanguage(rule:Rule):AbstractLanguage{
+ if(rule.id==='rabbani'&&rule.abstractLanguage==='id-only')return 'id-only';
+ const slots=[...Object.values(rule.fields||{}),...(rule.table||[]).map(a=>a.at(-1)),...(rule.textboxes||[]).map(a=>a.at(-1))].map(String);
+ const id=slots.some(s=>/^abstractId(?:Brackets)?$/.test(s));
+ const en=slots.some(s=>/^abstractEn(?:Label|Prefix)?$/.test(s));
+ if(!id&&!en)throw Error('Pemetaan abstrak master jurnal tidak ditemukan.');
+ return id&&en?'bilingual':id?'id-only':'en-only';
+}
+export function assertTemplateAbstractPolicy(language:AbstractLanguage,rule:Rule){
+ if(rule.abstractLanguage!==language||mappedAbstractLanguage(rule)!==language)throw Error('Konfigurasi bahasa abstrak jurnal tidak sinkron dengan master. Muat ulang website; jangan unduh template yang salah.');
+}
+export const normalizeTemplateText=(s:string)=>s.replace(/\[\^\d+\]/g,'').normalize('NFKC').replace(/[^\p{L}\p{N},.%+-]/gu,'').toLowerCase();
+export function assertRenderedAbstracts(text:string,abstract:Pick<JournalAbstract,'abstrakIndo'|'abstrakEnglish'>,language:AbstractLanguage){
+ const actual=normalizeTemplateText(text);
+ for(const key of requiredAbstracts(language)){
+  const expected=abstract[key]?.trim();
+  // Missing source translation retains the existing editable draft policy.
+  // Nonempty source text must survive completely, not merely its first sentence.
+  if(expected&&!actual.includes(normalizeTemplateText(expected)))throw Error('Validasi template: '+(key==='abstrakIndo'?'Abstrak Indonesia':'Abstract Inggris')+' lengkap tidak ditemukan; jangan unduh hasil terpotong.');
+ }
+}

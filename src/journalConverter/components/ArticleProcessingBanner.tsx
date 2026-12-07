@@ -1,14 +1,23 @@
 import React,{useEffect,useRef} from 'react';
+import {createPortal} from 'react-dom';
 import {BookOpen,FileText,FileArchive,FileSearch,PenLine,Sparkles} from 'lucide-react';
 import './ArticleProcessingBanner.css';
 type Props={message:string;percent?:number;phase?:'article'|'download';detail?:string;scrollIntoView?:boolean};
 export function ArticleProcessingBanner({message,percent,phase='article',detail,scrollIntoView=false}:Props){
  const ref=useRef<HTMLElement>(null);
+ // Keep the portal inside the tool overlay so browser fullscreen mode also works.
+ const host=typeof document==='undefined'?null:document.querySelector('.zain-tool-overlay')||document.fullscreenElement||document.body;
  useEffect(()=>{
-  if(scrollIntoView)ref.current?.scrollIntoView?.({block:'center',behavior:'auto'});
- },[scrollIntoView]);
+  const previous=document.activeElement as HTMLElement|null;
+  ref.current?.focus({preventScroll:true});
+  return ()=>{if(previous?.isConnected)previous.focus({preventScroll:true});};
+ },[]);
+ // scrollIntoView is retained for callers; full-screen positioning replaces scrolling.
+ void scrollIntoView;
  const progress=typeof percent==='number'&&Number.isFinite(percent)?Math.max(0,Math.min(100,percent)):undefined;
- return <section ref={ref} className="zain-processing" aria-label="Proses artikel ZAIN.NET" aria-busy="true">
+ const content=<div className="zain-processing-fullscreen" role="dialog" aria-modal="true" aria-label="Proses artikel ZAIN.NET">
+ <section ref={ref} tabIndex={-1} className="zain-processing" aria-label="Proses artikel ZAIN.NET" aria-busy="true"
+  onKeyDown={event=>{if(event.key==='Tab'){event.preventDefault();ref.current?.focus();}}}>
   <div className="zain-processing-ambient" aria-hidden="true"><i/><i/><i/></div>
   <div className="zain-processing-brand">
    <span className="zain-processing-kicker">▤ &nbsp; ACADEMIC &amp; DIGITAL SERVICES</span>
@@ -47,5 +56,7 @@ export function ArticleProcessingBanner({message,percent,phase='article',detail,
    </div>
    <p className="zain-processing-warning">Jangan tutup atau refresh halaman selama proses berlangsung.</p>
   </div>
- </section>;
+ </section>
+ </div>;
+ return host?createPortal(content,host):content;
 }

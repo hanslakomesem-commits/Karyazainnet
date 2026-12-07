@@ -707,7 +707,7 @@ export default function App({ onGenerationStarted, onArticleComplete, onDownload
   if (isDownloadingZip || wordPairPhase === 'preparing') {
     const compression = /^Mengemas ZIP: (\d+)%$/.exec(zipMessage);
     return (
-      <main className="min-h-screen bg-slate-100 px-3 sm:px-6 py-6 flex items-start justify-center font-sans">
+      <main aria-label="Penyiapan berkas artikel">
         <ArticleProcessingBanner phase="download" message={wordOnly?wordPairMessage:zipMessage} percent={!wordOnly&&compression?Number(compression[1]):undefined}
           detail={wordOnly?(wordWithCover?'Artikel Word + Cover CD Word — dua file terpisah':'Artikel Word (.docx)'):'Paket ZIP 5 file · '+Math.floor(zipElapsedSeconds/60)+' menit '+zipElapsedSeconds%60+' detik'}/>
       </main>

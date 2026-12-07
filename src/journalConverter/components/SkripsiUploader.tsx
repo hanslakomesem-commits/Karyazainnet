@@ -1064,7 +1064,7 @@ export const SkripsiUploader: React.FC<SkripsiUploaderProps> = ({
 
           </div>
 
-          {isLoading && <ArticleProcessingBanner scrollIntoView message={generationStatus?.message || 'Sedang membaca struktur skripsi...'} percent={generationStatus?.percent} detail={generationStatus?.stage ? 'Tahap '+generationStatus.stage+' dari 3' : undefined}/>}
+          {isLoading && <ArticleProcessingBanner scrollIntoView message={generationStatus?.message || 'Sedang membaca struktur skripsi...'} percent={generationStatus?.percent} detail={[generationStatus?.stage ? 'Tahap '+generationStatus.stage+' dari 3' : '',thesisPdfStatus?.message||''].filter(Boolean).join(' · ')||undefined}/>}
 
           {/* ZAINNET_LINK7_AUTO_ZIP_V2: visible beside the AI job; no fake percentages. */}
           {isLoading && thesisPdfStatus && (

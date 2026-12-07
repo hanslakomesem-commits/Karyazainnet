@@ -136,7 +136,7 @@ test('V15.4 no bypass of body tables and footnotes; validator and catalog use sa
 import {chooseDownloadableWord,collectQualityIssue,buildEditableRecoveryDraft} from '../src/journalConverter/utils/draftDownload';
 import {renderedAbstractWarnings} from '../src/journalConverter/utils/templateAbstractPolicy';
 test('Link 7 template mode keeps the composed master DOCX when LibreOffice normalization fails and never silently falls back to standard Word',()=>{
- const read=(p:string)=>readFileSync(new URL('../'+p,import.meta.url),'utf8');
+ const read=(p:string)=>readPolicyFile(new URL('../'+p,import.meta.url),'utf8');
  const service=read('src/journalConverter/utils/journalTemplateService.ts');
  const app=read('src/journalConverter/App.tsx');
  const engine=read('public/articleTemplates/js/docx-engine.js');

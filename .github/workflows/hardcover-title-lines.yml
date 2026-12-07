@@ -6,6 +6,7 @@ on:
       - 'public/hardcover-link2/**'
       - 'server/hardcoverCoverOcr/**'
       - 'tests/hardcover-title-lines.test.mjs'
+      - 'tests/hardcover-cd-word.test.mjs'
       - 'tests/hardcover-ocr-typography.test.mjs'
       - 'tests/hardcover-ocr-v5.test.mjs'
       - 'tests/hardcover-arabic-ocr.test.mjs'
@@ -15,6 +16,7 @@ on:
       - 'public/hardcover-link2/**'
       - 'server/hardcoverCoverOcr/**'
       - 'tests/hardcover-title-lines.test.mjs'
+      - 'tests/hardcover-cd-word.test.mjs'
       - 'tests/hardcover-ocr-typography.test.mjs'
       - 'tests/hardcover-ocr-v5.test.mjs'
       - 'tests/hardcover-arabic-ocr.test.mjs'
@@ -33,4 +35,5 @@ jobs:
       - run: npm ci --no-audit --no-fund
       - run: sudo apt-get update && sudo apt-get install -y fonts-liberation
       - run: node --test tests/hardcover-word-italic-image.test.mjs
+      - run: node --test tests/hardcover-cd-word.test.mjs
       - run: npm run build

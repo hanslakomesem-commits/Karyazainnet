@@ -1668,7 +1668,7 @@ export async function generatePDF(data,mm,mode='polos',customColor=null,customLo
  await ensureAssets();
  const c=validateCoverMode(mode,customColor);
  if(c.type==='coverartikel')return generateArticleCoverPDF(data);
- if(c.type==='covercd')return generateCoverCDPDF(data);
+ if(c.type==='covercd')fail('Cover CD menggunakan master Word (.docx), bukan PDF.');
  if(c.type==='dummybook')return generateDummyPDF(data,mm);
  if(c.type==='softips')return generateSoftIPSPDF(data,mm);
  if(c.type==='unira')return generateUniraPDF(data,mm);

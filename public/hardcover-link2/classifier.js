@@ -7,6 +7,7 @@ const MONTHS='JANUARI|FEBRUARI|MARET|APRIL|MEI|JUNI|JULI|AGUSTUS|SEPTEMBER|OKTOB
 export function canonicalUniversity(input){
  const value=compact(input);
  if(/^U\s*\.?I\s*\.?N\s*\.?\s*MADURA\s*\.?$/iu.test(value) || /^UIN\s*[-–]\s*MADURA$/iu.test(value)) return 'UNIVERSITAS ISLAM NEGERI MADURA';
+ if(/^UNIVERSITAS\s+NEGERI\s+ISLAM\s+MADURA$/iu.test(value))return 'UNIVERSITAS ISLAM NEGERI MADURA';
  return value;
 }
 /** V4.30: avoid truncating multi-line college names; no guessed institution tokens. */
@@ -86,7 +87,11 @@ export function campusIdentity(lines){
  return found[0]||{universitas:'',kota:'',score:-100,index:-1};
 }
 export function categorize(lines, hints=[]){
- const txt=lines.map(compact).filter(Boolean), warnings=[...hints];
+ const txt=lines.map(compact).filter(Boolean).flatMap(line=>{
+  // PDF text layers sometimes place the author and NIM in one row.
+  const m=line.match(/^((?:(?:OLEH|NAMA)\s*[:.]?\s*)?[\p{L}\p{M} .’'-]{2,100})\s+(N\s*\.?\s*[IP]\s*\.?\s*M\.?\s*[:.]?\s*\d{6,20})$/iu);
+  return m?[m[1].trim(),m[2]]:[line];
+ }), warnings=[...hints];
  const upper=txt.map(x=>x.toLocaleUpperCase('id-ID'));
  const findIndex=(re)=>upper.findIndex(s=>re.test(s));
  const getAfter=(index,re)=>{if(index<0)return '';const str=txt[index].replace(re,'').trim().replace(/^[:.\-–\s]+/u,'');return str||txt[index+1]||'';};

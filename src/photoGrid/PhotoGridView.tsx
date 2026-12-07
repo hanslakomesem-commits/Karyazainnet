@@ -64,6 +64,15 @@ export const PhotoGridView: React.FC<PhotoGridViewProps> = ({ onExportComplete }
   const uploadLock = useRef(false);
   const [uploadBusy, setUploadBusy] = useState(false);
   const [uploadStatus, setUploadStatus] = useState('');
+  const [uploadSeconds, setUploadSeconds] = useState(0);
+  const [pdfServerMode, setPdfServerMode] = useState(false);
+  useEffect(() => {
+    if (!uploadBusy) return;
+    const start = Date.now();
+    setUploadSeconds(0);
+    const timer = setInterval(() => setUploadSeconds(Math.floor((Date.now()-start)/1000)), 1000);
+    return () => clearInterval(timer);
+  }, [uploadBusy]);
   const [uploadErrors, setUploadErrors] = useState<string[]>([]);
   const [config, setConfig] = useState<GridConfig>(INITIAL_CONFIG);
   const [isGenerating, setIsGenerating] = useState(false);
@@ -159,7 +168,7 @@ export const PhotoGridView: React.FC<PhotoGridViewProps> = ({ onExportComplete }
       showToast(`Mengonversi ${pdfFiles.length} file PDF ke format JPG berkualitas tinggi...`, 'info');
       for (const pdfFile of pdfFiles) {
         try {
-          const convertedPages = await convertPdfToJpgPages(pdfFile, 0.94, 2.5, setUploadStatus);
+          const convertedPages = await convertPdfToJpgPages(pdfFile, 0.94, 2.5, setUploadStatus, pdfServerMode);
           for (const page of convertedPages) {
             const isStnk = !!page.isStnk || /stnk|etbpkp|tbpkp|samsat|swdkllj|pkb|pajak.*(motor|mobil)/i.test(pdfFile.name);
             const isKtp = !isStnk && (!!page.isKtp || /ktp|nik|e-ktp/i.test(pdfFile.name));
@@ -643,9 +652,11 @@ export const PhotoGridView: React.FC<PhotoGridViewProps> = ({ onExportComplete }
           photoCount={photos.length}
           totalCopies={totalCopies}
           busy={uploadBusy}
+          pdfServerMode={pdfServerMode}
+          onPdfServerModeChange={setPdfServerMode}
         />
-        {uploadBusy && <div role="status" className="rounded-xl border border-blue-200 bg-blue-50 p-3 text-sm text-blue-900 flex gap-3 items-center"><span className="w-5 h-5 border-2 border-blue-500 border-t-transparent rounded-full animate-spin shrink-0" />{uploadStatus}</div>}
-        {uploadErrors.length > 0 && <div role="alert" className="rounded-xl border border-red-200 bg-red-50 p-3 text-sm text-red-900"><strong>Berkas yang belum berhasil diproses</strong><ul className="list-disc pl-5 break-words">{uploadErrors.map((error,i)=><li key={i}>{error}</li>)}</ul><p className="mt-2">File yang berhasil tetap tersedia. PDF terkunci sandi perlu dibuka dahulu.</p><button type="button" onClick={()=>setUploadErrors([])} className="underline mt-2">Tutup pesan</button></div>}
+        {uploadBusy && <div role="status" className="rounded-xl border border-blue-200 bg-blue-50 p-3 text-sm text-blue-900 flex gap-3 items-center"><span className="w-5 h-5 border-2 border-blue-500 border-t-transparent rounded-full animate-spin shrink-0" />{uploadStatus}<span className="ml-auto shrink-0 font-mono">{uploadSeconds} detik</span></div>}
+        {uploadErrors.length > 0 && <div role="alert" className="rounded-xl border border-red-200 bg-red-50 p-3 text-sm text-red-900"><strong>Berkas yang belum berhasil diproses</strong><ul className="list-disc pl-5 break-words">{uploadErrors.map((error,i)=><li key={i}>{error}</li>)}</ul><p className="mt-2">File yang berhasil tetap tersedia. PDF terkunci sandi perlu dibuka dahulu. Jika pembaca lokal gagal, aktifkan opsi server dan pilih ulang PDF.</p><button type="button" onClick={()=>setUploadErrors([])} className="underline mt-2">Tutup pesan</button></div>}
 
         {/* Uploaded Photos Grid Manager */}
         {photos.length > 0 && (

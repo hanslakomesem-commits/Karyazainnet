@@ -156,7 +156,7 @@ export function boundedPdfScale(width: number, height: number, requested: number
 
 export async function convertPdfToJpgPages(
   file: File,
-  options?: { quality?: number; scale?: number; onProgress?: (status: string) => void; extractText?: boolean; localOnly?: boolean }
+  options?: { quality?: number; scale?: number; onProgress?: (status: string) => void; extractText?: boolean; localOnly?: boolean; preferLegacy?: boolean; preferServer?: boolean; fastFallback?: boolean }
 ): Promise<ConvertedPdfPageResult[]> {
   const quality = options?.quality ?? 0.94;
   const scale = options?.scale ?? 2.4;
@@ -187,23 +187,18 @@ export async function convertPdfToJpgPages(
       // Allow PDF.js to load embedded fonts and substitute Base-14 fonts.
       // Disabling FontFace without standard font data can render only images/QR.
       useSystemFonts: true, disableFontFace: false,
-      standardFontDataUrl: standardPdfFontUrl(), useWorkerFetch: false,
+      standardFontDataUrl: engine === 'legacy' ? 'https://cdn.jsdelivr.net/npm/pdfjs-dist@3.11.174/standard_fonts/' : standardPdfFontUrl(), useWorkerFetch: engine === 'legacy',
+      ...(options?.fastFallback ? {stopAtErrors: true} : {}),
       useWasm: false,
       isOffscreenCanvasSupported: false, isImageDecoderSupported: false, verbosity: 0
     });
     const destroy = () => { void Promise.resolve(loadingTask?.destroy()).catch(() => {}); };
-    const pdf: any = await withPdfDeadline(loadingTask.promise, 20000, 'Membuka PDF', destroy);
+    const pdf: any = await withPdfDeadline(loadingTask.promise, options?.fastFallback ? 12000 : 20000, 'Membuka PDF', destroy);
     const pages: ConvertedPdfPageResult[] = [];
     for (let pageNum = 1; pageNum <= pdf.numPages; pageNum++) {
       onProgress?.('Mengonversi halaman ' + pageNum + ' dari ' + pdf.numPages + ' pada "' + file.name + '" ke JPG...');
-      const page: any = await withPdfDeadline(pdf.getPage(pageNum), 15000, 'Membaca halaman ' + pageNum, destroy);
+      const page: any = await withPdfDeadline(pdf.getPage(pageNum), options?.fastFallback ? 8000 : 15000, 'Membaca halaman ' + pageNum, destroy);
       let extractedText = '';
-      if (options?.extractText) {
-        try {
-          const text = await withPdfDeadline<any>(page.getTextContent(), 5000, 'Membaca teks PDF');
-          extractedText = text.items.map((item: any) => item.str || '').join(' ');
-        } catch { /* scanned PDFs and failed text extraction still render */ }
-      }
       const unit = page.getViewport({ scale: 1 });
       const viewport = page.getViewport({ scale: boundedPdfScale(unit.width, unit.height, scale) });
       const canvas = document.createElement('canvas');
@@ -213,12 +208,19 @@ export async function convertPdfToJpgPages(
       try {
         const ctx = canvas.getContext('2d');
         if (!ctx) throw new Error('Canvas tidak tersedia.');
-        renderTask = page.render({ canvasContext: ctx, canvas, viewport, background: '#FFFFFF' });
-        await withPdfDeadline(renderTask.promise, 60000, 'Render halaman ' + pageNum, () => renderTask.cancel());
+        onProgress?.('Merender halaman ' + pageNum + '/' + pdf.numPages + ' (' + (engine === 'legacy' ? 'mode kompatibilitas' : 'worker lokal') + ')...');
+        renderTask = page.render({ canvasContext: ctx, ...(engine === 'local' ? {canvas} : {}), viewport, background: '#FFFFFF' });
+        await withPdfDeadline(renderTask.promise, options?.fastFallback ? 15000 : 60000, 'Render halaman ' + pageNum, () => renderTask.cancel());
         // Encode once: the previous code waited again on canvas.toBlob(), which
         // may never invoke its callback on some legacy browser/driver combinations.
         onProgress?.('Menyimpan JPG halaman ' + pageNum + ' dari ' + pdf.numPages + '...');
         const dataUrl = canvas.toDataURL('image/jpeg', quality);
+      if (options?.extractText) {
+        try {
+          const text = await withPdfDeadline<any>(page.getTextContent(), options?.fastFallback ? 2000 : 5000, 'Membaca teks PDF');
+          extractedText = text.items.map((item: any) => item.str || '').join(' ');
+        } catch { /* scanned PDFs and failed text extraction still render */ }
+      }
         pages.push({...result(dataUrl, canvas.width, canvas.height, pageNum, pdf.numPages), ...(options?.extractText ? {extractedText} : {})});
       } finally {
         try { page.cleanup(); } catch {}
@@ -237,15 +239,28 @@ export async function convertPdfToJpgPages(
   };
 
   const failures: string[] = [];
-  if (typeof window !== 'undefined') {
-    try { return await renderBrowser('local'); }
-    catch (e: any) { failures.push(e?.message || String(e)); }
+  const engines: ('local'|'legacy')[] = options?.preferLegacy ? ['legacy','local'] : ['local','legacy'];
+  const tried = new Set<string>();
+  const tryBrowser = async (engine: 'local'|'legacy') => {
+    tried.add(engine);
+    try { return await renderBrowser(engine); }
+    catch (e: any) {
+      failures.push(e?.message || String(e));
+      onProgress?.('Mesin PDF gagal atau tidak merespons; mencoba jalur cadangan...');
+      return null;
+    }
+  };
+  if (typeof window !== 'undefined' && (!options?.preferServer || options?.localOnly)) {
+    const first = await tryBrowser(engines[0]);
+    if (first) return first;
   }
-  // Identity documents can explicitly opt out of uploading to the server.
   if (options?.localOnly) {
     if (typeof window !== 'undefined') {
-      try { return await renderBrowser('legacy'); }
-      catch (e: any) { failures.push(e?.message || String(e)); }
+      for (const engine of engines) {
+        if (tried.has(engine)) continue;
+        const pages = await tryBrowser(engine);
+        if (pages) return pages;
+      }
     }
     throw new Error('PDF "' + file.name + '" belum dapat dikonversi secara lokal. ' + failures.join(' | '));
   }
@@ -271,7 +286,7 @@ export async function convertPdfToJpgPages(
       return await resp.json();
     })(), 100000, 'Konversi PDF server', () => controller.abort());
     validatePdfPageSet(data);
-    return data.pages.map((p: any) => result(p.dataUrl, p.width, p.height, p.pageNumber, data.totalPages));
+    return data.pages.map((p: any) => ({...result(p.dataUrl, p.width, p.height, p.pageNumber, data.totalPages), ...(options?.extractText ? {extractedText: p.text || ''} : {})}));
     } catch (error:any) {
       // Network and deadline failures are likely shared by the next queued PDF.
       // Do not retry an unavailable host for every attachment in this batch.
@@ -288,8 +303,11 @@ export async function convertPdfToJpgPages(
 
   failures.push('Server: ' + serverError);
   if (typeof window !== 'undefined') {
-    try { return await renderBrowser('legacy'); }
-    catch (e: any) { failures.push(e?.message || String(e)); }
+    for (const engine of engines) {
+      if (tried.has(engine)) continue;
+      const pages = await tryBrowser(engine);
+      if (pages) return pages;
+    }
   }
   throw new Error('PDF "' + file.name + '" belum dapat dikonversi. ' + failures.join(' | '));
 }

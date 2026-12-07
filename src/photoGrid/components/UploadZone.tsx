@@ -8,6 +8,8 @@ interface UploadZoneProps {
   photoCount: number;
   totalCopies: number;
   busy?: boolean;
+  pdfServerMode?: boolean;
+  onPdfServerModeChange?: (value: boolean) => void;
 }
 
 export const UploadZone: React.FC<UploadZoneProps> = ({
@@ -17,6 +19,8 @@ export const UploadZone: React.FC<UploadZoneProps> = ({
   photoCount,
   totalCopies,
   busy = false,
+  pdfServerMode = false,
+  onPdfServerModeChange,
 }) => {
   const [isDragging, setIsDragging] = useState(false);
   const fileInputRef = useRef<HTMLInputElement>(null);
@@ -105,6 +109,7 @@ export const UploadZone: React.FC<UploadZoneProps> = ({
 
       <input ref={pdfInputRef} type="file" multiple accept=".pdf,application/pdf" disabled={busy} className="hidden" onChange={handleFileInputChange}/>
       <button type="button" disabled={busy} onClick={()=>pdfInputRef.current?.click()} className="mb-3 w-full sm:w-auto px-4 py-2 rounded-lg bg-blue-600 text-white font-semibold text-sm disabled:opacity-50">Pilih File PDF (KTP / STNK / Dokumen)</button>
+      <label className="mb-3 flex items-start gap-2 rounded-lg bg-amber-50 border border-amber-200 p-3 text-xs text-amber-900"><input type="checkbox" checked={pdfServerMode} disabled={busy} onChange={e=>onPdfServerModeChange?.(e.target.checked)}/><span><strong>Gunakan server konversi PDF (opsional)</strong><br/>Aktifkan jika PDF macet di browser lama. PDF akan dikirim ke server ZAIN.NET untuk konversi; nonaktifkan jika dokumen harus tetap di perangkat.</span></label>
       {/* Drop area */}
       <div
         onDragOver={handleDragOver}
@@ -144,7 +149,7 @@ export const UploadZone: React.FC<UploadZoneProps> = ({
             </span>
           </div>
           <p className="text-[11px] text-neutral-400 max-w-md mt-1">
-            Jika mengunggah file PDF (misal scan KTP atau STNK), sistem akan otomatis membaca tiap halaman dan mengompresnya langsung ke format JPG tajam. Semua proses berjalan 100% lokal di browser Anda.
+            Jika mengunggah file PDF (misal scan KTP atau STNK), sistem akan otomatis membaca tiap halaman dan mengompresnya langsung ke format JPG tajam. Secara default PDF diproses lokal di browser Anda. Opsi server tersedia jika pembaca lokal gagal.
           </p>
         </div>
       </div>

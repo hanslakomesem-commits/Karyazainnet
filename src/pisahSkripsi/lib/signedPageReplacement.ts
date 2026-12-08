@@ -51,6 +51,7 @@ export interface SignedReplacement {
 export function replacementSectionRanges(sections:SectionRange[],replacements:SignedReplacement[],total:number):SectionRange[]{
   const targets=new Set<number>(), kinds=new Set<SignedPageKind>();
   const next=sections.map(s=>({...s}));
+  let newBoundary=false;
   for(const r of replacements){
     if(!Number.isInteger(r.target)||r.target<=1||r.target>total||targets.has(r.target)||kinds.has(r.kind))throw Error('Halaman atau jenis pengganti ganda/tidak valid.');
     targets.add(r.target);kinds.add(r.kind);
@@ -58,8 +59,13 @@ export function replacementSectionRanges(sections:SectionRange[],replacements:Si
     if(!sec)throw Error('Jenis bagian skripsi tidak ditemukan.');
     if(sec.detected&&sec.startPage!==r.target)throw Error('Posisi pengganti berbeda dari bagian yang sudah terdeteksi. Perbaiki rentang halaman terlebih dahulu.');
     if(next.some(s=>s.detected&&s.key!==r.kind&&s.startPage===r.target))throw Error('Halaman tujuan merupakan awal bagian lain.');
+    if(!sec.detected)newBoundary=true;
     sec.startPage=r.target;sec.detected=true;
+    sec.notes='Halaman pengganti asli diterapkan pada PDF fisik '+r.target;
   }
+  if(!newBoundary)return next; // retain all existing/manual section boundaries
+  const before=sections.filter(s=>s.detected).sort((a,b)=>a.startPage-b.startPage);
+  if(!before.length||before[0].startPage!==1||before[before.length-1].endPage!==total||before.some((s,i)=>s.endPage<s.startPage||(i>0&&s.startPage!==before[i-1].endPage+1)))throw Error('Periksa rentang skripsi lama sebelum menambahkan batas halaman baru.');
   const ordered=next.filter(s=>s.detected).sort((a,b)=>a.startPage-b.startPage);
   if(!ordered.length||ordered[0].startPage!==1)throw Error('Cover belum terpetakan.');
   ordered.forEach((s,i)=>{

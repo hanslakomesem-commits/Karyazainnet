@@ -146,54 +146,40 @@ export async function extractPdfText(
  */
 export async function forceHighPrecisionOcr(
   pdfBuffer: ArrayBuffer,
-  onProgress?: (current: number, total: number) => void
+  onProgress?: (current: number, total: number) => void,
+  selectedPages?: number[]
 ): Promise<PageTextInfo[]> {
-  const bufferCopy = pdfBuffer.slice(0);
-  const loadingTask = pdfjsLib.getDocument({ data: new Uint8Array(bufferCopy) });
-  const pdfDoc = await loadingTask.promise;
-  const totalPages = pdfDoc.numPages;
+  const loadingTask = pdfjsLib.getDocument({ data: new Uint8Array(pdfBuffer.slice(0)) });
   const pages: PageTextInfo[] = [];
-
-  const { createWorker } = await import('tesseract.js');
-  const worker = await createWorker('ind');
-
+  let worker: Awaited<ReturnType<typeof import('tesseract.js')['createWorker']>> | undefined;
   try {
-    for (let i = 1; i <= totalPages; i++) {
-      const page = await pdfDoc.getPage(i);
-      const viewport = page.getViewport({ scale: 2.0 }); // 2.0 scale for crisp OCR
-      const canvas = document.createElement('canvas');
-      canvas.width = viewport.width;
-      canvas.height = viewport.height;
-      const ctx = canvas.getContext('2d');
-
-      let ocrText = '';
-      if (ctx) {
-        ctx.fillStyle = '#FFFFFF';
-        ctx.fillRect(0, 0, canvas.width, canvas.height);
-        await page.render({ canvasContext: ctx, viewport, canvas } as any).promise;
-        
-        const dataUrl = canvas.toDataURL('image/png');
-        const ret = await worker.recognize(dataUrl);
-        if (ret.data.text) {
-          ocrText = ret.data.text.trim();
-        }
-      }
-
-      pages.push({
-        pageNumber: i,
-        text: ocrText,
-        isOcr: true,
-      });
-
-      if (onProgress) {
-        onProgress(i, totalPages);
-      }
+    const pdfDoc = await withDeadline(loadingTask.promise,15000,'Membuka PDF OCR');
+    const targets=selectedPages ? [...new Set(selectedPages)].filter(i=>Number.isInteger(i)&&i>=1&&i<=pdfDoc.numPages) : Array.from({length:pdfDoc.numPages},(_,i)=>i+1);
+    if(!targets.length)return pages;
+    const {createWorker}=await import('tesseract.js');
+    const pending=createWorker('ind');
+    try{worker=await withDeadline(pending,45000,'Menyiapkan OCR Indonesia');}
+    catch(e){void pending.then(w=>w.terminate()).catch(()=>{});throw e;}
+    for (const [index,i] of targets.entries()) {
+      const page=await withDeadline(pdfDoc.getPage(i),10000,'Membuka halaman OCR '+i);
+      const viewport=page.getViewport({scale:Math.min(2,2200/Math.max(page.getViewport({scale:1}).width,page.getViewport({scale:1}).height))});
+      const canvas=document.createElement('canvas');
+      canvas.width=Math.ceil(viewport.width);canvas.height=Math.ceil(viewport.height);
+      try{
+        const ctx=canvas.getContext('2d');
+        if(!ctx)throw Error('Canvas OCR tidak tersedia.');
+        ctx.fillStyle='#FFFFFF';ctx.fillRect(0,0,canvas.width,canvas.height);
+        await withDeadline(page.render({canvasContext:ctx,viewport,canvas} as any).promise,25000,'Render OCR '+i);
+        const ret=await withDeadline(worker.recognize(canvas),30000,'OCR halaman '+i);
+        pages.push({pageNumber:i,text:ret.data.text?.trim()||'',isOcr:true});
+      }finally{page.cleanup();canvas.width=0;canvas.height=0;}
+      onProgress?.(index+1,targets.length);
     }
+    return pages;
   } finally {
-    await worker.terminate();
+    if(worker)void worker.terminate().catch(()=>{});
+    void loadingTask.destroy().catch(()=>{});
   }
-
-  return pages;
 }
 
 /**

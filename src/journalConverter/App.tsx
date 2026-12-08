@@ -1,5 +1,7 @@
 import {chooseDownloadableWord,buildEditableRecoveryDraft,issueText,assertUsableWord} from './utils/draftDownload';
 import {ArticleProcessingBanner} from './components/ArticleProcessingBanner';
+import {translateInBrowser} from './utils/localAbstractTranslation';
+import {isEntitlementFailure} from './utils/geminiPlan';
 import {matchProgram,resolveAutoProgram,requiresArticleCover} from './utils/autoJournal';
 import {exportReadiness} from './utils/exportReadiness';
 import {sanitizePublicServiceText,summarizeArticleWarnings} from './utils/publicCopy';
@@ -160,21 +162,54 @@ export default function App({ onGenerationStarted, onArticleComplete, onDownload
     autoTemplate&&(!autoJournalId||selectedJournalId!==autoJournalId)?(detectedProgram?'Template '+detectedProgram.name+' belum tersedia. Pilih manual atau artikel biasa.':'Prodi cover belum terverifikasi atau belum cocok dengan katalog. Periksa dan konfirmasi prodi, atau pilih manual.'):
     !selectedMaster?.hasMaster?'Pilih template jurnal yang tersedia.':
     selectedMaster.id==='mubtadi'&&mubtadiMasterStatus!=='ready'?'Master MUBTADI belum terverifikasi.':
-    selectedMaster.bundleEntry&&(additionalReady.id!==selectedMaster.id||additionalReady.status!=='ready')?'Paket master jurnal belum terverifikasi.':
-    selectedMaster.requiresEnglishTitle&&!journalTitleEn.trim()?'Isi judul artikel Bahasa Inggris sesuai aturan jurnal.':'';
+    selectedMaster.bundleEntry&&(additionalReady.id!==selectedMaster.id||additionalReady.status!=='ready')?'Paket master jurnal belum terverifikasi.':'';
   const [templateWarnings, setTemplateWarnings] = useState<string[]>([]);
   const templateCache = useRef<{ key: string; blob: Blob } | null>(null);
 
   const readiness=(a:JournalArticle)=>exportReadiness(a,articleMode!=='template'||findJournalMaster(selectedJournalId)?.abstractLanguage!=='id-only');
   const exportWordInfo=useRef(new WeakMap<Blob,{draft:boolean;fallback:boolean;warnings:string[]}>());
   const publishWordInfo=(blob:Blob)=>{const info=exportWordInfo.current.get(blob);if(info)setTemplateWarnings(info.warnings);return info;};
+  // Cache title translation per source so page fitting and ZIP export do not
+  // repeat network calls. Never label untranslated Indonesian as English.
+  const translatedTitleCache=useRef<{key:string;promise:Promise<string>}|null>(null);
+  const resolveEnglishTitle=async(a:JournalArticle):Promise<string>=>{
+    if(articleMode!=='template'||!findJournalMaster(selectedJournalId)?.requiresEnglishTitle)return journalTitleEn.trim();
+    const source=a.metadata.judul?.trim()||'';
+    const supplied=journalTitleEn.trim()||a.metadata.judulEnglish?.trim()||'';
+    if(supplied&&supplied.toLowerCase()!==source.toLowerCase())return supplied;
+    if(!source)return '';
+    const key=selectedJournalId+':'+source;
+    if(translatedTitleCache.current?.key===key)return translatedTitleCache.current.promise;
+    const promise=(async()=>{
+      const normalize=(s:string)=>s.replace(/\s+/g,' ').trim();
+      const numbers=(s:string)=>(s.match(/\d+/g)||[]).sort().join('|');
+      const validate=(value:unknown)=>{
+        if(typeof value!=='string')throw Error('Judul Inggris kosong.');
+        const title=normalize(value);
+        if(!title||title.toLowerCase()===normalize(source).toLowerCase()||numbers(title)!==numbers(source))throw Error('Terjemahan judul belum valid.');
+        return title;
+      };
+      const payload={abstractId:source,keywordsId:[]};
+      const translateServer=async(endpoint:string,timeout:number)=>validate((await safeFetchJson(endpoint,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(payload)},'Penerjemahan judul artikel',1,timeout))?.abstractEn);
+      const attempts=[
+        ...(source.length>=20?[()=>translateServer('/api/journal7/translate-abstract-gemini',25000)]:[]),
+        async()=>validate((await translateInBrowser({abstrakIndo:source,keywordsIndo:[],abstrakEnglish:'',keywordsEnglish:[]})).abstractEn),
+        ...(source.length>=20?[()=>translateServer('/api/journal7/translate-abstract-local',30000)]:[]),
+      ];
+      for(const attempt of attempts){try{return await attempt();}catch(error){if(isEntitlementFailure(error))throw error;}}
+      return '';
+    })();
+    translatedTitleCache.current={key,promise};
+    return promise;
+  };
   const getArticleWord = async (readyArticle: JournalArticle): Promise<Blob> => {
     const quality=readiness(readyArticle);
-    const key=articleMode+':'+selectedJournalId+':'+journalTitleEn+':'+JSON.stringify(readyArticle);
+    const titleEn=await resolveEnglishTitle(readyArticle);
+    const key=articleMode+':'+selectedJournalId+':'+titleEn+':'+JSON.stringify(readyArticle);
     if(templateCache.current?.key===key){publishWordInfo(templateCache.current.blob);return templateCache.current.blob;}
     const standard=async()=>({blob:await buildJournalDocx(readyArticle),warnings:[] as string[],draft:quality.draft});
     const formatted=articleMode==='template'
-      ? await buildTemplateArticleWord(readyArticle,selectedJournalId,journalTitleEn.trim())
+      ? await buildTemplateArticleWord(readyArticle,selectedJournalId,titleEn)
       : await chooseDownloadableWord(
           standard,
           async reason=>{
@@ -501,7 +536,6 @@ export default function App({ onGenerationStarted, onArticleComplete, onDownload
     if (articleMode === 'template' && !findJournalMaster(templateId)) {
       setErrorMsg('Pilih master jurnal yang tersedia terlebih dahulu.'); return;
     }
-    if(findJournalMaster(templateId)?.requiresEnglishTitle&&!journalTitleEn.trim()){setErrorMsg('Isi judul artikel dalam Bahasa Inggris terlebih dahulu.');return;}
     if (templateId==='mubtadi'&&mubtadiMasterStatus!=='ready') { setErrorMsg('Master MUBTADI belum terverifikasi. Jangan lanjutkan sebelum tersedia.'); return; }
     if(!outputMode){setErrorMsg('Pilih jenis hasil unduhan sebelum membuat artikel.');return;}
     if(outputMode==='zip-split'&&!isAdmin){setErrorMsg('Pilihan paket pemisahan file hanya tersedia untuk administrator.');return;}
@@ -514,6 +548,7 @@ export default function App({ onGenerationStarted, onArticleComplete, onDownload
     const plan=articleOutputPlan(outputMode,includeCover);
     generationBusy.current = true;
     lastGenerationInput.current=input;
+    translatedTitleCache.current=null;
     setReferenceWarnings([]);setTemplateWarnings([]);
     const totalStartedAt = Date.now();
     // Starting a genuinely new generation opens a new transaction. Merely
@@ -917,7 +952,7 @@ export default function App({ onGenerationStarted, onArticleComplete, onDownload
             {!autoTemplate&&<JournalFacultyPicker faculty={journalFaculty} journalId={selectedJournalId} disabled={isLoading}
               onFaculty={faculty=>{setJournalTitleEn('');setJournalFaculty(faculty);setSelectedJournalId('');setMubtadiMasterStatus('checking');templateCache.current=null;}}
               onJournal={id=>{if(id===selectedJournalId)return;setJournalTitleEn('');setSelectedJournalId(id);setMubtadiMasterStatus('checking');templateCache.current=null;}}/>}
-            {findJournalMaster(selectedJournalId)?.requiresEnglishTitle&&<label className="mt-4 block text-sm font-bold">Judul artikel Bahasa Inggris (wajib)<input value={journalTitleEn} onChange={e=>{setJournalTitleEn(e.target.value);templateCache.current=null;}} disabled={isLoading} className="mt-1 w-full rounded-lg border border-slate-300 p-3 font-normal" placeholder="Masukkan terjemahan judul yang sudah diperiksa"/></label>}
+            {findJournalMaster(selectedJournalId)?.requiresEnglishTitle&&<label className="mt-4 block text-sm font-bold">Judul artikel Bahasa Inggris (opsional — diterjemahkan otomatis)<input value={journalTitleEn} onChange={e=>{setJournalTitleEn(e.target.value);templateCache.current=null;}} disabled={isLoading} className="mt-1 w-full rounded-lg border border-slate-300 p-3 font-normal" placeholder="Kosongkan untuk terjemahan otomatis"/></label>}
             {findJournalMaster(selectedJournalId) && (
               <div className="mt-3 rounded-lg bg-emerald-50 border border-emerald-200 p-3 text-sm text-slate-700">
                 <p><strong>Font:</strong> {findJournalMaster(selectedJournalId)?.bodyFont} {findJournalMaster(selectedJournalId)?.bodySize || ''} pt</p>

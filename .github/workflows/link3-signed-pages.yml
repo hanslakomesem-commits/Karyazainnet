@@ -1,0 +1,25 @@
+name: Link 3 signed page replacement
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'src/pisahSkripsi/**'
+      - 'tests/link3-signed-pages.test.ts'
+      - '.github/workflows/link3-signed-pages.yml'
+  pull_request:
+    paths:
+      - 'src/pisahSkripsi/**'
+      - 'tests/link3-signed-pages.test.ts'
+      - '.github/workflows/link3-signed-pages.yml'
+  workflow_dispatch:
+jobs:
+  regression:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: npm ci --no-audit --no-fund
+      - run: node --import tsx --test tests/link3-signed-pages.test.ts
+      - run: npm run build

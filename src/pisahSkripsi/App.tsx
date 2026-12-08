@@ -1,5 +1,6 @@
 import {AiEngineIndicator,type AiEngine} from '../components/AiEngineIndicator';
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
+import { SignedPagesUpload } from './components/SignedPagesUpload';
 import { Navbar } from './components/Navbar';
 import { FileUpload } from './components/FileUpload';
 import { MetadataEditor } from './components/MetadataEditor';
@@ -60,6 +61,11 @@ export default function App({
   const [fileSize, setFileSize] = useState<number | null>(null);
   const [pdfDoc, setPdfDoc] = useState<any | null>(null);
   const [pagesText, setPagesText] = useState<PageTextInfo[]>([]);
+  const [signedBusy,setSignedBusy]=useState(false);
+  const sourceVersion=useRef(0);
+  const [sourceKey,setSourceKey]=useState(0);
+  const [pdfRevision,setPdfRevision]=useState(0);
+  const resetSignedState=()=>{sourceVersion.current++;setSourceKey(sourceVersion.current);setSignedBusy(false);setPdfRevision(n=>n+1);};
 
   // Batch Multi-File state
   const [batchFiles, setBatchFiles] = useState<File[]>([]);
@@ -92,6 +98,7 @@ export default function App({
 
   // Process loaded PDF or Word ArrayBuffer
   const processPdfBuffer = async (buffer: ArrayBuffer, name: string, size: number) => {
+    resetSignedState();
     const safeBuffer = buffer.slice(0);
     const isWord = name.toLowerCase().endsWith('.docx') || name.toLowerCase().endsWith('.doc');
 
@@ -309,6 +316,7 @@ export default function App({
   };
 
   const handleReset = () => {
+    resetSignedState();
     setPdfBuffer(null);
     setFileName(null);
     setFileSize(null);
@@ -380,6 +388,7 @@ export default function App({
                 onResetBatch={handleReset}
                 onExportComplete={onExportComplete}
                 onSelectSingleFile={(file, buffer, pgText, meta, secs) => {
+                  resetSignedState();
                   setPdfBuffer(buffer);
                   setFileName(file.name);
                   setFileSize(file.size);
@@ -391,7 +400,19 @@ export default function App({
               />
             )}
 
-            {pdfBuffer && (
+            {pdfBuffer && fileName?.toLowerCase().endsWith('.pdf') && (!progress||progress.step==='done') && !isReScanningOcr && (
+              <SignedPagesUpload key={sourceKey} buffer={pdfBuffer} pages={pagesText} sections={sections} metadata={metadata} onBusy={setSignedBusy}
+                onApplied={async (merged,nextPages,nextSections)=>{
+                  const version=sourceVersion.current;
+                  const loaded=await extractPdfText(merged);
+                  if(version!==sourceVersion.current){if(loaded.pdfDoc)void loaded.pdfDoc.destroy().catch(()=>{});return;}
+                  if(loaded.pages.length!==nextPages.length){if(loaded.pdfDoc)void loaded.pdfDoc.destroy().catch(()=>{});throw Error('Jumlah halaman hasil berbeda; PDF lama dipertahankan.');}
+                  setPdfDoc(loaded.pdfDoc);setPdfBuffer(merged);setFileSize(merged.byteLength);setPagesText(nextPages);setSections(nextSections);setPdfRevision(n=>n+1);
+                }}/>
+            )}
+            {pdfBuffer && signedBusy && <div className="rounded-xl border border-amber-300 bg-amber-50 text-amber-900 p-4 text-sm">Selesaikan deteksi atau abaikan halaman tambahan sebelum memisahkan file. Pratinjau PDF asli tersedia di bawah.</div>}
+            {pdfBuffer && signedBusy && <ThumbnailGrid pdfDoc={pdfDoc} pagesText={pagesText} sections={sections}/>}
+            {pdfBuffer && !signedBusy && (
               <>
                 <div className="flex flex-wrap gap-2 mb-2"><AiEngineIndicator engine={metadataEngine} scope="Metadata"/><AiEngineIndicator engine="local" scope="Batas halaman"/></div>
                 {/* Metadata Editor */}
@@ -412,6 +433,7 @@ export default function App({
 
                 {/* Section Splitter View */}
                 <SectionSplitterView
+                  key={pdfRevision}
                   sections={sections}
                   metadata={metadata}
                   pdfBuffer={pdfBuffer}

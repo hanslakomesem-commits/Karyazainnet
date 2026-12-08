@@ -1090,7 +1090,10 @@ async function build(articleBuffer,templateBuffer,rule,metadata={}){
  if(rule.id==='rabbani'&&rule.compatMaster==='word2010'&&(!prototype.heading||!prototype.body))throw Error('Master Word2010 RABBANI tidak memiliki contoh format paragraf.');
  const actualRule={...rule,pageWidthTwips:availablePageWidth(tplDoc)};
  if(rule.release==='six-20261130'){
-  if(Object.values(rule.fields||{}).includes('titleEn')&&!metadata.titleEn?.trim())throw Error('Isi judul Bahasa Inggris yang sudah diperiksa.');
+  if(Object.values(rule.fields||{}).includes('titleEn')&&!metadata.titleEn?.trim()){
+    if(metadata.qcLink7!=='1')throw Error('Isi judul Bahasa Inggris yang sudah diperiksa.');
+    warnings.push('Judul Bahasa Inggris belum tersedia; kolom dikosongkan pada draf.');
+   }
   if(metadata.qcLink7!=='1'&&(!info.abstractEn||!info.keywordsEn))throw Error('Abstract dan Keywords Inggris diperlukan untuk jurnal ini.');
   if(rule.abstractLanguage==='bilingual'&&(!info.abstractId||!info.keywordsId))throw Error('Abstrak dan Kata Kunci Indonesia diperlukan.');
  }
@@ -1168,5 +1171,5 @@ async function build(articleBuffer,templateBuffer,rule,metadata={}){
  return {blob,details:{journal:rule.id,templateBased:true,frontFields:frontCount,contentBlocks:imported,sourceTables:extracted.tables,sourceFootnotes:extracted.hasNotes,sourceAssets:deps.assets,sourceRelationships:deps.relationships,packageErrors:guard.errors.length,packageWarnings:guard.warnings.length,headersModified:headers,footerFixes,propertyOrderFixes,otherPartOrderFixes,compatFixes,boundaryFixes,abstractFlowFixes,journalFlowFixes,warnings:[...new Set(warnings)],extracted:{title:info.title,author:info.author,affiliation:info.affiliation,email:info.email,abstractEnWords:absEnWords,abstractIdWords:absIdWords}}};
 }
 global.ZainDocxEngine={build};
-global.ZainDocxEngineVersion='20261208-clean-abstract-v2';
+global.ZainDocxEngineVersion='20261208-auto-title-v3';
 })(typeof window!=='undefined'?window:globalThis);

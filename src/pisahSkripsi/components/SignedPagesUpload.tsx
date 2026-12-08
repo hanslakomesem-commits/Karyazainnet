@@ -16,11 +16,11 @@ export function SignedPagesUpload({buffer,pages,sections,metadata,onBusy,onAppli
  const [working,setWorking]=useState(false);
  const active=useRef(true);
  const busy=useRef(false);
- useEffect(()=>{active.current=true;return()=>{active.current=false;};},[]);
+ useEffect(()=>{active.current=true;return()=>{active.current=false;onBusy(false);};},[onBusy]);
  const update=(id:string,patch:Partial<Candidate>)=>setRows(prev=>prev.map(r=>r.id===id?{...r,...patch}:r));
  const valid=(list:Candidate[])=>{
    const chosen=list.filter(r=>r.kind!=='ignore');
-   return chosen.every(r=>r.kind&&r.target>1&&r.target<=pages.length&&r.confirmed&&r.identity!=='conflict')&&new Set(chosen.map(r=>r.target)).size===chosen.length&&new Set(chosen.map(r=>r.kind)).size===chosen.length;
+   return chosen.every(r=>r.kind&&Number.isInteger(r.target)&&r.target>1&&r.target<=pages.length&&r.confirmed&&r.identity!=='conflict')&&new Set(chosen.map(r=>r.target)).size===chosen.length&&new Set(chosen.map(r=>r.kind)).size===chosen.length;
  };
  const apply=async(list:Candidate[],main:PageTextInfo[])=>{
    if(!valid(list))throw Error('Selesaikan pilihan jenis, posisi, dan pemeriksaan identitas. Pilih satu pengganti per jenis.');
@@ -32,7 +32,7 @@ export function SignedPagesUpload({buffer,pages,sections,metadata,onBusy,onAppli
    if(!active.current)return;
    await onApplied(merged,nextPages,nextSections);
    if(!active.current)return;
-   setRows([]);setStatus(replacements.length+' halaman berhasil diganti pada posisi asli. Jumlah halaman tetap '+main.length+'. Silakan lanjutkan pisah-pisah file.');onBusy(false);
+   setRows([]);setStatus(replacements.length+' halaman berhasil diganti pada posisi asli. Jumlah halaman tetap '+main.length+'. Gunakan tombol Download Semua Bagian (ZIP) untuk memisahkan dan mengunduh hasil.');onBusy(false);
  };
  const inspect=async(files:File[])=>{
    if(!files.length||busy.current)return;
@@ -47,7 +47,7 @@ export function SignedPagesUpload({buffer,pages,sections,metadata,onBusy,onAppli
        const bytes=isPhoto?await convertImagesToPdfBuffer([file]):await file.arrayBuffer();
        const count=(await PDFDocument.load(bytes.slice(0))).getPageCount();
        if(!count)throw Error('Berkas tambahan kosong: '+file.name);
-       const result=await extractPdfText(bytes);
+       const result=await extractPdfText(bytes).catch(()=>({pages:[] as PageTextInfo[],pdfDoc:null}));
        const byPage=new Map(result.pages.map(p=>[p.pageNumber,p.text]));
        const needOcr=Array.from({length:count},(_,i)=>i+1).filter(p=>isPhoto||detectSignedPageKinds(byPage.get(p)||'').length!==1||signedIdentity(byPage.get(p)||'',metadata)==='unknown');
        if(needOcr.length){

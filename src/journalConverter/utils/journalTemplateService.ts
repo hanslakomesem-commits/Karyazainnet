@@ -13,7 +13,7 @@ import { buildJournalDocx } from './docxExport';
 import { findJournalMaster } from '../data/journalTemplatesCatalog';
 
 interface TemplateBuildResult { blob: Blob; warnings: string[]; draft?:boolean; fallback?:boolean; templateApplied?:boolean }
-const TEMPLATE_ENGINE_VERSION='20261208-clean-abstract-v2';
+const TEMPLATE_ENGINE_VERSION='20261208-auto-title-v3';
 interface BrowserTemplateEngine {
   build: (articleBytes: ArrayBuffer, templateBytes: ArrayBuffer,
     rule: Record<string, unknown>, metadata: Record<string, string>) =>
@@ -133,7 +133,7 @@ export async function buildTemplateArticleWord(
   const journal=findJournalMaster(templateId);
   if(!journal)throw Error('Jurnal tidak dikenal.');
   const result=await applyJournalMasterToWord(await buildJournalDocx(article,{allowMissingEnglish:journal.abstractLanguage==='id-only'}), templateId, {
-    titleEn, title: article.metadata.judul || '', author: article.metadata.nama || '',
+    titleEn: titleEn.trim(), title: article.metadata.judul || '', author: article.metadata.nama || '',
     affiliation: [formatProgramName(article.metadata.prodi||''), article.metadata.instansi].filter(Boolean).join(', '),
     email: article.metadata.email || '', abstractId: article.abstract.abstrakIndo || '',
     abstractEn: article.abstract.abstrakEnglish || '', keywordsId: (article.abstract.keywordsIndo || []).join(', '),
@@ -141,6 +141,7 @@ export async function buildTemplateArticleWord(
     qcLink7:'1',abstractEnglishFallback:article.abstractEnglishFallback?'1':'0',
   });
   const quality:string[]=[];
+  if(journal.requiresEnglishTitle&&!titleEn.trim())quality.push('Judul Bahasa Inggris belum tersedia. Draf menggunakan judul asli; lengkapi terjemahan sebelum publikasi.');
   try{const clean=await cleanPublicationMetadata(result.blob,templateId,!!article.metadata.email?.trim());result.blob=clean.blob;if(clean.count)result.warnings.push(clean.count+' metadata contoh penerbitan dihapus; DOI dan edisi ditetapkan editor jurnal.');}catch(error){collectQualityIssue(quality,()=>{throw error;},'Metadata template: ');}
   try{const revised=await reviseJournalLayout(result.blob,templateId);result.blob=revised.blob;if(revised.paragraphs||revised.tables)result.warnings.push('V15.6: format subjudul dan grid tabel IQTISHADIA disesuaikan ('+revised.paragraphs+' paragraf, '+revised.tables+' tabel).');}catch(error){collectQualityIssue(quality,()=>{throw error;},'Tata letak IQTISHADIA: ');}
   // V8: LibreOffice must preserve source prose, table cells and native note anchors.

@@ -731,17 +731,16 @@ async function generateArabicCover(data,mm,mode='coverbarabv1'){
   page.drawLine({start:{x,y},end:{x:x+(x<w/2?-7:7),y},color:BLACK,thickness:1});
   page.drawLine({start:{x,y},end:{x,y:y+(y<h/2?5:-5)},color:BLACK,thickness:1});
  }
- const frontPt=FRONT_FONT_PT;
- const sourceRows=sourceTitleRows([{text:data.judul,italic:false}]);const rows=sourceRows?sourceRows.map(row=>row.map(s=>s.text).join('')):wrap(data.judul,frontPt,530);
- if(!rows.length||rows.length>4||rows.some(row=>measure(row,frontPt)>530))fail('Judul Arab tidak muat pada font tetap 12 pt dalam empat baris; atur baris judul tanpa mengubah teks asli.');
+ const sourceRows=sourceTitleRows([{text:data.judul,italic:false}]);const rows=sourceRows?sourceRows.map(row=>row.map(s=>s.text).join('')):wrap(data.judul,18,530);if(rows.length>4)fail('Judul Arab melebihi empat baris master.');
+ let frontPt=18;while(frontPt>=14&&rows.some(row=>measure(row,frontPt)>530))frontPt-=.25;if(frontPt<14)fail('Baris judul Arab asli tidak muat; koreksi manual tanpa pemotongan otomatis.');
  for(let i=0;i<rows.length;i++)await line(rows[i],frontPt,cx,117+i*24,530,false,frontPt);
  await line(data.jenis_dokumen,24,cx,232,440,false,18);
- await line('إعداد الطالب:',frontPt,cx,322+identityOffset,450,false,frontPt);
- await line(data.nama,frontPt,cx,352+identityOffset,500,false,frontPt);
- await line('رقم قيد الطالب: '+digits(data.nim),frontPt,cx,383+identityOffset,500,false,frontPt);
+ await line('إعداد الطالب:',18,cx,322+identityOffset,450);
+ await line(data.nama,18,cx,352+identityOffset,500);
+ await line('رقم قيد الطالب: '+digits(data.nim),18,cx,383+identityOffset,500);
  const prodi=clean(data.prodi),faculty=clean(data.fakultas);
  const footer=[/^(?:من\s+)?(?:قسم|شعبة|برنامج)\s/u.test(prodi)?prodi:'قسم '+prodi,faculty?(/^(?:من\s+)?كلية\s/u.test(faculty)?faculty:'من كلية '+faculty):'',data.universitas,data.kota,digits(data.bulan_tahun)].filter(Boolean);
- for(let i=0;i<footer.length;i++)await line(footer[i],frontPt,cx,807-(footer.length-1-i)*30.35,550,false,frontPt);
+ for(let i=0;i<footer.length;i++)await line(footer[i],18,cx,807-(footer.length-1-i)*30.35,550);
  const arabInkHeight=(s,pt)=>{
   ctx.font=font(pt);ctx.direction='rtl';ctx.textAlign='center';ctx.textBaseline='alphabetic';
   const m=ctx.measureText(clean(s));return (m.actualBoundingBoxAscent+m.actualBoundingBoxDescent+4)/scale;

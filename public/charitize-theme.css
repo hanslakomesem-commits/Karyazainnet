@@ -177,45 +177,6 @@ body { margin:0; background:var(--char-cream); }
   }
 }
 
-
-/* Reference screenshot: full-width navy banner with text, two logos, and shop photo. */
-.charitize-shell .zain-hero-three .zain-hero-logos {
-  display:flex; align-items:flex-end; justify-content:center;
-  gap:clamp(16px,2vw,48px); min-width:0; width:100%;
-}
-.charitize-shell .zain-hero-three .zain-hero-logos img {
-  display:block; width:45%; min-width:0; max-width:260px;
-  height:clamp(120px,10vw,220px); object-fit:contain; object-position:center bottom;
-}
-.charitize-shell .zain-hero-three .zain-hero-logos .zain-hero-logo-shop {
-  max-width:280px; height:clamp(110px,9vw,200px);
-}
-@media screen and (min-width: 1100px) {
-  .charitize-shell .zain-hero-three {
-    grid-template-columns:minmax(0, .88fr) minmax(0,1.2fr) minmax(0,1.15fr);
-    gap:clamp(24px,2vw,48px);
-    align-items:center;
-  }
-  .charitize-shell .zain-hero-three #zain-hero-title {
-    font-size:clamp(48px,4.25vw,96px); white-space:normal;
-    margin:20px 0; line-height:1;
-  }
-  .charitize-shell .zain-hero-three .charitize-hero-visual { width:100%; max-width:680px; justify-self:end; }
-  .charitize-shell .zain-hero-three .charitize-hero-logos { transform:translateY(24px); }
-}
-@media screen and (max-width:1099px) {
-  .charitize-shell .zain-hero-three { grid-template-columns:repeat(2,minmax(0,1fr)); }
-  .charitize-shell .zain-hero-three #zain-hero-title { font-size:clamp(42px,6vw,74px); white-space:normal; }
-  .charitize-shell .zain-hero-three .charitize-hero-logos { grid-column:1; grid-row:2; justify-content:flex-start; }
-  .charitize-shell .zain-hero-three .charitize-hero-visual { grid-column:2; grid-row:1 / span 2; }
-}
-@media screen and (max-width:780px) {
-  .charitize-shell .zain-hero-three { grid-template-columns:minmax(0,1fr); }
-  .charitize-shell .zain-hero-three .charitize-hero-logos { grid-column:auto; grid-row:auto; justify-content:center; }
-  .charitize-shell .zain-hero-three .charitize-hero-visual { grid-column:auto; grid-row:auto; }
-  .charitize-shell .zain-hero-three .zain-hero-logos img { height:120px; }
-  .charitize-shell .zain-hero-three .zain-hero-logos .zain-hero-logo-shop { height:100px; }
-}
 /* Keep account status readable rather than reproducing the washed-out screenshot. */
 .charitize-shell .zain-account-strip { background:#e8eef5!important; color:#243d57!important; border-bottom:1px solid #d9e1ea!important; }
 .charitize-shell .zain-account-admin { background:#f9efdd!important; color:#634614!important; border-color:#e7d5b6!important; }

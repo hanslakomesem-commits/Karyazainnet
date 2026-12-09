@@ -145,7 +145,7 @@ test('Link 2 Gemini failure requires explicit consent before a local retry',()=>
  assert.match(app,/decline=\(\)=>dialog\.close\('cancel'\)/);
  assert.match(html,/id="geminiFallbackYes"[^>]*>Ya, gunakan OCR Lokal/);
  assert.match(html,/id="geminiFallbackNo"[^>]*>Tidak, tetap Gemini/);
- assert.match(html,/app\.js\?v=front12-1/);
+ assert.match(html,/app\.js\?v=front12-type-original-1/);
  assert.match(app,/document-reader\.js\?v=gemini-consent-1/);
 });
 
@@ -158,7 +158,7 @@ test('Link 2 fixed 12pt front policy excludes CD, IPS and dummy paths',()=>{
  assert.match(engine,/const frontPt=FRONT_FONT_PT;/);
  for(const [start,end] of [['async function generatePlainPDF','// Polos V1 dan Polos V2'],['async function generateColorPDF','const spine=colorSpine'],['async function generateUniraPDF','const spine=chooseUniraSpine'],['async function generateUimPDF','const spine=chooseUimSpine'],['async function generateArticleCoverPDF','const bytes=new Uint8Array(await doc.save']]){
   const a=engine.indexOf(start),b=engine.indexOf(end,a);assert.ok(a>=0&&b>a);
-  const front=engine.slice(a,b);assert.match(front,/frontSingle\(/);assert.doesNotMatch(front,/\bsingle\(page,fonts,/);
+  const front=engine.slice(a,b);assert.match(front,/frontSingle\(/);const originalTypes=front.split('\n').filter(line=>/\bsingle\(page,fonts,/.test(line));assert.equal(originalTypes.length,1);assert.match(originalTypes[0],/jenis_dokumen|\x27ARTIKEL\x27/);assert.match(originalTypes[0],/,1[57]\.9(?:998)?,/);
  }
  const dummy=engine.indexOf('async function generateDummyPDF'),ips=engine.indexOf('async function generateSoftIPSPDF'),article=engine.indexOf('async function generateArticleCoverPDF');
  assert.ok(dummy>=0&&ips>dummy&&article>ips);

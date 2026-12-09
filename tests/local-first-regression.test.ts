@@ -148,3 +148,19 @@ test('Link 2 Gemini failure requires explicit consent before a local retry',()=>
  assert.match(html,/app\.js\?v=front12-1/);
  assert.match(app,/document-reader\.js\?v=gemini-consent-1/);
 });
+
+
+test('Link 2 fixed 12pt front policy excludes CD, IPS and dummy paths',()=>{
+ const engine=readFileSync(new URL('../public/hardcover-link2/pdf-engine.js',import.meta.url),'utf8');
+ assert.match(engine,/const FRONT_FONT_PT=12;/);
+ assert.match(engine,/single\(page,fonts,text,FRONT_FONT_PT,cx,y,maxWidth,label\+' \(font tetap 12 pt\)',warnings,FRONT_FONT_PT,false,ink,underline\)/);
+ assert.match(engine,/function fixedFrontTitle[\s\S]*?return \{lines:rows,size:FRONT_FONT_PT\}/);
+ assert.match(engine,/const frontPt=FRONT_FONT_PT;/);
+ for(const [start,end] of [['async function generatePlainPDF','// Polos V1 dan Polos V2'],['async function generateColorPDF','const spine=colorSpine'],['async function generateUniraPDF','const spine=chooseUniraSpine'],['async function generateUimPDF','const spine=chooseUimSpine'],['async function generateArticleCoverPDF','const bytes=new Uint8Array(await doc.save']]){
+  const a=engine.indexOf(start),b=engine.indexOf(end,a);assert.ok(a>=0&&b>a);
+  const front=engine.slice(a,b);assert.match(front,/frontSingle\(/);assert.doesNotMatch(front,/\bsingle\(page,fonts,/);
+ }
+ const dummy=engine.indexOf('async function generateDummyPDF'),ips=engine.indexOf('async function generateSoftIPSPDF'),article=engine.indexOf('async function generateArticleCoverPDF');
+ assert.ok(dummy>=0&&ips>dummy&&article>ips);
+ assert.doesNotMatch(engine.slice(dummy,article),/FRONT_FONT_PT|frontSingle\(|fixedFrontTitle\(/);
+});

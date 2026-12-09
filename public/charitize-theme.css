@@ -176,3 +176,60 @@ body { margin:0; background:var(--char-cream); }
     min-width: 0;
   }
 }
+
+/* Scale the highlighted hero copy to fill the available desktop space.
+   The fluid grid reserves a dedicated image column rather than leaving
+   a large unused gap between the headline and the shop illustration. */
+@media screen and (min-width: 1024px) {
+  .charitize-shell .charitize-hero {
+    grid-template-columns: minmax(0, 1fr) minmax(0, min(42%, 680px));
+    gap: clamp(24px, 2.5vw, 56px);
+  }
+  .charitize-shell .charitize-hero-copy {
+    width: 100%;
+    min-width: 0;
+    max-width: none;
+  }
+  .charitize-shell .charitize-hero #zain-hero-title {
+    font-size: clamp(76px, calc(12vw - 40px), 320px);
+    line-height: .98;
+    letter-spacing: -.045em;
+    margin: clamp(16px, 1.4vw, 30px) 0;
+    white-space: nowrap;
+  }
+  .charitize-shell .charitize-hero .charitize-eyebrow {
+    font-size: clamp(13px, 1.1vw, 25px);
+    gap: 10px;
+  }
+  .charitize-shell .charitize-hero .charitize-eyebrow svg {
+    width: 1.15em;
+    height: 1.15em;
+  }
+  .charitize-shell .charitize-hero-copy p {
+    max-width: none;
+    font-size: clamp(19px, 1.65vw, 36px);
+    line-height: 1.45;
+    padding-top: clamp(14px, 1vw, 24px);
+  }
+  .charitize-shell .charitize-hero-actions {
+    gap: clamp(12px, 1vw, 24px);
+    margin: clamp(20px, 1.6vw, 36px) 0;
+  }
+  .charitize-shell .charitize-hero .charitize-primary-cta,
+  .charitize-shell .charitize-hero .charitize-secondary-cta {
+    font-size: clamp(15px, 1.2vw, 26px);
+    min-height: clamp(48px, 3.2vw, 78px);
+    padding: clamp(12px, 1vw, 22px) clamp(18px, 1.8vw, 40px);
+  }
+  .charitize-shell .charitize-hero-benefits {
+    font-size: clamp(13px, 1vw, 22px);
+    gap: 12px clamp(14px, 1.4vw, 32px);
+  }
+  .charitize-shell .charitize-hero-benefits svg {
+    width: 1.2em;
+    height: 1.2em;
+  }
+  .charitize-shell .charitize-hero-visual {
+    width: 100%;
+  }
+}

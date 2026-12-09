@@ -56,7 +56,7 @@ import { collectDeviceFingerprint } from './utils/deviceFingerprint';
 const FreeTrialClaimModal = lazy(() => import('./components/FreeTrialClaimModal').then(m => ({ default: m.FreeTrialClaimModal })));
 import { FreeTrialHomeBanner } from './components/FreeTrialHomeBanner';
 import { LoginView } from './components/LoginView';
-import { Navbar } from './components/Navbar';
+import { Navbar, NavbarTopbar } from './components/Navbar';
 import { CategorySection } from './components/CategorySection';
 const ToolViewerModal = lazy(() => import('./components/ToolViewerModal').then(m => ({ default: m.ToolViewerModal })));
 const UserProfileModal = lazy(() => import('./components/UserProfileModal').then(m => ({ default: m.UserProfileModal })));
@@ -1814,11 +1814,9 @@ function AcademicHubMainApp({ onNavigateToPath, initialToolId }: { onNavigateToP
     );
   }
 
-  return (
-    <div className="charitize-shell min-h-screen flex flex-col">
-      
-      {/* Top Navbar */}
+  const mainNavigation = (
       <Navbar
+        placement={currentView === 'tools' ? 'bottom' : 'top'}
         user={user}
         isGuest={isGuest}
         userRole={userRole}
@@ -1836,6 +1834,10 @@ function AcademicHubMainApp({ onNavigateToPath, initialToolId }: { onNavigateToP
         currentView={currentView}
         onNavigateView={(v) => {
           setCurrentView(v);
+          if (currentView === 'tools') {
+            if (v === 'tools') document.getElementById('semua-modul')?.scrollIntoView({ behavior: 'smooth' });
+            else window.scrollTo({ top: 0, behavior: 'auto' });
+          }
           if (typeof window !== 'undefined' && window.history.pushState) {
             if (v === 'template_jurnal') window.history.pushState({}, '', '/template');
             else if (v === 'agc_blog') window.history.pushState({}, '', '/agc');
@@ -1862,6 +1864,13 @@ function AcademicHubMainApp({ onNavigateToPath, initialToolId }: { onNavigateToP
         onOpenVerification={() => setShowVerificationModal(true)}
         onOpenTrafficStats={userRole === 'admin' ? () => setShowTrafficStatsModal(true) : undefined}
       />
+  );
+
+  return (
+    <div className="charitize-shell min-h-screen flex flex-col">
+      
+      {/* Homepage branding stays above services; full navigation moves below payment panels. */}
+      {currentView === 'tools' ? <NavbarTopbar /> : mainNavigation}
 
       {/* Guest Mode Banner */}
       {isGuest && !user && (
@@ -2227,6 +2236,8 @@ function AcademicHubMainApp({ onNavigateToPath, initialToolId }: { onNavigateToP
         />
       </main>
       )}
+
+      {currentView === 'tools' && mainNavigation}
 
       {/* Footer & Hub Publikasi Konten (Blog, AGC, Blogspot, Batch Post) */}
       <Footer 

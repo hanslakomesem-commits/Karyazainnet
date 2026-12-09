@@ -132,3 +132,19 @@ test('a short complete finding survives paragraph selection and named appendices
   assert.equal(article.hasil, 'Sebanyak 12 siswa lulus.');
   assert.deepEqual(article.daftarPustaka, []);
 });
+
+
+test('Link 2 Gemini failure requires explicit consent before a local retry',()=>{
+ const read=(p:string)=>readFileSync(new URL('../public/hardcover-link2/'+p,import.meta.url),'utf8');
+ const reader=read('document-reader.js'),app=read('app.js'),html=read('index.html');
+ assert.match(reader,/failure\.code='GEMINI_COVER_CONSENT_REQUIRED';\s*throw failure/);
+ assert.doesNotMatch(reader,/fallback=await localOCR/);
+ assert.match(app,/const accepted=await requestLocalOcrConsent\(order,error\);\s*if\(!accepted\)throw Error/);
+ assert.match(app,/if\(!accepted\)[\s\S]*?controller=new AbortController\(\);[\s\S]*?preferGemini:false/);
+ assert.match(app,/dialog\.returnValue==='local'/);
+ assert.match(app,/decline=\(\)=>dialog\.close\('cancel'\)/);
+ assert.match(html,/id="geminiFallbackYes"[^>]*>Ya, gunakan OCR Lokal/);
+ assert.match(html,/id="geminiFallbackNo"[^>]*>Tidak, tetap Gemini/);
+ assert.match(html,/app\.js\?v=gemini-consent-1/);
+ assert.match(app,/document-reader\.js\?v=gemini-consent-1/);
+});

@@ -38,7 +38,7 @@ export const NavbarTopbar: React.FC = () => (
       </div>
       <div className="zain-header-links">
         <a href="#semua-modul">Layanan</a>
-        <a className="zain-header-contact" href="https://wa.me/6285231176597" target="_blank" rel="noopener noreferrer"><MessageCircle size={17} /> <span>Hubungi kami</span></a>
+        <a className="zain-header-contact" aria-label="Hubungi ZAIN.NET melalui WhatsApp" href="https://wa.me/6285231176597" target="_blank" rel="noopener noreferrer"><MessageCircle size={17} /> <span>Hubungi kami</span></a>
       </div>
     </header>
 );

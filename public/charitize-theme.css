@@ -223,7 +223,7 @@ body { margin:0; background:var(--char-cream); }
 }
 @media screen and (min-width:1600px) {
 .zain-service-grid { grid-template-columns:repeat(3,minmax(0,1fr)); }
-.zain-service-grid > [id^='section-']:has(> button[aria-expanded='true']) { grid-column:1/-1; }
+.zain-service-grid > [id^='section-'][class~='md:col-span-2'] { grid-column:1/-1; }
 }
 @media screen and (max-width:900px) {
 .charitize-shell .zain-hero-modern { grid-template-columns:minmax(0,1fr); gap:25px; padding:26px; border-radius:20px; }

@@ -30,7 +30,16 @@ import {
 } from 'lucide-react';
 import { UserRole, DailyTrafficStat } from '../types';
 
+export const NavbarTopbar: React.FC = () => (
+    <div className="charitize-topbar">
+      <strong>ZAIN.NET</strong>
+      <span>Layanan akademik & percetakan</span>
+      <a href="https://wa.me/6285231176597" target="_blank" rel="noopener noreferrer">Bantuan WhatsApp: 0852 3117 6597</a>
+    </div>
+);
+
 interface NavbarProps {
+  placement?: 'top' | 'bottom';
   user: { uid: string; email: string | null; displayName?: string | null; photoURL?: string | null } | null;
   isGuest: boolean;
   userRole?: UserRole;
@@ -66,6 +75,7 @@ interface NavbarProps {
 }
 
 export const Navbar: React.FC<NavbarProps> = ({
+  placement = 'top',
   user,
   isGuest,
   userRole = 'public',
@@ -105,12 +115,8 @@ export const Navbar: React.FC<NavbarProps> = ({
 
   return (
     <>
-    <div className="charitize-topbar">
-      <strong>ZAIN.NET</strong>
-      <span>Layanan akademik & percetakan</span>
-      <a href="https://wa.me/6285231176597" target="_blank" rel="noopener noreferrer">Bantuan WhatsApp: 0852 3117 6597</a>
-    </div>
-    <header className="charitize-navbar sticky top-0 z-40 px-4 lg:px-8 py-3 flex items-center justify-between">
+    {placement === 'top' && <NavbarTopbar />}
+    <header className={`charitize-navbar z-40 px-4 lg:px-8 py-3 flex items-center justify-between ${placement === 'bottom' ? 'relative flex-wrap gap-y-3' : 'sticky top-0'}`}>
       
       {/* Left: Brand Logo & Title */}
       <div 
@@ -310,6 +316,7 @@ export const Navbar: React.FC<NavbarProps> = ({
             value={searchQuery}
             onChange={(e) => onSearchChange(e.target.value)}
             placeholder="Cari modul..."
+            onKeyDown={(e) => { if (placement === 'bottom' && e.key === 'Enter') { if (currentView !== 'tools') onNavigateView?.('tools'); window.setTimeout(() => document.getElementById('semua-modul')?.scrollIntoView({ behavior: 'smooth' }), 100); } }}
             className="w-full pl-8 pr-7 py-1.5 bg-[#090e1a] border border-gray-800 focus:border-indigo-500 rounded-xl text-xs text-gray-100 placeholder-gray-500 focus:outline-none focus:ring-1 focus:ring-indigo-500 transition-all"
           />
           {searchQuery && (
@@ -407,7 +414,7 @@ export const Navbar: React.FC<NavbarProps> = ({
 
       {/* Mobile Dropdown Menu */}
       {mobileMenuOpen && (
-        <div className="absolute top-full left-0 right-0 bg-[#070b14] border-b border-gray-800/80 p-4 md:hidden shadow-2xl flex flex-col space-y-3 animate-in fade-in slide-in-from-top-2">
+        <div className={`bg-[#070b14] border-b border-gray-800/80 p-4 md:hidden shadow-2xl flex flex-col space-y-3 animate-in fade-in ${placement === 'bottom' ? 'w-full basis-full rounded-xl' : 'absolute top-full left-0 right-0 slide-in-from-top-2'}`}>
           {/* User Status in Mobile Menu */}
           {user && (
             <div className="p-3 rounded-xl bg-slate-900 border border-slate-800 flex items-center justify-between">

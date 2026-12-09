@@ -136,3 +136,43 @@ body { margin:0; background:var(--char-cream); }
 .charitize-shell .zain-wallet-banner #btn-home-topup-main { background:#eac781 !important; color:#14263e !important; box-shadow:0 5px 18px #0003 !important; }
 .charitize-shell .zain-wallet-banner button:not(#btn-home-topup-main) { background:#14263e !important; border-color:#607895 !important; }
 .charitize-shell .zain-wallet-banner button:not(#btn-home-topup-main):hover { background:#345473 !important; }
+
+/* ZAIN.NET fluid desktop landing: use the viewport, not a fixed 1200px shell.
+   Keep mobile, document editors, modals and print layouts unchanged. */
+@media screen and (min-width: 1024px) {
+  .charitize-shell {
+    --zain-desktop-gutter: clamp(20px, 2vw, 48px);
+  }
+  .charitize-shell .charitize-main {
+    width: 100%;
+    max-width: none !important;
+    padding-inline: var(--zain-desktop-gutter);
+  }
+  .charitize-shell .charitize-topbar {
+    padding-inline: var(--zain-desktop-gutter);
+  }
+  .charitize-shell > footer .max-w-6xl {
+    width: 100%;
+    max-width: none;
+    padding-inline: var(--zain-desktop-gutter);
+  }
+  .charitize-shell .charitize-hero {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    gap: clamp(24px, 4vw, 80px);
+  }
+  .charitize-shell .charitize-hero-copy {
+    max-width: none;
+  }
+  .charitize-shell .charitize-hero-visual {
+    max-width: 680px;
+    justify-self: end;
+    min-width: 0;
+  }
+  .charitize-shell .charitize-services {
+    width: 100%;
+    min-width: 0;
+  }
+  .charitize-shell .charitize-services > .grid > * {
+    min-width: 0;
+  }
+}

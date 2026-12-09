@@ -158,14 +158,15 @@ body { margin:0; background:var(--char-cream); }
   }
   .charitize-shell .charitize-hero {
     grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
-    gap: clamp(24px, 4vw, 80px);
+    gap: clamp(24px, 2.5vw, 56px);
   }
   .charitize-shell .charitize-hero-copy {
     max-width: none;
   }
   .charitize-shell .charitize-hero-visual {
-    max-width: 680px;
-    justify-self: end;
+    width: 100%;
+    max-width: none;
+    justify-self: stretch;
     min-width: 0;
   }
   .charitize-shell .charitize-services {
@@ -177,13 +178,11 @@ body { margin:0; background:var(--char-cream); }
   }
 }
 
-/* Scale the highlighted hero copy to fill the available desktop space.
-   The fluid grid reserves a dedicated image column rather than leaving
-   a large unused gap between the headline and the shop illustration. */
+/* Balanced desktop hero: two equally wide columns, original image uncropped. */
 @media screen and (min-width: 1024px) {
   .charitize-shell .charitize-hero {
-    grid-template-columns: minmax(0, 1fr) minmax(0, min(42%, 680px));
-    gap: clamp(24px, 2.5vw, 56px);
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    align-items: center;
   }
   .charitize-shell .charitize-hero-copy {
     width: 100%;
@@ -191,45 +190,41 @@ body { margin:0; background:var(--char-cream); }
     max-width: none;
   }
   .charitize-shell .charitize-hero #zain-hero-title {
-    font-size: clamp(76px, calc(12vw - 40px), 320px);
-    line-height: .98;
+    font-size: clamp(64px, 6.8vw, 220px);
+    line-height: 1.04;
     letter-spacing: -.045em;
-    margin: clamp(16px, 1.4vw, 30px) 0;
+    margin: clamp(16px, 1.2vw, 26px) 0;
     white-space: nowrap;
   }
   .charitize-shell .charitize-hero .charitize-eyebrow {
-    font-size: clamp(13px, 1.1vw, 25px);
-    gap: 10px;
-  }
-  .charitize-shell .charitize-hero .charitize-eyebrow svg {
-    width: 1.15em;
-    height: 1.15em;
+    font-size: clamp(12px, .85vw, 19px);
+    gap: 9px;
   }
   .charitize-shell .charitize-hero-copy p {
     max-width: none;
-    font-size: clamp(19px, 1.65vw, 36px);
-    line-height: 1.45;
-    padding-top: clamp(14px, 1vw, 24px);
+    font-size: clamp(17px, 1.25vw, 28px);
+    line-height: 1.5;
+    padding-top: 16px;
   }
   .charitize-shell .charitize-hero-actions {
-    gap: clamp(12px, 1vw, 24px);
-    margin: clamp(20px, 1.6vw, 36px) 0;
+    gap: 14px;
+    margin: clamp(22px, 1.5vw, 34px) 0;
   }
   .charitize-shell .charitize-hero .charitize-primary-cta,
   .charitize-shell .charitize-hero .charitize-secondary-cta {
-    font-size: clamp(15px, 1.2vw, 26px);
-    min-height: clamp(48px, 3.2vw, 78px);
-    padding: clamp(12px, 1vw, 22px) clamp(18px, 1.8vw, 40px);
+    font-size: clamp(14px, .95vw, 21px);
+    min-height: clamp(48px, 2.8vw, 64px);
+    padding: 12px clamp(18px, 1.3vw, 30px);
   }
   .charitize-shell .charitize-hero-benefits {
-    font-size: clamp(13px, 1vw, 22px);
-    gap: 12px clamp(14px, 1.4vw, 32px);
+    font-size: clamp(12px, .82vw, 18px);
+    gap: 10px 18px;
   }
-  .charitize-shell .charitize-hero-benefits svg {
-    width: 1.2em;
-    height: 1.2em;
-  }
-  .charitize-shell .charitize-hero-visual {
+  .charitize-shell .charitize-hero-visual img {
+    display: block;
     width: 100%;
+    height: auto;
+    aspect-ratio: 4 / 3;
+    object-fit: contain;
   }
 }

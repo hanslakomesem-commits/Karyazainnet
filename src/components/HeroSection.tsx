@@ -12,9 +12,8 @@ export const HeroSection: React.FC<HeroSectionProps> = ({ onExploreModules, tota
     <section className="charitize-hero zain-hero-modern" aria-labelledby="zain-hero-title">
       <div className="charitize-hero-copy">
         <span className="charitize-eyebrow"><span className="zain-hero-dot" /> PUSAT LAYANAN AKADEMIK &amp; DIGITAL</span>
-        <div className="zain-hero-brand">ZAIN<span>.NET</span></div>
-        <h1 id="zain-hero-title">Urus kebutuhan akademik, <span>jadi lebih praktis.</span></h1>
-        <p>Mulai dari skripsi, artikel ilmiah, pengolahan dokumen hingga percetakan. Temukan layanan yang Anda butuhkan dalam satu tempat.</p>
+        <h1 id="zain-hero-title" className="zain-hero-brand">ZAIN<span>.NET</span></h1>
+        <p>Pusat layanan akademik &amp; percetakan digital.</p>
         <div className="charitize-hero-actions">
           <button type="button" onClick={onExploreModules} className="charitize-primary-cta">Jelajahi layanan <ArrowRight size={19} /></button>
           <a href="https://wa.me/6285231176597" target="_blank" rel="noopener noreferrer" className="charitize-secondary-cta"><MessageCircle size={19} /> Hubungi kami</a>

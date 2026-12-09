@@ -165,8 +165,8 @@ body { margin:0; background:var(--char-cream); }
 .zain-hero-dot { width:8px; height:8px; border-radius:50%; background:#eac781; flex:none; box-shadow:0 0 0 5px #eac78125; }
 .zain-hero-brand { font:700 clamp(40px,5vw,110px)/1.1 Georgia,'Times New Roman',serif; color:#fff; letter-spacing:-.045em; margin:20px 0 14px; }
 .zain-hero-brand span { color:#eac781; }
-.charitize-shell .zain-hero-modern #zain-hero-title { font-family:'Open Sans',Arial,sans-serif; font-size:clamp(25px,2.65vw,60px); line-height:1.18; font-weight:800; letter-spacing:-.035em; text-transform:none; white-space:normal; margin:0 0 18px; }
-.charitize-shell .zain-hero-modern #zain-hero-title span { display:block; color:#f0cf8f!important; }
+.charitize-shell .zain-hero-modern #zain-hero-title { font-family:Georgia,'Times New Roman',serif; font-size:clamp(40px,5vw,110px); line-height:1.1; font-weight:700; letter-spacing:-.045em; text-transform:none; white-space:normal; margin:20px 0 14px; }
+.charitize-shell .zain-hero-modern #zain-hero-title span { display:inline; color:#eac781!important; }
 .charitize-shell .zain-hero-modern p { max-width:60ch; padding:0; border:0; font-size:clamp(14px,1.1vw,22px); line-height:1.7; color:#dce7f1; margin:0; }
 .zain-hero-modern .charitize-hero-actions { margin:clamp(20px,2vw,38px) 0 18px; gap:12px; }
 .charitize-shell .zain-hero-modern .charitize-primary-cta,.charitize-shell .zain-hero-modern .charitize-secondary-cta { font-size:clamp(13px,1vw,20px); min-height:50px; padding:14px 20px; border-radius:12px; }
@@ -228,7 +228,7 @@ body { margin:0; background:var(--char-cream); }
 @media screen and (max-width:900px) {
 .charitize-shell .zain-hero-modern { grid-template-columns:minmax(0,1fr); gap:25px; padding:26px; border-radius:20px; }
 .zain-hero-brand { font-size:clamp(42px,9vw,70px); }
-.charitize-shell .zain-hero-modern #zain-hero-title { font-size:clamp(26px,5vw,40px); }
+.charitize-shell .zain-hero-modern #zain-hero-title { font-size:clamp(42px,9vw,70px); }
 .zain-home-stats { gap:10px; }
 .zain-stat { flex-direction:column; align-items:flex-start; gap:10px; padding:15px; }
 .zain-stat-icon { width:40px;height:40px; }

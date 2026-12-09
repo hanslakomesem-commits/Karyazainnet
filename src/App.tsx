@@ -1874,7 +1874,7 @@ function AcademicHubMainApp({ onNavigateToPath, initialToolId }: { onNavigateToP
 
       {/* Guest Mode Banner */}
       {isGuest && !user && (
-        <div className="bg-gradient-to-r from-blue-900/60 via-indigo-900/60 to-purple-900/60 border-b border-blue-500/30 px-4 py-2 text-center text-xs text-blue-200 flex flex-wrap items-center justify-center gap-2">
+        <div className="zain-account-strip bg-gradient-to-r from-blue-900/60 via-indigo-900/60 to-purple-900/60 border-b border-blue-500/30 px-4 py-2 text-center text-xs text-blue-200 flex flex-wrap items-center justify-center gap-2">
           <span>Anda sedang dalam <strong>Mode Tamu</strong>. Masuk atau daftarkan akun Mahasiswa untuk menyimpan kuota & riwayat naskah Anda.</span>
           <div className="flex items-center gap-1.5">
             <button
@@ -1896,7 +1896,7 @@ function AcademicHubMainApp({ onNavigateToPath, initialToolId }: { onNavigateToP
 
       {/* Role Tier Status Banner (For Admin & Reseller) */}
       {user && userRole === 'admin' && (
-        <div className="bg-gradient-to-r from-amber-950/90 via-amber-900/80 to-yellow-950/90 border-b border-amber-500/40 px-4 py-2 text-center text-xs text-amber-200 flex flex-wrap items-center justify-center gap-2">
+        <div className="zain-account-strip zain-account-admin bg-gradient-to-r from-amber-950/90 via-amber-900/80 to-yellow-950/90 border-b border-amber-500/40 px-4 py-2 text-center text-xs text-amber-200 flex flex-wrap items-center justify-center gap-2">
           <Crown className="w-4 h-4 text-amber-400 shrink-0" />
           <span>
             Selamat Datang, <strong>Administrator ({user.email})</strong>. Akses <strong>100% Bebas</strong> untuk seluruh modul.
@@ -1932,7 +1932,7 @@ function AcademicHubMainApp({ onNavigateToPath, initialToolId }: { onNavigateToP
       )}
 
       {user && userRole === 'reseller' && (
-        <div className="bg-gradient-to-r from-blue-950/90 via-indigo-900/80 to-purple-950/90 border-b border-blue-500/40 px-4 py-2 text-center text-xs text-blue-200 flex flex-wrap items-center justify-center gap-2">
+        <div className="zain-account-strip bg-gradient-to-r from-blue-950/90 via-indigo-900/80 to-purple-950/90 border-b border-blue-500/40 px-4 py-2 text-center text-xs text-blue-200 flex flex-wrap items-center justify-center gap-2">
           <Sparkles className="w-4 h-4 text-blue-400 shrink-0" />
           <span>
             Selamat Datang, Partner <strong>Reseller ({user.email})</strong>. Anda mendapatkan Tarif Khusus <strong>Diskon 50% Setiap Menu</strong>.
@@ -1955,7 +1955,7 @@ function AcademicHubMainApp({ onNavigateToPath, initialToolId }: { onNavigateToP
 
       {/* Role Tier Status Banner (For Regular / Public Users) */}
       {user && userRole !== 'admin' && userRole !== 'reseller' && (
-        <div className="bg-gradient-to-r from-slate-900 via-indigo-950/80 to-slate-900 border-b border-indigo-500/30 px-4 py-2 text-center text-xs text-slate-300 flex flex-wrap items-center justify-center gap-2">
+        <div className="zain-account-strip bg-gradient-to-r from-slate-900 via-indigo-950/80 to-slate-900 border-b border-indigo-500/30 px-4 py-2 text-center text-xs text-slate-300 flex flex-wrap items-center justify-center gap-2">
           <UserCheck className="w-4 h-4 text-emerald-400 shrink-0" />
           <span>
             Masuk sebagai: <strong className="text-white font-semibold">{user.email}</strong>
@@ -2094,6 +2094,7 @@ function AcademicHubMainApp({ onNavigateToPath, initialToolId }: { onNavigateToP
               if (el) el.scrollIntoView({ behavior: 'smooth' });
             }}
             totalToolsCount={totalToolsCount}
+            totalCategoriesCount={categories.length}
           />
 
         {/* Loyalty Program Stamp Banner (Beli 3x Gratis 1x) */}
@@ -2108,9 +2109,9 @@ function AcademicHubMainApp({ onNavigateToPath, initialToolId }: { onNavigateToP
 
         {/* Tampilan menu 2 kolom rapi persis seperti di foto referensi */}
         <section id="semua-modul" className="charitize-services space-y-4">
-          <div className="charitize-section-heading"><span>LAYANAN ZAIN.NET</span><h2>Pilih layanan sesuai kebutuhan</h2><p>Seluruh menu 1–12 tersedia di bawah ini. Buka menu untuk melihat pilihan dan harga.</p></div>
+          <div className="charitize-section-heading"><div><span>KATALOG LAYANAN</span><h2>Temukan layanan Anda.</h2><p>Pilih kategori untuk melihat alat, pilihan layanan, dan harga.</p></div><span className="zain-service-count">{categories.length} kategori</span></div>
           {filteredCategories.length > 0 ? (
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-3.5" aria-label="Pilihan menu ZAIN.NET">
+            <div className="zain-service-grid grid grid-cols-1 md:grid-cols-2 gap-3.5" aria-label="Pilihan menu ZAIN.NET">
             {filteredCategories.map((category) => (
               <CategorySection
                 key={category.id}

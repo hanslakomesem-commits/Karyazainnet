@@ -3,7 +3,7 @@ import { CreditCard, Zap, ShieldCheck, Headphones } from 'lucide-react';
 
 export const TrustBadges: React.FC = () => {
   return (
-    <section className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-4 gap-4">
+    <section className="zain-trust-grid grid grid-cols-1 sm:grid-cols-2 md:grid-cols-4 gap-4" aria-label="Informasi layanan">
       
       {/* Item 1 */}
       <div className="bg-card rounded-xl p-4 flex items-center space-x-3 shadow-md">
@@ -33,8 +33,8 @@ export const TrustBadges: React.FC = () => {
           <ShieldCheck className="w-5 h-5" />
         </div>
         <div>
-          <h4 className="text-xs font-bold text-gray-200">Keamanan Terjamin</h4>
-          <p className="text-[10px] text-gray-500">Bebas eror & privasi terlindungi</p>
+          <h4 className="text-xs font-bold text-gray-200">Privasi dokumen</h4>
+          <p className="text-[10px] text-gray-500">Kelola berkas sesuai kebutuhan</p>
         </div>
       </div>
 
@@ -44,7 +44,7 @@ export const TrustBadges: React.FC = () => {
           <Headphones className="w-5 h-5" />
         </div>
         <div>
-          <h4 className="text-xs font-bold text-gray-200">Support 24/7</h4>
+          <h4 className="text-xs font-bold text-gray-200">Bantuan pelanggan</h4>
           <p className="text-[10px] text-gray-500">Tim support siap membantu Anda</p>
         </div>
       </div>

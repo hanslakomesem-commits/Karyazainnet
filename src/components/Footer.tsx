@@ -39,7 +39,7 @@ export const Footer: React.FC<FooterProps> = ({
   agcPostsCount = 0,
 }) => {
   return (
-    <footer className="border-t border-gray-800/80 bg-[#070b14] text-xs text-gray-400 mt-auto overflow-hidden">
+    <footer className="zain-home-footer border-t border-gray-800/80 bg-[#070b14] text-xs text-gray-400 mt-auto overflow-hidden">
       {/* Dedicated Clean Sub-Hub: Hub Publikasi & Content Engine (Blog, AGC, Blogspot, Batch Post) */}
       <div className="border-b border-gray-800/60 bg-gradient-to-b from-slate-950/80 to-[#070b14]">
         <div className="max-w-6xl mx-auto px-4 py-8">
@@ -57,7 +57,7 @@ export const Footer: React.FC<FooterProps> = ({
                 </div>
               </div>
               <p className="text-[11px] text-gray-400 leading-relaxed pr-2">
-                Platform terpadu pemrosesan skripsi, format jurnal ilmiah SINTA/Scopus, serta generator artikel otomatis dengan standar kurasi konten cerdas.
+                Satu tempat untuk kebutuhan dokumen akademik, artikel ilmiah, percetakan dan layanan pendukung mahasiswa.
               </p>
               <div className="flex items-center gap-2 pt-1 text-[11px]">
                 <span className="w-2 h-2 rounded-full bg-emerald-400 animate-pulse"></span>

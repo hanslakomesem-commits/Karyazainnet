@@ -31,11 +31,16 @@ import {
 import { UserRole, DailyTrafficStat } from '../types';
 
 export const NavbarTopbar: React.FC = () => (
-    <div className="charitize-topbar">
-      <strong>ZAIN.NET</strong>
-      <span>Layanan akademik & percetakan</span>
-      <a href="https://wa.me/6285231176597" target="_blank" rel="noopener noreferrer">Bantuan WhatsApp: 0852 3117 6597</a>
-    </div>
+    <header className="charitize-topbar zain-home-header">
+      <div className="zain-header-brand">
+        <div className="zain-header-mark" aria-hidden="true">Z</div>
+        <div><strong>ZAIN<span>.NET</span></strong><small>Layanan akademik &amp; percetakan</small></div>
+      </div>
+      <div className="zain-header-links">
+        <a href="#semua-modul">Layanan</a>
+        <a className="zain-header-contact" href="https://wa.me/6285231176597" target="_blank" rel="noopener noreferrer"><MessageCircle size={17} /> <span>Hubungi kami</span></a>
+      </div>
+    </header>
 );
 
 interface NavbarProps {

@@ -2109,9 +2109,9 @@ function AcademicHubMainApp({ onNavigateToPath, initialToolId }: { onNavigateToP
 
         {/* Tampilan menu 2 kolom rapi persis seperti di foto referensi */}
         <section id="semua-modul" className="charitize-services space-y-4">
-          <div className="charitize-section-heading"><div><span>KATALOG LAYANAN</span><h2>Temukan layanan Anda.</h2><p>Pilih kategori untuk melihat alat, pilihan layanan, dan harga.</p></div><span className="zain-service-count">{categories.length} kategori</span></div>
+          <div className="charitize-section-heading"><span>LAYANAN ZAIN.NET</span><h2>Pilih layanan sesuai kebutuhan</h2><p>Seluruh menu 1–12 tersedia di bawah ini. Buka menu untuk melihat pilihan dan harga.</p></div>
           {filteredCategories.length > 0 ? (
-            <div className="zain-service-grid grid grid-cols-1 md:grid-cols-2 gap-3.5" aria-label="Pilihan menu ZAIN.NET">
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-3.5" aria-label="Pilihan menu ZAIN.NET">
             {filteredCategories.map((category) => (
               <CategorySection
                 key={category.id}

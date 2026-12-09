@@ -1,5 +1,5 @@
 import React from 'react';
-import { ArrowRight, BookOpen, FileText, GraduationCap, MessageCircle } from 'lucide-react';
+import { ArrowRight, BookOpen, FileText, GraduationCap } from 'lucide-react';
 const shopImage = `${import.meta.env.BASE_URL}zain-shop-hero.webp`;
 
 interface HeroSectionProps {
@@ -7,30 +7,33 @@ interface HeroSectionProps {
   totalToolsCount?: number;
   totalCategoriesCount?: number;
 }
-export const HeroSection: React.FC<HeroSectionProps> = ({ onExploreModules, totalToolsCount = 27, totalCategoriesCount = 12 }) => (
-  <>
-    <section className="charitize-hero zain-hero-modern" aria-labelledby="zain-hero-title">
-      <div className="charitize-hero-copy">
-        <span className="charitize-eyebrow"><span className="zain-hero-dot" /> PUSAT LAYANAN AKADEMIK &amp; DIGITAL</span>
-        <h1 id="zain-hero-title" className="zain-hero-brand">ZAIN<span>.NET</span></h1>
-        <p>Pusat layanan akademik &amp; percetakan digital.</p>
-        <div className="charitize-hero-actions">
-          <button type="button" onClick={onExploreModules} className="charitize-primary-cta">Jelajahi layanan <ArrowRight size={19} /></button>
-          <a href="https://wa.me/6285231176597" target="_blank" rel="noopener noreferrer" className="charitize-secondary-cta"><MessageCircle size={19} /> Hubungi kami</a>
-        </div>
-        <div className="charitize-hero-benefits"><span><GraduationCap size={18} /> Untuk mahasiswa &amp; kebutuhan akademik</span></div>
+
+// Charitize's split carousel composition, adapted to ZAIN.NET's existing actions.
+export const HeroSection: React.FC<HeroSectionProps> = ({ onExploreModules, totalToolsCount = 12, totalCategoriesCount = 12 }) => (
+  <section className="charitize-hero zain-hero-three" aria-labelledby="zain-hero-title">
+    <div className="charitize-hero-copy">
+      <span className="charitize-eyebrow"><BookOpen size={17} /> Academic &amp; Digital Services</span>
+      <h1 id="zain-hero-title">ZAIN<span>.NET</span></h1>
+      <p>Pusat layanan akademik &amp; percetakan digital.</p>
+      <div className="charitize-hero-actions">
+        <button type="button" onClick={onExploreModules} className="charitize-primary-cta">
+          Jelajahi layanan <ArrowRight size={19} />
+        </button>
+        <a href="https://wa.me/6285231176597" target="_blank" rel="noopener noreferrer" className="charitize-secondary-cta">Hubungi ZAIN.NET</a>
       </div>
-      <div className="charitize-hero-visual">
-        <div className="zain-hero-photo-frame">
-          <img src={shopImage} alt="Ilustrasi toko percetakan ZAIN.NET dengan admin mengerjakan dokumen di komputer" fetchPriority="high" width="1448" height="1086" />
-        </div>
-        <div className="charitize-hero-caption"><span><BookOpen size={24} /></span><div><strong>ZAIN.NET Print &amp; Copy</strong><small>Layanan akademik &amp; percetakan</small></div></div>
+      <div className="charitize-hero-benefits">
+        <span><BookOpen size={17} /> {totalCategoriesCount} menu layanan</span>
+        <span><FileText size={17} /> {totalToolsCount} alat digital</span>
+        <span><GraduationCap size={17} /> Untuk kebutuhan akademik</span>
       </div>
-    </section>
-    <section className="zain-home-stats" aria-label="Ringkasan layanan">
-      <div className="zain-stat"><span className="zain-stat-icon"><BookOpen size={24} /></span><div><strong>{totalCategoriesCount}</strong><span>Kategori layanan</span></div></div>
-      <div className="zain-stat"><span className="zain-stat-icon"><FileText size={24} /></span><div><strong>{totalToolsCount}</strong><span>Alat digital tersedia</span></div></div>
-      <div className="zain-stat"><span className="zain-stat-icon"><MessageCircle size={24} /></span><div><strong className="zain-stat-word">WhatsApp</strong><span>Bantuan &amp; informasi layanan</span></div></div>
-    </section>
-  </>
+    </div>
+    <div className="zain-hero-logos" aria-label="Logo UIN Madura dan ZAIN.NET">
+      <img className="zain-hero-logo-uin" src={`${import.meta.env.BASE_URL}uin-madura-home.webp`} alt="Logo UIN Madura" width="154" height="180" />
+      <img className="zain-hero-logo-shop" src={`${import.meta.env.BASE_URL}zain-net-home.webp`} alt="Logo ZAIN.NET" width="180" height="120" />
+    </div>
+    <div className="charitize-hero-visual">
+      <img src={shopImage} alt="Ilustrasi toko percetakan ZAIN.NET dengan admin mengerjakan dokumen di komputer" fetchPriority="high" width="1448" height="1086" />
+      <div className="charitize-hero-caption"><span>{totalCategoriesCount}</span><strong>Menu layanan ZAIN.NET</strong></div>
+    </div>
+  </section>
 );

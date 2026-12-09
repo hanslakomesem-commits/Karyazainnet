@@ -89,11 +89,9 @@ async function readOcrCore(blob, tag='Foto', options={}) {
    return result;
    }catch(error){
     abortIfNeeded(signal);
-    stage('Gemini tidak tersedia atau hasil belum lengkap — otomatis memakai OCR lokal...');
-    const fallback=await localOCR(blob,tag,{...options,preferGemini:false});
-    fallback.processingEngine='fallback';
-    fallback.warnings=[...(fallback.warnings||[]),'Gemini gagal; OCR lokal digunakan. Cocokkan hasil dengan foto.'];
-    return fallback;
+    const failure=new Error('Gemini 3.1 Flash-Lite gagal: '+String(error?.message||error));
+    failure.code='GEMINI_COVER_CONSENT_REQUIRED';
+    throw failure;
    }
   }
   if(lang.includes('ara')){

@@ -158,7 +158,7 @@ test('Link 2 fixed 12pt front policy excludes CD, IPS and dummy paths',()=>{
  assert.match(engine,/let frontPt=18;while\(frontPt>=14/);assert.match(engine,/await line\(data\.jenis_dokumen,24,cx,232,440,false,18\)/);assert.match(engine,/await line\(data\.nama,18,cx,352\+identityOffset,500\)/);
  for(const [start,end] of [['async function generatePlainPDF','// Polos V1 dan Polos V2'],['async function generateColorPDF','const spine=colorSpine'],['async function generateUniraPDF','const spine=chooseUniraSpine'],['async function generateUimPDF','const spine=chooseUimSpine'],['async function generateArticleCoverPDF','const bytes=new Uint8Array(await doc.save']]){
   const a=engine.indexOf(start),b=engine.indexOf(end,a);assert.ok(a>=0&&b>a);
-  const front=engine.slice(a,b);assert.match(front,/frontSingle\(/);const originalTypes=front.split('\n').filter(line=>/\bsingle\(page,fonts,/.test(line));assert.equal(originalTypes.length,1);assert.match(originalTypes[0],/jenis_dokumen|\x27ARTIKEL\x27/);assert.match(originalTypes[0],/,1[57]\.9(?:998)?,/);
+  const front=engine.slice(a,b);assert.match(front,/frontSingle\(/);const originalTypes=front.split('\n').filter(line=>/\bsingle\(page,fonts,/.test(line));assert.equal(originalTypes.length,1);assert.match(originalTypes[0],/jenis_dokumen|\x27ARTIKEL\x27/);assert.match(originalTypes[0],/,(?:17\.8998|17\.9|15\.9),/);
  }
  const dummy=engine.indexOf('async function generateDummyPDF'),ips=engine.indexOf('async function generateSoftIPSPDF'),article=engine.indexOf('async function generateArticleCoverPDF');
  assert.ok(dummy>=0&&ips>dummy&&article>ips);

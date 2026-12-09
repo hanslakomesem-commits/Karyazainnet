@@ -2087,50 +2087,6 @@ function AcademicHubMainApp({ onNavigateToPath, initialToolId }: { onNavigateToP
             totalToolsCount={totalToolsCount}
           />
 
-        {/* Live Web Traffic Stats Bar (Page Views & User Views per Day + 30-Day Recap) - Khusus Admin */}
-        {userRole === 'admin' && (
-          <div className="p-4 rounded-2xl bg-gradient-to-r from-slate-900/90 via-blue-950/40 to-slate-900/90 border border-blue-500/30 flex flex-col sm:flex-row items-center justify-between gap-4 shadow-xl backdrop-blur-sm">
-            <div className="flex items-center gap-3.5 w-full sm:w-auto">
-              <div className="w-10 h-10 rounded-xl bg-blue-600/20 border border-blue-500/40 text-blue-400 flex items-center justify-center shrink-0 shadow-inner">
-                <BarChart3 className="w-5 h-5 text-blue-400" />
-              </div>
-              <div>
-                <div className="flex items-center gap-2">
-                  <span className="text-xs font-bold text-white tracking-wide">
-                    Statistik Kunjungan & Pengunjung Web
-                  </span>
-                  <span className="px-2 py-0.5 rounded-full bg-emerald-500/20 text-emerald-400 border border-emerald-500/30 text-[10px] font-bold flex items-center gap-1">
-                    <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse"></span>
-                    Live Hari Ini (Khusus Admin)
-                  </span>
-                </div>
-                <p className="text-[11px] text-slate-300 mt-0.5">
-                  <strong className="text-blue-300 font-bold">{todayTraffic?.pageViews || 0}x Dibuka</strong> (Page Views) • <strong className="text-emerald-300 font-bold">{todayTraffic?.uniqueUsersCount || 0} Pengunjung</strong> (User Views)
-                </p>
-              </div>
-            </div>
-
-            <button
-              onClick={() => setShowTrafficStatsModal(true)}
-              className="w-full sm:w-auto px-4 py-2 rounded-xl bg-blue-600 hover:bg-blue-500 text-white font-bold text-xs transition-all flex items-center justify-center gap-2 cursor-pointer shrink-0 shadow-md shadow-blue-600/20 active:scale-95"
-            >
-              <BarChart3 className="w-4 h-4" />
-              <span>Lihat Rekap 1 Bulan</span>
-            </button>
-          </div>
-        )}
-
-        {/* Fitur Isi Saldo Akun di Halaman Utama */}
-        <WalletHomeBanner
-          user={user}
-          walletBalance={userWalletBalance}
-          onOpenTopUp={(preset) => {
-            setTopUpPresetAmount(preset);
-            setShowTopUpModal(true);
-          }}
-          onOpenLogin={() => setIsGuest(false)}
-        />
-
         {/* Loyalty Program Stamp Banner (Beli 3x Gratis 1x) */}
         {userRole === 'public' && (
           <LoyaltyBanner
@@ -2225,6 +2181,50 @@ function AcademicHubMainApp({ onNavigateToPath, initialToolId }: { onNavigateToP
 
         {/* Trust Badges */}
         <TrustBadges />
+
+        {/* Live Web Traffic Stats Bar (Page Views & User Views per Day + 30-Day Recap) - Khusus Admin */}
+        {userRole === 'admin' && (
+          <div className="p-4 rounded-2xl bg-gradient-to-r from-slate-900/90 via-blue-950/40 to-slate-900/90 border border-blue-500/30 flex flex-col sm:flex-row items-center justify-between gap-4 shadow-xl backdrop-blur-sm">
+            <div className="flex items-center gap-3.5 w-full sm:w-auto">
+              <div className="w-10 h-10 rounded-xl bg-blue-600/20 border border-blue-500/40 text-blue-400 flex items-center justify-center shrink-0 shadow-inner">
+                <BarChart3 className="w-5 h-5 text-blue-400" />
+              </div>
+              <div>
+                <div className="flex items-center gap-2">
+                  <span className="text-xs font-bold text-white tracking-wide">
+                    Statistik Kunjungan & Pengunjung Web
+                  </span>
+                  <span className="px-2 py-0.5 rounded-full bg-emerald-500/20 text-emerald-400 border border-emerald-500/30 text-[10px] font-bold flex items-center gap-1">
+                    <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse"></span>
+                    Live Hari Ini (Khusus Admin)
+                  </span>
+                </div>
+                <p className="text-[11px] text-slate-300 mt-0.5">
+                  <strong className="text-blue-300 font-bold">{todayTraffic?.pageViews || 0}x Dibuka</strong> (Page Views) • <strong className="text-emerald-300 font-bold">{todayTraffic?.uniqueUsersCount || 0} Pengunjung</strong> (User Views)
+                </p>
+              </div>
+            </div>
+
+            <button
+              onClick={() => setShowTrafficStatsModal(true)}
+              className="w-full sm:w-auto px-4 py-2 rounded-xl bg-blue-600 hover:bg-blue-500 text-white font-bold text-xs transition-all flex items-center justify-center gap-2 cursor-pointer shrink-0 shadow-md shadow-blue-600/20 active:scale-95"
+            >
+              <BarChart3 className="w-4 h-4" />
+              <span>Lihat Rekap 1 Bulan</span>
+            </button>
+          </div>
+        )}
+
+        {/* Fitur Isi Saldo Akun di Halaman Utama */}
+        <WalletHomeBanner
+          user={user}
+          walletBalance={userWalletBalance}
+          onOpenTopUp={(preset) => {
+            setTopUpPresetAmount(preset);
+            setShowTopUpModal(true);
+          }}
+          onOpenLogin={() => setIsGuest(false)}
+        />
       </main>
       )}
 

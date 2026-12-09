@@ -1,5 +1,5 @@
 import {buildCoverCDWord,CD_WORD_MIME} from './cover-cd-word.js?v=word-cd-1';
-import {readPDF,readWord,readPhoto,withTimeout,setOCRProgress} from './document-reader.js?v=word-cd-1';
+import {readPDF,readWord,readPhoto,withTimeout,setOCRProgress} from './document-reader.js?v=gemini-consent-1';
 import {resetOCR} from './ocr-fast.js?v=5.1.1';
 import {generatePDF,checkAssets,setUserFonts,setArabicCoverFont} from './pdf-engine.js?v=word-cd-1';
 import {canonicalUniversity} from './classifier.js?v=word-cd-1';
@@ -177,7 +177,7 @@ async function renderComparison(o){
   if(token!==comparisonToken)return;host.replaceChildren(canvas);
  }catch(e){if(token===comparisonToken)host.textContent='Preview PDF asli gagal: '+String(e.message||e);}
 }
-const engineLabels={gemini:'Gemini Oregon',hybrid:'Hybrid Gemini + Lokal',local:'OCR Lokal',fallback:'OCR Lokal (Fallback)',source:'Ekstraksi PDF/Word asli',manual:'Input manual'};
+const engineLabels={gemini:'Gemini 3.1 Flash-Lite (Oregon)',hybrid:'Hybrid Gemini + Lokal',local:'OCR Lokal',fallback:'OCR Lokal (disetujui)',source:'Ekstraksi PDF/Word asli',manual:'Input manual'};
 function renderEngine(o){
  const el=$('ocrEngineResult');if(!el)return;
  const engine=o?.processingEngine||(!o?.file&&o?'manual':null);
@@ -458,11 +458,26 @@ function removeOrder(id){
   else renderOrders();
 }
 function validData(data,style='polos'){const fields=style==='covercd'?['judul','nama','nim']:[...REQUIRED,...(style==='dummybook'?['abstract_text']:[])];return fields.filter(f=>!String(data?.[f]??'').trim());}
+// Ask for a fresh, per-file decision. No global engine selection is changed.
+function requestLocalOcrConsent(order,error){
+ const message='Gemini 3.1 Flash-Lite tidak dapat menyelesaikan pembacaan.\n\nBerkas: '+order.file.name+'\nAlasan: '+String(error?.message||error)+'\n\nLanjutkan menggunakan OCR Lokal?';
+ const dialog=$('geminiFallbackDialog');
+ if(!dialog||typeof dialog.showModal!=='function')return Promise.resolve(window.confirm(message));
+ return new Promise(resolve=>{
+  const detail=$('geminiFallbackDetail'),yes=$('geminiFallbackYes'),no=$('geminiFallbackNo');
+  detail.textContent=message;
+  dialog.returnValue='';
+  const done=()=>{yes.removeEventListener('click',accept);no.removeEventListener('click',decline);dialog.removeEventListener('close',done);resolve(dialog.returnValue==='local');};
+  const accept=()=>dialog.close('local'),decline=()=>dialog.close('cancel');
+  yes.addEventListener('click',accept);no.addEventListener('click',decline);dialog.addEventListener('close',done,{once:true});
+  try{dialog.showModal();no.focus();}catch(e){yes.removeEventListener('click',accept);no.removeEventListener('click',decline);dialog.removeEventListener('close',done);resolve(window.confirm(message));}
+ });
+}
 async function ocrOne(order){
   if(!order.file){order.status='periksa';order.warnings=['Pesanan manual. Isi data pada editor.'];renderOrders();return false;}
-  const revision=order.revision,controller=new AbortController();let timer;order.status='membaca';order.warnings=[];order.processingEngine=null;if(activeId===order.id)renderEngine(order);renderOrders();
+  const revision=order.revision;let controller=new AbortController(),timer;order.status='membaca';order.warnings=[];order.processingEngine=null;if(activeId===order.id)renderEngine(order);renderOrders();
   try{
-     // Foto/PDF scan: Gemini melalui backend autentikasi dengan fallback OCR lokal; DOCX/PDF teks tetap lokal.
+     // Foto/PDF scan: fallback lokal hanya dengan persetujuan eksplisit; DOCX/PDF teks tetap lokal.
     const kind=isPdf(order.file)?'PDF':isWord(order.file)?'Word':isPhoto(order.file)?'Foto':null;
     if(!kind)throw Error('Format berkas tidak didukung.');
     const method=kind==='PDF'?readPDF:kind==='Word'?readWord:readPhoto;
@@ -475,7 +490,23 @@ async function ocrOne(order){
     };
     setOCRProgress(setStage);
     const options={ detail:$('ocrAccuracy')?.value==='detail', preferGemini:!isLocal, lang:($('ocrEngine')?.value==='local-arab'||(isLocal&&['coverbarabv1','coverbarabv2'].includes(order.style)))?'ara':'ind+eng',signal:controller.signal, onProgress:setStage };
-    const ocr=await withTimeout(method(order.file,options),timeout,`Pembacaan ${kind}`);
+    let ocr;
+    try{ocr=await withTimeout(method(order.file,options),timeout,`Pembacaan ${kind}`);}
+    catch(error){
+      if(isLocal||error?.code!=='GEMINI_COVER_CONSENT_REQUIRED')throw error;
+      clearTimeout(timer);controller.abort();
+      setStage('Gemini gagal — menunggu persetujuan penggunaan OCR Lokal...');
+      const accepted=await requestLocalOcrConsent(order,error);
+      if(!accepted)throw Error('OCR Lokal tidak disetujui. Berkas tetap tersedia; klik Baca Berkas Terpilih untuk mencoba Gemini kembali.');
+      if(!orders.includes(order)||revision!==order.revision)throw Error('Pesanan berubah saat menunggu persetujuan. Baca ulang berkas jika diperlukan.');
+      controller=new AbortController();
+      const localTimeout=options.detail?320000:240000;
+      timer=setTimeout(()=>controller.abort(),localTimeout);
+      setStage('OCR Lokal disetujui — melanjutkan pembacaan...');
+      ocr=await withTimeout(method(order.file,{...options,preferGemini:false,lang:['coverbarabv1','coverbarabv2'].includes(order.style)?'ara':'ind+eng',signal:controller.signal}),localTimeout,'Pembacaan OCR Lokal');
+      ocr.processingEngine='fallback';
+      ocr.warnings=[...(ocr.warnings||[]),'Gemini gagal; OCR Lokal digunakan atas persetujuan pengguna. Cocokkan hasil dengan foto.'];
+    }
     if(revision!==order.revision){order.warnings=['Data berubah saat proses berlangsung; koreksi Anda dipertahankan.'];order.status='periksa';}
     else {order.processingEngine=ocr.processingEngine||null;order.data={...newData(),...ocr,universitas:canonicalUniversity(ocr.universitas),abstract_text:order.data.abstract_text||ocr.abstract_text||''};if(isArtikelPolos(order)){order.data.jenis_dokumen='ARTIKEL';if(!validThickness(order))order.thickness=10;}applyUinCoverRecommendation(order);order.warnings=Array.isArray(ocr.warnings)?ocr.warnings:[];order.status='periksa';order.verified=false;order.pdfBlob=null;}
     if(activeId===order.id){paintData(order.data);renderCoverStyle();renderThickness();showWarnings(order);clearPDFPreview();}
@@ -503,7 +534,7 @@ async function readAll({automatic=false}={}){
   // Otomatis tidak mengulang file gagal tanpa henti. Tombol manual mengulang file gagal.
   const queue=orders.filter(o=>o.file && (automatic?o.status==='baru':['baru','gagal'].includes(o.status)));
   if(!queue.length){if(!automatic)notice('Tidak ada berkas baru atau gagal yang perlu dibaca.','info');return;}
-  notice(`${queue.length} berkas sedang dibaca ${automatic?'otomatis':''}. Foto/PDF scan menggunakan Gemini atau OCR lokal cadangan; PDF teks dan Word tetap dibaca lokal.`, 'info');
+  notice(`${queue.length} berkas sedang dibaca ${automatic?'otomatis':''}. Foto/PDF scan menggunakan mesin pilihan; jika Gemini gagal, OCR lokal memerlukan persetujuan. PDF teks dan Word tetap dibaca lokal.`, 'info');
   
   ocrBatchRunning=true;btnBusy($('ocrAllButton'),true,'Sedang baca...');
   let completed=0,success=0;
@@ -734,9 +765,9 @@ $('downloadButton').addEventListener('click',()=>{
   notice('Berkas telah disiapkan. Jika browser tidak langsung mengunduh, gunakan tombol hijau "Download" di bawah pratinjau.','success');
 });
 async function loadStatus(){
- $('connection').textContent='GitHub Pages • OCR lokal utama • Gemini opsional';
+ $('connection').textContent='GitHub Pages • Gemini 3.1 Flash-Lite • OCR lokal dengan persetujuan';
  $('serverDot').classList.add('online');
-  notice('Word, PDF teks, foto dan PDF scan diproses dengan mesin lokal secara default. Gemini hanya dijalankan jika dipilih secara eksplisit.','info');
+  notice('Foto dan PDF scan memakai Gemini 3.1 Flash-Lite secara default. Jika gagal, OCR Lokal hanya berjalan setelah disetujui. Word dan PDF teks tetap diekstrak lokal.','info');
  // JANGAN menunggu template saat memuat UI; tidak membuat tombol membaca macet.
  renderThickness();renderOrders();
  checkAssets().catch(error=>notice('Master PDF belum termuat: '+error.message+'. Upload seluruh folder assets saat deploy.','error'));

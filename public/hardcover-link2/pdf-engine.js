@@ -256,16 +256,23 @@ function greedyLines(fonts,segs,size,maxWidth){
  save();return lines;
 }
 function frontRows(fonts,segs,size,width){const fixed=fitSourceTitleRows(segs,size,width,(row,pt)=>measure(fonts,row,pt));return fixed===null?greedyLines(fonts,segs,size,width):fixed;}
+const FRONT_FONT_PT=12;
+function fixedFrontTitle(fonts,segs,maxWidth,maxRows,label){
+ const rows=frontRows(fonts,segs,FRONT_FONT_PT,maxWidth);
+ if(!rows.length||rows.length>maxRows||rows.some(row=>measure(fonts,row,FRONT_FONT_PT)>maxWidth+NEAR))
+  fail(label+' tidak muat pada font tetap 12 pt. Atur pemenggalan baris judul tanpa mengubah teks sumber.');
+ return {lines:rows,size:FRONT_FONT_PT};
+}
+function frontSingle(page,fonts,text,cx,y,maxWidth,label,warnings,ink=BLACK,underline=false){
+ single(page,fonts,text,FRONT_FONT_PT,cx,y,maxWidth,label+' (font tetap 12 pt)',warnings,FRONT_FONT_PT,false,ink,underline);
+}
 function frontTitle(fonts,segs,config,data,warnings){
  const sample=norm(config.sample_title);
  if(sourceTitleRows(segs)===null && norm(data.judul).toLowerCase()===sample.toLowerCase() && !segs.some(s=>s.italic) && Array.isArray(config.sample_title_lines)){
-  return {lines:config.sample_title_lines.map(text=>[{text,italic:false}]),size:12};
+  const lines=config.sample_title_lines.map(text=>[{text,italic:false}]);
+  if(lines.length<=7&&lines.every(row=>measure(fonts,row,FRONT_FONT_PT)<=375+NEAR))return {lines,size:FRONT_FONT_PT};
  }
- for(let sz=12;sz>=9.2-1e-5;sz=Math.round((sz-.2)*10)/10){
-  const rows=frontRows(fonts,segs,sz,375);
-  if(rows.length&&rows.length<=7&&rows.every(row=>measure(fonts,row,sz)<=375+NEAR)){if(sz<12)warnings.push(`Ukuran font judul depan turun ke ${sz.toFixed(1)} pt.`);return {lines:rows,size:sz};}
- }
- fail('Judul cover depan melebihi area yang tersedia pada template Serli; PDF tidak dibuat.');
+ return fixedFrontTitle(fonts,segs,375,7,'Judul cover depan Polos');
 }
 export function spineRows(fonts,segs,size,maxLen,maxRows,minRows=1){
  const toks=tokensFromSegments(segs); if(!toks.length)fail('Judul punggung kosong.');
@@ -461,17 +468,17 @@ async function generatePlainPDF(data,mm,variant=PLAIN_V1,blankSpine=false){
  if(!plainFrontFits(placement))fail('Tata letak teks Polos akan saling menimpa. Periksa kalibrasi template.');
  const front=frontTitle(fonts,segs,conf,data,warnings);
  for(let i=0;i<front.lines.length;i++)renderLine(page,fonts,front.lines[i],front.size,placement.frontCX,placement.titleY+i*placement.titlePitch);
- single(page,fonts,upper(data.jenis_dokumen),17.8998,placement.typeCX,placement.typeY,240,'Jenis dokumen',warnings,13);
- single(page,fonts,identity.authorLabel,12,placement.frontCX,placement.labelY,180,'Label penulis',warnings,12);
- single(page,fonts,upper(data.nama),12,placement.frontCX,placement.nameY,400,'Nama depan',warnings,9,false,BLACK,nameUnderlineEnabled(data));
- single(page,fonts,`${conf.front_nim_prefix} ${norm(data.nim)}`,12,placement.frontCX,placement.nimY,390,'NIM',warnings,9);
+ frontSingle(page,fonts,upper(data.jenis_dokumen),placement.typeCX,placement.typeY,240,'Jenis dokumen',warnings);
+ frontSingle(page,fonts,identity.authorLabel,placement.frontCX,placement.labelY,180,'Label penulis',warnings);
+ frontSingle(page,fonts,upper(data.nama),placement.frontCX,placement.nameY,400,'Nama depan',warnings,BLACK,nameUnderlineEnabled(data));
+ frontSingle(page,fonts,`${conf.front_nim_prefix} ${norm(data.nim)}`,placement.frontCX,placement.nimY,390,'NIM',warnings);
  const hasCity=!!norm(data.kota),hasFaculty=!!norm(data.fakultas),lineGap=13.29;
  const shift=hasCity?lineGap:0;
- single(page,fonts,identity.prodiLine,12,placement.frontCX,(hasFaculty?placement.prodiY:placement.fakultasY)-shift,395,'Prodi',warnings,9);
- if(hasFaculty)single(page,fonts,identity.fakultasLine,12,placement.frontCX,placement.fakultasY-shift,395,'Fakultas',warnings,9);
- single(page,fonts,upper(canonicalUniversity(data.universitas)),12,placement.frontCX,placement.universitasY-shift,395,'Universitas',warnings,9);
- if(hasCity)single(page,fonts,upper(data.kota),12,placement.frontCX,placement.universitasY,395,'Kota kampus',warnings,9);
- single(page,fonts,upper(data.bulan_tahun),12,placement.frontCX,placement.tahunY,395,'Tanggal',warnings,9.5);
+ frontSingle(page,fonts,identity.prodiLine,placement.frontCX,(hasFaculty?placement.prodiY:placement.fakultasY)-shift,395,'Prodi',warnings);
+ if(hasFaculty)frontSingle(page,fonts,identity.fakultasLine,placement.frontCX,placement.fakultasY-shift,395,'Fakultas',warnings);
+ frontSingle(page,fonts,upper(canonicalUniversity(data.universitas)),placement.frontCX,placement.universitasY-shift,395,'Universitas',warnings);
+ if(hasCity)frontSingle(page,fonts,upper(data.kota),placement.frontCX,placement.universitasY,395,'Kota kampus',warnings);
+ frontSingle(page,fonts,upper(data.bulan_tahun),placement.frontCX,placement.tahunY,395,'Tanggal',warnings);
  // Polos V1 dan Polos V2 harus TIDAK menampilkan gambar logo.
  // Logo aset UIN/UNIRA tetap tersedia untuk Cover CD, Warna, dan UNIRA.
  let spine=null,yearPlacement=null;
@@ -724,16 +731,17 @@ async function generateArabicCover(data,mm,mode='coverbarabv1'){
   page.drawLine({start:{x,y},end:{x:x+(x<w/2?-7:7),y},color:BLACK,thickness:1});
   page.drawLine({start:{x,y},end:{x,y:y+(y<h/2?5:-5)},color:BLACK,thickness:1});
  }
- const sourceRows=sourceTitleRows([{text:data.judul,italic:false}]);const rows=sourceRows?sourceRows.map(row=>row.map(s=>s.text).join('')):wrap(data.judul,18,530);if(rows.length>4)fail('Judul Arab melebihi empat baris master.');
- let frontPt=18;while(frontPt>=14&&rows.some(row=>measure(row,frontPt)>530))frontPt-=.25;if(frontPt<14)fail('Baris judul Arab asli tidak muat; koreksi manual tanpa pemotongan otomatis.');
+ const frontPt=FRONT_FONT_PT;
+ const sourceRows=sourceTitleRows([{text:data.judul,italic:false}]);const rows=sourceRows?sourceRows.map(row=>row.map(s=>s.text).join('')):wrap(data.judul,frontPt,530);
+ if(!rows.length||rows.length>4||rows.some(row=>measure(row,frontPt)>530))fail('Judul Arab tidak muat pada font tetap 12 pt dalam empat baris; atur baris judul tanpa mengubah teks asli.');
  for(let i=0;i<rows.length;i++)await line(rows[i],frontPt,cx,117+i*24,530,false,frontPt);
- await line(data.jenis_dokumen,24,cx,232,440,false,18);
- await line('إعداد الطالب:',18,cx,322+identityOffset,450);
- await line(data.nama,18,cx,352+identityOffset,500);
- await line('رقم قيد الطالب: '+digits(data.nim),18,cx,383+identityOffset,500);
+ await line(data.jenis_dokumen,frontPt,cx,232,440,false,frontPt);
+ await line('إعداد الطالب:',frontPt,cx,322+identityOffset,450,false,frontPt);
+ await line(data.nama,frontPt,cx,352+identityOffset,500,false,frontPt);
+ await line('رقم قيد الطالب: '+digits(data.nim),frontPt,cx,383+identityOffset,500,false,frontPt);
  const prodi=clean(data.prodi),faculty=clean(data.fakultas);
  const footer=[/^(?:من\s+)?(?:قسم|شعبة|برنامج)\s/u.test(prodi)?prodi:'قسم '+prodi,faculty?(/^(?:من\s+)?كلية\s/u.test(faculty)?faculty:'من كلية '+faculty):'',data.universitas,data.kota,digits(data.bulan_tahun)].filter(Boolean);
- for(let i=0;i<footer.length;i++)await line(footer[i],18,cx,807-(footer.length-1-i)*30.35,550);
+ for(let i=0;i<footer.length;i++)await line(footer[i],frontPt,cx,807-(footer.length-1-i)*30.35,550,false,frontPt);
  const arabInkHeight=(s,pt)=>{
   ctx.font=font(pt);ctx.direction='rtl';ctx.textAlign='center';ctx.textBaseline='alphabetic';
   const m=ctx.measureText(clean(s));return (m.actualBoundingBoxAscent+m.actualBoundingBoxDescent+4)/scale;
@@ -840,11 +848,7 @@ async function embedCustomCoverLogo(doc,page,mode,uploaded){
  return {width_mm:widthMm,height_mm:height/mmPt(1),center_x_pt:anchor.centerX,center_y_pt:anchor.centerY};
 }
 function splitFrontTitle(fonts,segs,maxWidth=405,maxRows=5){
- for(let pt=12;pt>=9.8-1e-6;pt=Math.round((pt-.2)*10)/10){
-  const lines=frontRows(fonts,segs,pt,maxWidth);
-  if(lines.length&&lines.length<=maxRows&&lines.every(row=>measure(fonts,row,pt)<=maxWidth+NEAR))return {lines,size:pt};
- }
- fail('Judul cover depan warna terlalu panjang untuk maksimal lima baris di posisi asli. Periksa dan ringkas hanya bila sesuai naskah.');
+ return fixedFrontTitle(fonts,segs,maxWidth,maxRows,'Judul cover depan warna');
 }
 /** Color 3-line title anchor calibrated from all 19 reference PDF pages.
  * PDF coordinates here are POINTS measured from the TOP of the page.
@@ -1017,22 +1021,22 @@ async function generateColorPDF(data,mm,mode,customColor,customLogo=null){
  const front=splitFrontTitle(fonts,segs);
  // Cover front layout follows *color reference*, NOT Serli/plain layout.
  for(let i=0;i<front.lines.length;i++)renderLine(page,fonts,front.lines[i],front.size,1000.7,120.2+i*13.29,false,textInk);
- single(page,fonts,upper(data.jenis_dokumen),17.9,1000.7,248.4,230,'Jenis dokumen warna',warnings,14,false,textInk);
- single(page,fonts,'Oleh',12,1000.7,614.8,165,'Label Oleh',warnings,12,false,textInk);
- single(page,fonts,norm(data.nama),12,1000.7,628.1,330,'Nama warna',warnings,8,false,textInk,nameUnderlineEnabled(data));
- single(page,fonts,`NIM. ${norm(data.nim)}`,12,1000.7,641.4,330,'NIM warna',warnings,9,false,textInk);
+ frontSingle(page,fonts,upper(data.jenis_dokumen),1000.7,248.4,230,'Jenis dokumen warna',warnings,textInk);
+ frontSingle(page,fonts,'Oleh',1000.7,614.8,165,'Label Oleh',warnings,textInk);
+ frontSingle(page,fonts,norm(data.nama),1000.7,628.1,330,'Nama warna',warnings,textInk,nameUnderlineEnabled(data));
+ frontSingle(page,fonts,`NIM. ${norm(data.nim)}`,1000.7,641.4,330,'NIM warna',warnings,textInk);
  const hasCity=!!norm(data.kota),hasFaculty=!!norm(data.fakultas),cityShift=hasCity?13.3:0;
  const frontStudyTop=(hasFaculty?767.1:780.4)-cityShift;
  const programLine=resolveProgramJenjang(data,type);
- if(programLine)single(page,fonts,programLine,12,1000.7,frontStudyTop-13.29,395,'Program/Jenjang warna',warnings,8.5,false,textInk);
- single(page,fonts,`PROGRAM STUDI ${upper(data.prodi)}`,12,1000.7,frontStudyTop,395,'Prodi warna',warnings,9,false,textInk);
- if(hasFaculty)single(page,fonts,`FAKULTAS ${upper(data.fakultas)}`,12,1000.7,780.4-cityShift,395,'Fakultas warna',warnings,9,false,textInk);
- single(page,fonts,upper(canonicalUniversity(data.universitas)),12,1000.7,793.7-cityShift,395,'Universitas warna',warnings,9,false,textInk);
- if(hasCity)single(page,fonts,upper(data.kota),12,1000.7,793.7,395,'Kota warna',warnings,9,false,textInk);
+ if(programLine)frontSingle(page,fonts,programLine,1000.7,frontStudyTop-13.29,395,'Program/Jenjang warna',warnings,textInk);
+ frontSingle(page,fonts,`PROGRAM STUDI ${upper(data.prodi)}`,1000.7,frontStudyTop,395,'Prodi warna',warnings,textInk);
+ if(hasFaculty)frontSingle(page,fonts,`FAKULTAS ${upper(data.fakultas)}`,1000.7,780.4-cityShift,395,'Fakultas warna',warnings,textInk);
+ frontSingle(page,fonts,upper(canonicalUniversity(data.universitas)),1000.7,793.7-cityShift,395,'Universitas warna',warnings,textInk);
+ if(hasCity)frontSingle(page,fonts,upper(data.kota),1000.7,793.7,395,'Kota warna',warnings,textInk);
  // Original colored samples print the YEAR only, not the month name.
  const yearMatch=norm(data.bulan_tahun).match(/\b\d{4}\b/u);
  const year=yearMatch?yearMatch[0]:norm(data.bulan_tahun);
- single(page,fonts,year,12,1000.7,807,250,'Tahun warna',warnings,9,false,textInk);
+ frontSingle(page,fonts,year,1000.7,807,250,'Tahun warna',warnings,textInk);
  const spine=colorSpine(fonts,segs,mm,warnings);
  for(let i=0;i<spine.lines.length;i++)renderLine(page,fonts,spine.lines[i],spine.size,spine.x[i],spine.fromTop[i],true,textInk);
  // Two vertical lanes for document type and name, and a separate year below.
@@ -1135,25 +1139,20 @@ async function generateUniraPDF(data,mm){
  const fonts=await getFonts(doc,warnings);
  // Front coordinates calibrated from CONTOH COVER UNIRA.pdf; never move front.
  const cx=u.frontCenterX;
- let front=null;
- for(let sz=12;sz>=9.8-1e-6;sz=Math.round((sz-.2)*10)/10){
-  const lines=frontRows(fonts,segs,sz,375);
-  if(lines.length&&lines.length<=5&&lines.every(row=>measure(fonts,row,sz)<=375+NEAR)){front={lines,size:sz};break;}
- }
- if(!front)fail('Judul depan UNIRA terlalu panjang untuk zona judul. Periksa judul.');
+ const front=fixedFrontTitle(fonts,segs,375,5,'Judul depan UNIRA');
  for(let i=0;i<front.lines.length;i++)renderLine(page,fonts,front.lines[i],front.size,cx,134.4+13.29*i,false,BLACK);
- single(page,fonts,upper(data.jenis_dokumen),15.9,cx,265,240,'Jenis dokumen UNIRA',warnings,11,false,BLACK);
- single(page,fonts,'Oleh :',12,cx,570,170,'Label Oleh UNIRA',warnings,12,false,BLACK);
- single(page,fonts,upper(data.nama),12,cx,583.3,330,'Nama UNIRA',warnings,8,false,BLACK,nameUnderlineEnabled(data));
- single(page,fonts,`NPM. ${norm(data.nim)}`,12,cx,596.6,330,'NPM UNIRA',warnings,8,false,BLACK);
- single(page,fonts,`PRODI ${upper(data.prodi)}`,12,cx,norm(data.fakultas)?781.3:794.6,390,'Prodi UNIRA',warnings,9,false,BLACK);
- if(norm(data.fakultas))single(page,fonts,`FAKULTAS ${upper(data.fakultas)}`,12,cx,794.6,390,'Fakultas UNIRA',warnings,9,false,BLACK);
+ frontSingle(page,fonts,upper(data.jenis_dokumen),cx,265,240,'Jenis dokumen UNIRA',warnings,BLACK);
+ frontSingle(page,fonts,'Oleh :',cx,570,170,'Label Oleh UNIRA',warnings,BLACK);
+ frontSingle(page,fonts,upper(data.nama),cx,583.3,330,'Nama UNIRA',warnings,BLACK,nameUnderlineEnabled(data));
+ frontSingle(page,fonts,`NPM. ${norm(data.nim)}`,cx,596.6,330,'NPM UNIRA',warnings,BLACK);
+ frontSingle(page,fonts,`PRODI ${upper(data.prodi)}`,cx,norm(data.fakultas)?781.3:794.6,390,'Prodi UNIRA',warnings,BLACK);
+ if(norm(data.fakultas))frontSingle(page,fonts,`FAKULTAS ${upper(data.fakultas)}`,cx,794.6,390,'Fakultas UNIRA',warnings,BLACK);
  const institution=upper(canonicalUniversity(data.universitas));
  if(institution!=='UNIVERSITAS MADURA')warnings.push('Mode UNIRA dipilih tetapi nama universitas bukan UNIVERSITAS MADURA. Periksa sebelum cetak.');
- single(page,fonts,institution,12,cx,807.8,390,'Universitas UNIRA',warnings,9,false,BLACK);
- single(page,fonts,upper(norm(data.kota)||'PAMEKASAN'),12,cx,821.1,390,'Kota UNIRA',warnings,12,false,BLACK);
+ frontSingle(page,fonts,institution,cx,807.8,390,'Universitas UNIRA',warnings,BLACK);
+ frontSingle(page,fonts,upper(norm(data.kota)||'PAMEKASAN'),cx,821.1,390,'Kota UNIRA',warnings,BLACK);
  const yearMatch=norm(data.bulan_tahun).match(/\b\d{4}\b/u),year=yearMatch?.[0]||norm(data.bulan_tahun);
- single(page,fonts,year,12,cx,834.4,150,'Tahun UNIRA',warnings,9,false,BLACK);
+ frontSingle(page,fonts,year,cx,834.4,150,'Tahun UNIRA',warnings,BLACK);
  // In the UNIRA reference, the spine type is at the top, title in the middle,
  // name+NPM underneath, and the small original logo immediately above YEAR.
  const spine=chooseUniraSpine(fonts,segs,mm,warnings);
@@ -1270,18 +1269,12 @@ async function generateUimPDF(data,mm,custom=null){
  const geom=drawUimGuides(page,mm,warnings,custom?hexRgb(custom.color):UIM_BACKGROUND,!!custom);
  const fonts=await getFonts(doc,warnings),cx=UIM_REFERENCE.frontCenterX;
  const logoDetail=custom?await embedCustomCoverLogo(doc,page,'customlogo1',custom.logo):null;
- // Four lines in source; allow adaptive font down to 9.8pt if more text.
- let title;
- for(let size=12;size>=9.8-1e-6;size=Math.round((size-.2)*10)/10){
-  const lines=frontRows(fonts,segs,size,410);
-  if(lines.length&&lines.length<=5&&lines.every(row=>measure(fonts,row,size)<=410+NEAR)){title={lines,size};break;}
- }
- if(!title)fail('Judul depan UIM terlalu panjang (lebih dari 5 baris).');
+ const title=fixedFrontTitle(fonts,segs,410,5,'Judul depan UIM');
  title.lines.forEach((line,i)=>renderLine(page,fonts,line,title.size,cx,121.5+i*13.29,false,textInk));
- single(page,fonts,upper(data.jenis_dokumen),17.9,cx,250.5,230,'Jenis dokumen UIM',warnings,13,false,textInk);
- single(page,fonts,'Oleh',12,cx,343.8,160,'Oleh UIM',warnings,11,false,textInk);
- single(page,fonts,upper(data.nama),12,cx,357.1,370,'Nama UIM',warnings,8,false,textInk,nameUnderlineEnabled(data));
- single(page,fonts,`NIM. ${norm(data.nim)}`,12,cx,370.4,355,'NIM UIM',warnings,9,false,textInk);
+ frontSingle(page,fonts,upper(data.jenis_dokumen),cx,250.5,230,'Jenis dokumen UIM',warnings,textInk);
+ frontSingle(page,fonts,'Oleh',cx,343.8,160,'Oleh UIM',warnings,textInk);
+ frontSingle(page,fonts,upper(data.nama),cx,357.1,370,'Nama UIM',warnings,textInk,nameUnderlineEnabled(data));
+ frontSingle(page,fonts,`NIM. ${norm(data.nim)}`,cx,370.4,355,'NIM UIM',warnings,textInk);
  const faculty=!!norm(data.fakultas),city=!!norm(data.kota),gap=13.29;
  const frontStack=[];
  const programLine=resolveProgramJenjang(data,custom?'customlogo1':'uim');
@@ -1294,7 +1287,7 @@ async function generateUimPDF(data,mm,custom=null){
  if(city)frontStack.push(upper(data.kota));
  frontStack.push((norm(data.bulan_tahun).match(/\b\d{4}\b/u)||[])[0]||norm(data.bulan_tahun));
  const baseTop=793.2-(frontStack.length-1)*gap;
- for(let i=0;i<frontStack.length;i++)single(page,fonts,frontStack[i],12,cx,baseTop+i*gap,390,`Identitas depan UIM baris ${i+1}`,warnings,8.5,false,textInk);
+ for(let i=0;i<frontStack.length;i++)frontSingle(page,fonts,frontStack[i],cx,baseTop+i*gap,390,`Identitas depan UIM baris ${i+1}`,warnings,textInk);
  const spine=chooseUimSpine(fonts,segs,mm,warnings);
  spine.lines.forEach((line,i)=>renderLine(page,fonts,line,spine.size,spine.xs[i],spine.centerTop,true,textInk));
  if(narrowProfile(mm)){
@@ -1638,22 +1631,18 @@ async function generateArticleCoverPDF(data){
  }
  const fonts=await getFonts(doc,warnings);
  const cx=997.9;
- let title=null;
- for(let pt=12;pt>=9.5;pt-=.25){
-  const rows=articleTitleLines(fonts,pt);
-  if(rows.length&&rows.length<=4&&rows.every(row=>measure(fonts,row,pt)<=412+NEAR)){title={rows,pt};break;}
- }
- if(!title)fail('Judul Cover Artikel terlalu panjang untuk empat baris; periksa teks judul.');
+ const rows=articleTitleLines(fonts,FRONT_FONT_PT);
+ if(!rows.length||rows.length>4||rows.some(row=>measure(fonts,row,FRONT_FONT_PT)>412+NEAR))fail('Judul Cover Artikel tidak muat pada 12 pt dalam empat baris. Atur baris judul tanpa mengubah teks sumber.');
+ const title={rows,pt:FRONT_FONT_PT};
  title.rows.forEach((line,i)=>renderLine(page,fonts,line,title.pt,cx,117.31+i*13.29,false,BLACK));
- if(title.pt<12)warnings.push('Cover Artikel: font judul disesuaikan menjadi '+title.pt+' pt.');
- single(page,fonts,'ARTIKEL',17.9,cx,244.17,420,'Label ARTIKEL',warnings,17.9);
- single(page,fonts,'Oleh:',12,cx,613.83,420,'Oleh',warnings);
- single(page,fonts,upper(data.nama),12,cx,627.12,425,'Nama Artikel',warnings,9,false,BLACK,nameUnderlineEnabled(data));
- single(page,fonts,'NIM: '+norm(data.nim),12,cx,640.41,425,'NIM Artikel',warnings,9);
+ frontSingle(page,fonts,'ARTIKEL',cx,244.17,420,'Label ARTIKEL',warnings);
+ frontSingle(page,fonts,'Oleh:',cx,613.83,420,'Oleh',warnings);
+ frontSingle(page,fonts,upper(data.nama),cx,627.12,425,'Nama Artikel',warnings,BLACK,nameUnderlineEnabled(data));
+ frontSingle(page,fonts,'NIM: '+norm(data.nim),cx,640.41,425,'NIM Artikel',warnings);
  const prefixed=(prefix,value)=>{const clean=upper(value);return clean.startsWith(prefix+' ')?clean:prefix+' '+clean;};
  const footer=[prefixed('PROGRAM STUDI',data.prodi),...(norm(data.fakultas)?[prefixed('FAKULTAS',data.fakultas)]:[]),upper(canonicalUniversity(data.universitas)),upper(data.bulan_tahun)];
  const firstBaseline=801.24-(footer.length-1)*13.29;
- footer.forEach((line,i)=>single(page,fonts,line,12,cx,firstBaseline+i*13.29,425,'Identitas Artikel '+(i+1),warnings,9));
+ footer.forEach((line,i)=>frontSingle(page,fonts,line,cx,firstBaseline+i*13.29,425,'Identitas Artikel '+(i+1),warnings));
  const bytes=new Uint8Array(await doc.save({useObjectStreams:true}));
  const checked=await PDFDocument.load(bytes);
  if(checked.getPageCount()!==1||Math.abs(checked.getPage(0).getWidth()-mmPt(475))>.3||Math.abs(checked.getPage(0).getHeight()-mmPt(320))>.3)fail('PDF Cover Artikel gagal pemeriksaan ukuran kertas 475 × 320 mm.');

@@ -468,7 +468,7 @@ async function generatePlainPDF(data,mm,variant=PLAIN_V1,blankSpine=false){
  if(!plainFrontFits(placement))fail('Tata letak teks Polos akan saling menimpa. Periksa kalibrasi template.');
  const front=frontTitle(fonts,segs,conf,data,warnings);
  for(let i=0;i<front.lines.length;i++)renderLine(page,fonts,front.lines[i],front.size,placement.frontCX,placement.titleY+i*placement.titlePitch);
- frontSingle(page,fonts,upper(data.jenis_dokumen),placement.typeCX,placement.typeY,240,'Jenis dokumen',warnings);
+ single(page,fonts,upper(data.jenis_dokumen),17.8998,placement.typeCX,placement.typeY,240,'Jenis dokumen',warnings,13);
  frontSingle(page,fonts,identity.authorLabel,placement.frontCX,placement.labelY,180,'Label penulis',warnings);
  frontSingle(page,fonts,upper(data.nama),placement.frontCX,placement.nameY,400,'Nama depan',warnings,BLACK,nameUnderlineEnabled(data));
  frontSingle(page,fonts,`${conf.front_nim_prefix} ${norm(data.nim)}`,placement.frontCX,placement.nimY,390,'NIM',warnings);
@@ -735,7 +735,7 @@ async function generateArabicCover(data,mm,mode='coverbarabv1'){
  const sourceRows=sourceTitleRows([{text:data.judul,italic:false}]);const rows=sourceRows?sourceRows.map(row=>row.map(s=>s.text).join('')):wrap(data.judul,frontPt,530);
  if(!rows.length||rows.length>4||rows.some(row=>measure(row,frontPt)>530))fail('Judul Arab tidak muat pada font tetap 12 pt dalam empat baris; atur baris judul tanpa mengubah teks asli.');
  for(let i=0;i<rows.length;i++)await line(rows[i],frontPt,cx,117+i*24,530,false,frontPt);
- await line(data.jenis_dokumen,frontPt,cx,232,440,false,frontPt);
+ await line(data.jenis_dokumen,24,cx,232,440,false,18);
  await line('إعداد الطالب:',frontPt,cx,322+identityOffset,450,false,frontPt);
  await line(data.nama,frontPt,cx,352+identityOffset,500,false,frontPt);
  await line('رقم قيد الطالب: '+digits(data.nim),frontPt,cx,383+identityOffset,500,false,frontPt);
@@ -1021,7 +1021,7 @@ async function generateColorPDF(data,mm,mode,customColor,customLogo=null){
  const front=splitFrontTitle(fonts,segs);
  // Cover front layout follows *color reference*, NOT Serli/plain layout.
  for(let i=0;i<front.lines.length;i++)renderLine(page,fonts,front.lines[i],front.size,1000.7,120.2+i*13.29,false,textInk);
- frontSingle(page,fonts,upper(data.jenis_dokumen),1000.7,248.4,230,'Jenis dokumen warna',warnings,textInk);
+ single(page,fonts,upper(data.jenis_dokumen),17.9,1000.7,248.4,230,'Jenis dokumen warna',warnings,14,false,textInk);
  frontSingle(page,fonts,'Oleh',1000.7,614.8,165,'Label Oleh',warnings,textInk);
  frontSingle(page,fonts,norm(data.nama),1000.7,628.1,330,'Nama warna',warnings,textInk,nameUnderlineEnabled(data));
  frontSingle(page,fonts,`NIM. ${norm(data.nim)}`,1000.7,641.4,330,'NIM warna',warnings,textInk);
@@ -1141,7 +1141,7 @@ async function generateUniraPDF(data,mm){
  const cx=u.frontCenterX;
  const front=fixedFrontTitle(fonts,segs,375,5,'Judul depan UNIRA');
  for(let i=0;i<front.lines.length;i++)renderLine(page,fonts,front.lines[i],front.size,cx,134.4+13.29*i,false,BLACK);
- frontSingle(page,fonts,upper(data.jenis_dokumen),cx,265,240,'Jenis dokumen UNIRA',warnings,BLACK);
+ single(page,fonts,upper(data.jenis_dokumen),15.9,cx,265,240,'Jenis dokumen UNIRA',warnings,11,false,BLACK);
  frontSingle(page,fonts,'Oleh :',cx,570,170,'Label Oleh UNIRA',warnings,BLACK);
  frontSingle(page,fonts,upper(data.nama),cx,583.3,330,'Nama UNIRA',warnings,BLACK,nameUnderlineEnabled(data));
  frontSingle(page,fonts,`NPM. ${norm(data.nim)}`,cx,596.6,330,'NPM UNIRA',warnings,BLACK);
@@ -1271,7 +1271,7 @@ async function generateUimPDF(data,mm,custom=null){
  const logoDetail=custom?await embedCustomCoverLogo(doc,page,'customlogo1',custom.logo):null;
  const title=fixedFrontTitle(fonts,segs,410,5,'Judul depan UIM');
  title.lines.forEach((line,i)=>renderLine(page,fonts,line,title.size,cx,121.5+i*13.29,false,textInk));
- frontSingle(page,fonts,upper(data.jenis_dokumen),cx,250.5,230,'Jenis dokumen UIM',warnings,textInk);
+ single(page,fonts,upper(data.jenis_dokumen),17.9,cx,250.5,230,'Jenis dokumen UIM',warnings,13,false,textInk);
  frontSingle(page,fonts,'Oleh',cx,343.8,160,'Oleh UIM',warnings,textInk);
  frontSingle(page,fonts,upper(data.nama),cx,357.1,370,'Nama UIM',warnings,textInk,nameUnderlineEnabled(data));
  frontSingle(page,fonts,`NIM. ${norm(data.nim)}`,cx,370.4,355,'NIM UIM',warnings,textInk);
@@ -1635,7 +1635,7 @@ async function generateArticleCoverPDF(data){
  if(!rows.length||rows.length>4||rows.some(row=>measure(fonts,row,FRONT_FONT_PT)>412+NEAR))fail('Judul Cover Artikel tidak muat pada 12 pt dalam empat baris. Atur baris judul tanpa mengubah teks sumber.');
  const title={rows,pt:FRONT_FONT_PT};
  title.rows.forEach((line,i)=>renderLine(page,fonts,line,title.pt,cx,117.31+i*13.29,false,BLACK));
- frontSingle(page,fonts,'ARTIKEL',cx,244.17,420,'Label ARTIKEL',warnings);
+ single(page,fonts,'ARTIKEL',17.9,cx,244.17,420,'Label ARTIKEL',warnings,17.9);
  frontSingle(page,fonts,'Oleh:',cx,613.83,420,'Oleh',warnings);
  frontSingle(page,fonts,upper(data.nama),cx,627.12,425,'Nama Artikel',warnings,BLACK,nameUnderlineEnabled(data));
  frontSingle(page,fonts,'NIM: '+norm(data.nim),cx,640.41,425,'NIM Artikel',warnings);

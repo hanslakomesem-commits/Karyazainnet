@@ -8,7 +8,7 @@ export function SignedLibraryPagePicker({value,onChange,enabled,onEnabled,busy,o
  const choose=async(key:SignedPageKey,e:React.ChangeEvent<HTMLInputElement>)=>{
   const file=e.target.files?.[0];e.target.value='';if(!file||locked)return;
   onBusy(true);update(key,undefined);setErrors(prev=>({...prev,[key]:''}));
-  try{update(key,await readSignedPage(file));}catch(err){setErrors(prev=>({...prev,[key]:err instanceof Error?err.message:'File tidak dapat dibaca.'}));}finally{onBusy(false);}
+  try{update(key,await readSignedPage(file));}catch(err){update(key,{fileName:file.name,pdf:new Blob([]),pageCount:0,page:0});setErrors(prev=>({...prev,[key]:err instanceof Error?err.message:'File tidak dapat dibaca.'}));}finally{onBusy(false);}
  };
  return <section className="sm:col-span-2 rounded-2xl border border-slate-200 bg-white p-4 space-y-3" aria-label="Penggantian halaman bertanda tangan untuk PERPUS">
   <h4 className="font-bold text-sm text-slate-900">Kelengkapan tanda tangan halaman PERPUS</h4>
@@ -22,9 +22,9 @@ export function SignedLibraryPagePicker({value,onChange,enabled,onEnabled,busy,o
      <label className="block text-sm font-semibold text-slate-800">{label}<input type="file" accept=".pdf,.jpg,.jpeg,.png,.webp,application/pdf,image/jpeg,image/png,image/webp" onChange={e=>void choose(key,e)} disabled={locked} className="block w-full mt-2 text-xs"/></label>
      <p className="text-[11px] text-slate-500">PDF / foto. Kosongkan jika halaman asli sudah lengkap.</p>
      {errors[key]&&<p role="alert" className="text-xs text-rose-700">{errors[key]}</p>}
-     {upload&&<><p className="text-xs font-semibold break-all text-emerald-800">{upload.fileName} ({upload.pageCount} halaman)</p>
+     {upload&&<><p className={"text-xs font-semibold break-all "+(validSignedPage(upload)?"text-emerald-800":"text-rose-700")}>{upload.fileName} {upload.pageCount>0?' ('+upload.pageCount+' halaman)':' — belum valid'}</p>
       {upload.pageCount>1&&<label className="block text-xs text-slate-700">Pilih nomor halaman bertanda tangan dalam PDF ini<input type="number" min={1} max={upload.pageCount} step={1} value={upload.page||''} onChange={e=>update(key,{...upload,page:Number(e.target.value)})} disabled={locked} className="block w-full border rounded p-2 mt-1"/></label>}
-      {!validSignedPage(upload)&&<p className="text-xs text-rose-700">Pilih halaman 1–{upload.pageCount}.</p>}
+      {!errors[key]&&!validSignedPage(upload)&&<p className="text-xs text-rose-700">Pilih halaman 1–{upload.pageCount}.</p>}
       <button type="button" disabled={locked} onClick={()=>{update(key,undefined);setErrors(prev=>({...prev,[key]:''}));}} className="text-xs font-semibold underline">Hapus pengganti</button>
      </>}
     </div>;})}

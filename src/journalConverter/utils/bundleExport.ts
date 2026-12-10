@@ -170,7 +170,7 @@ export async function buildFiveFileBundle(
   thesis: ThesisSourceFiles,
   onProgress?: (status: string) => void,
   articleWordOverride?: Blob,
-  prepared?: { thesisPdf?: Blob; articlePdf?: Blob; coverWord?: Blob; lightCompression?: boolean; draftArticle?: boolean; includeLibrary?: boolean },
+  prepared?: { thesisPdf?: Blob; articlePdf?: Blob; coverWord?: Blob; lightCompression?: boolean; draftArticle?: boolean; includeLibrary?: boolean; signedPages?: import('./signedLibraryPages').SignedPageUploads },
 ): Promise<{ blob: Blob; filename: string; layoutWarnings: string[]; autoFixedCount: number }> {
   if (!thesis.word) {
     throw new Error('Skripsi Word .docx belum tersedia. Unggah Word satu kali terlebih dahulu.');
@@ -217,7 +217,7 @@ export async function buildFiveFileBundle(
   if(prepared?.includeLibrary){
     onProgress?.('Menyiapkan folder PERPUS dari PDF skripsi yang sama...');
     const {appendLibraryPackage}=await import('./libraryPackage');
-    const library=await appendLibraryPackage(zip,thesisPdf,article.metadata,onProgress);
+    const library=await appendLibraryPackage(zip,thesisPdf,article.metadata,onProgress,prepared.signedPages);
     if(Object.values(zip.files).filter(entry=>!entry.dir).length!==5+library.count)throw Error('Isi paket CD dan PERPUS tidak lengkap.');
     layoutWarnings.push(...library.warnings);
   }

@@ -3,6 +3,8 @@ import {coverInstitution,cleanInstitution} from '../utils/documentReconstruction
 import {readCoverProgram,requiresArticleCover} from '../utils/autoJournal';
 import { readThesisCoverTitle } from '../../lib/thesisCoverTitle';
 import type {ArticleOutputMode} from '../utils/outputMode';
+import {SignedLibraryPagePicker} from './SignedLibraryPagePicker';
+import {hasSignedPages,validSignedPage,type SignedPageUploads} from '../utils/signedLibraryPages';
 import { validateOriginalThesisPdf } from '../utils/thesisPdfSource';
 import { detectStudentNim } from '../../lib/studentNim';
 import React, { useState, useEffect, useMemo } from 'react';
@@ -347,9 +349,15 @@ export const SkripsiUploader: React.FC<SkripsiUploaderProps> = ({
   const [pdfUploadError,setPdfUploadError]=useState('');
   const [originalPdfPages,setOriginalPdfPages]=useState(0);
   const showOriginalPdf=outputMode!=='word';
+  const [signedPages,setSignedPages]=useState<SignedPageUploads>({});
+  const [signedEnabled,setSignedEnabled]=useState(false);
+  const [signedBusy,setSignedBusy]=useState(false);
+  const signedBlocked=outputMode==='zip-split'&&(signedBusy||(signedEnabled&&(!hasSignedPages(signedPages)||Object.values(signedPages).some(p=>p&&!validSignedPage(p)))));
+  const resetSignedPages=()=>{setSignedPages({});setSignedEnabled(false);};
   const handleOriginalPdf=async(e:React.ChangeEvent<HTMLInputElement>)=>{
     const file=e.target.files?.[0];e.target.value='';
-    if(!file||pdfChecking||uploadingFile||isLoading)return;
+    if(!file||pdfChecking||uploadingFile||isLoading||signedBusy)return;
+    if(originalPdf)resetSignedPages();
     setOriginalPdf(null);setOriginalPdfPages(0);setPdfUploadError('');setPdfChecking(true);
     try{const pages=await validateOriginalThesisPdf(file);setOriginalPdf(file);setOriginalPdfPages(pages);}
     catch(err:any){setPdfUploadError(err?.message||'PDF skripsi tidak dapat dibaca.');}
@@ -395,7 +403,8 @@ export const SkripsiUploader: React.FC<SkripsiUploaderProps> = ({
   const handleLoadSample = () => {
     setProgramConfirmed(false);setRawText(SAMPLE_SKRIPSI.rawText);setSourceFootnotes({});
     setMetadata(SAMPLE_SKRIPSI.metadata);
-    setSelectedFile(null);setOriginalPdf(null);setOriginalPdfPages(0);setPdfUploadError('');
+    if(signedBusy)return;
+    setSelectedFile(null);setOriginalPdf(null);setOriginalPdfPages(0);setPdfUploadError('');resetSignedPages();
     setUploadError(null);
     setIsAutoExtractedName(true);
     const sampleDetected = detectResearchMethodology(SAMPLE_SKRIPSI.rawText);
@@ -436,10 +445,10 @@ export const SkripsiUploader: React.FC<SkripsiUploaderProps> = ({
   // File Upload to server or client extraction
   const handleFileChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
-    if (!file || uploadingFile || pdfChecking || isLoading) return;
+    if (!file || uploadingFile || pdfChecking || isLoading || signedBusy) return;
     e.target.value='';
     if(showOriginalPdf&&!/\.docx$/i.test(file.name)){setUploadError('Pilih Word skripsi asli (.docx) pada kolom Word.');return;}
-    if(selectedFile){setOriginalPdf(null);setOriginalPdfPages(0);setPdfUploadError('');}
+    if(selectedFile){setOriginalPdf(null);setOriginalPdfPages(0);setPdfUploadError('');resetSignedPages();}
     setProgramConfirmed(false);setRawText('');setSourceFootnotes({});
     setDetectedMethod(null);
     setIsAutoExtractedName(false);
@@ -588,6 +597,7 @@ export const SkripsiUploader: React.FC<SkripsiUploaderProps> = ({
     if(outputMode!=='word'&&!selectedFile?.name.toLowerCase().endsWith('.docx')){setUploadError('Paket lengkap memerlukan skripsi Word (.docx) asli.');return;}
     if(pdfChecking){setUploadError('Pemeriksaan PDF masih berjalan.');return;}
     if(showOriginalPdf&&!originalPdf){setUploadError('Wajib unggah PDF skripsi asli yang valid sebelum melanjutkan paket lengkap.');return;}
+    if(signedBlocked||signedBusy){setUploadError('Lengkapi dan periksa halaman PERPUS pengganti sebelum melanjutkan.');return;}
     if(metadata.email.trim()&&!generateStudentEmail(undefined,metadata.email)){setUploadError('Email tidak valid. Isi email asli atau kosongkan.');return;}
     
     // Only pass finalJudul if it is a valid, real thesis title (NOT a filename or draft string)
@@ -608,6 +618,7 @@ export const SkripsiUploader: React.FC<SkripsiUploaderProps> = ({
       fileSize: selectedFile?.size,
       originalFile: selectedFile || undefined,
       originalPdf: showOriginalPdf ? originalPdf || undefined : undefined,
+      signedLibraryPages: outputMode==='zip-split'&&signedEnabled ? signedPages : undefined,
       metadata: {
         ...metadata,
         nama: finalNama,
@@ -708,7 +719,7 @@ export const SkripsiUploader: React.FC<SkripsiUploaderProps> = ({
                 type="file"
                 accept={showOriginalPdf?'.docx,application/vnd.openxmlformats-officedocument.wordprocessingml.document':'.pdf,.docx,.txt'}
                 onChange={handleFileChange}
-                disabled={uploadingFile||pdfChecking||isLoading}
+                disabled={uploadingFile||pdfChecking||isLoading||signedBusy}
                 className="absolute inset-0 w-full h-full opacity-0 cursor-pointer z-10"
               />
               <div className="flex flex-col items-center space-y-3">
@@ -764,7 +775,7 @@ export const SkripsiUploader: React.FC<SkripsiUploaderProps> = ({
               </div>
             </div>
             {showOriginalPdf&&<label className="relative block border-2 border-dashed border-slate-200 hover:border-rose-500 rounded-2xl p-6 text-center bg-slate-50 cursor-pointer">
-              <input type="file" accept=".pdf,application/pdf" onChange={handleOriginalPdf} disabled={uploadingFile||pdfChecking||isLoading} className="absolute inset-0 w-full h-full opacity-0 cursor-pointer z-10"/>
+              <input type="file" accept=".pdf,application/pdf" onChange={handleOriginalPdf} disabled={uploadingFile||pdfChecking||isLoading||signedBusy} className="absolute inset-0 w-full h-full opacity-0 cursor-pointer z-10"/>
               <div className="flex flex-col items-center gap-3">
                 <div className="w-14 h-14 rounded-2xl bg-rose-50 text-rose-600 flex items-center justify-center"><FileText className="w-7 h-7"/></div>
                 <strong className="text-base text-slate-800">2. Unggah Skripsi PDF (.pdf) — Wajib</strong>
@@ -776,8 +787,9 @@ export const SkripsiUploader: React.FC<SkripsiUploaderProps> = ({
             </label>}
             {showOriginalPdf&&<div className="sm:col-span-2 flex flex-wrap items-center justify-between gap-2 rounded-xl bg-blue-50 p-3 text-xs text-blue-900">
               <span>{originalPdf?'PDF asli siap. Konversi skripsi akan dilewati.':'PDF skripsi wajib diunggah. Tombol pembuatan paket aktif setelah Word dan PDF siap.'}</span>
-              {(originalPdf||pdfUploadError)&&<button type="button" disabled={isLoading||pdfChecking||uploadingFile} onClick={()=>{setOriginalPdf(null);setOriginalPdfPages(0);setPdfUploadError('');}} className="font-semibold underline">Hapus PDF</button>}
+              {(originalPdf||pdfUploadError)&&<button type="button" disabled={isLoading||pdfChecking||uploadingFile||signedBusy} onClick={()=>{setOriginalPdf(null);setOriginalPdfPages(0);setPdfUploadError('');resetSignedPages();}} className="font-semibold underline">Hapus PDF</button>}
             </div>}
+            {outputMode==='zip-split'&&originalPdf&&<SignedLibraryPagePicker value={signedPages} onChange={setSignedPages} enabled={signedEnabled} onEnabled={setSignedEnabled} busy={signedBusy} onBusy={setSignedBusy} disabled={isLoading||uploadingFile||pdfChecking}/>}
             </div>
           ) : (
             <div>
@@ -785,7 +797,8 @@ export const SkripsiUploader: React.FC<SkripsiUploaderProps> = ({
                 value={rawText}
                 onChange={(e) => {
                   const val = e.target.value;
-                  setProgramConfirmed(false);setRawText(val);setSourceFootnotes({});setSelectedFile(null);setOriginalPdf(null);setOriginalPdfPages(0);setPdfUploadError('');
+                  if(signedBusy)return;
+                  setProgramConfirmed(false);setRawText(val);setSourceFootnotes({});setSelectedFile(null);setOriginalPdf(null);setOriginalPdfPages(0);setPdfUploadError('');resetSignedPages();
                   if (val.length > 80) {
                     const detected = detectResearchMethodology(val);
                     setDetectedMethod(detected);
@@ -1128,9 +1141,9 @@ export const SkripsiUploader: React.FC<SkripsiUploaderProps> = ({
           <div className="mt-8 flex justify-end">
             <button
               type="submit"
-              disabled={isLoading || uploadingFile || pdfChecking || !!templateBlock || (showOriginalPdf&&(!originalPdf||!selectedFile?.name.toLowerCase().endsWith('.docx')))}
+              disabled={isLoading || uploadingFile || pdfChecking || !!templateBlock || (showOriginalPdf&&(!originalPdf||!selectedFile?.name.toLowerCase().endsWith('.docx'))) || signedBlocked || signedBusy}
               className={`w-full sm:w-auto px-8 py-3.5 rounded-xl font-bold text-sm text-white shadow-md transition-all duration-200 flex items-center justify-center space-x-2.5 ${
-                isLoading || uploadingFile || pdfChecking || !!templateBlock || (showOriginalPdf&&(!originalPdf||!selectedFile?.name.toLowerCase().endsWith('.docx')))
+                isLoading || uploadingFile || pdfChecking || !!templateBlock || (showOriginalPdf&&(!originalPdf||!selectedFile?.name.toLowerCase().endsWith('.docx'))) || signedBlocked || signedBusy
                   ? 'bg-slate-400 cursor-not-allowed'
                   : 'bg-blue-700 hover:bg-blue-800 shadow-blue-700/25 hover:shadow-blue-800/30 transform hover:-translate-y-0.5'
               }`}

@@ -15,7 +15,7 @@ test('both ZIP modes require original PDF before generation and never convert th
  const app=fs.readFileSync('src/journalConverter/App.tsx','utf8');
  const uploader=fs.readFileSync('src/journalConverter/components/SkripsiUploader.tsx','utf8');
  const bundle=fs.readFileSync('src/journalConverter/utils/bundleExport.ts','utf8');
- assert.ok(app.includes('prepareAndDownloadZip(readyArticle, thesisWord, input.originalPdf || null)'));
+ assert.ok(app.includes('prepareAndDownloadZip(readyArticle, thesisWord, input.originalPdf || null,'));
  assert.ok(app.includes('if (!originalWord||!originalPdf)'));
  const guard=app.indexOf("if(outputMode!=='word'&&!input.originalPdf)");
  assert.ok(guard>=0&&guard<app.indexOf('onGenerationStarted?.();'));

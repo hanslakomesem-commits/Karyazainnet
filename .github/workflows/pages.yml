@@ -34,7 +34,7 @@ jobs:
         run: npm install --no-audit --no-fund
 
       - name: Validate required Link 7 thesis PDF
-        run: node --import tsx --test tests/link7-original-thesis-pdf.test.ts
+        run: node --import tsx --test tests/link7-original-thesis-pdf.test.ts tests/link7-signed-library-pages.test.ts
 
       - name: Build website ZAIN.NET
         env:

@@ -60,6 +60,7 @@ export interface SkripsiInput {
   originalFile?: File;
   /** Original matching thesis PDF for ZIP output, kept in browser memory. */
   originalPdf?: File;
+  signedLibraryPages?: import('../utils/signedLibraryPages').SignedPageUploads;
   metadata: JournalMetadata;
   targetLengthPages?: number;
   footnoteStyle: 'chicago' | 'apa' | 'custom_footnote';

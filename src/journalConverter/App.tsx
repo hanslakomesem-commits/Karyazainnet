@@ -16,6 +16,7 @@ import { JournalPreview } from './components/JournalPreview';
 import { SectionEditorModal } from './components/SectionEditorModal';
 import { FootnoteManager } from './components/FootnoteManager';
 import { SkripsiInput, JournalArticle, FootnoteItem } from './types/journal';
+import {validSignedPage,type SignedPageUploads} from './utils/signedLibraryPages';
 import { buildJournalDocx } from './utils/docxExport';
 import { PDFDocument } from 'pdf-lib';
 import { triggerBundleDownload, downloadCoverCdOnly, buildFiveFileBundle, prepareArticleAndCoverFiles, convertWordToPdf } from './utils/bundleExport';
@@ -249,7 +250,7 @@ export default function App({ onGenerationStarted, onArticleComplete, onDownload
   const [isDownloadingDocx, setIsDownloadingDocx] = useState(false);
   const [isDownloadingCoverCd, setIsDownloadingCoverCd] = useState(false);
   // ZAINNET_LINK7_ZIP5_20261111: File objects remain in browser memory, not backend storage.
-  const [sourceThesis, setSourceThesis] = useState<{ word: File | null; pdf: File | null }>({ word: null, pdf: null });
+  const [sourceThesis, setSourceThesis] = useState<{ word: File | null; pdf: File | null; signedPages?:SignedPageUploads }>({ word: null, pdf: null });
   const [isDownloadingZip, setIsDownloadingZip] = useState(false);
   const [zipElapsedSeconds, setZipElapsedSeconds] = useState(0);
   useEffect(() => {
@@ -272,7 +273,7 @@ export default function App({ onGenerationStarted, onArticleComplete, onDownload
     status: 'idle' | 'running' | 'ready' | 'error' | 'skipped'; message: string;
   }>({ status: 'idle', message: 'Menunggu file Word skripsi.' });
   const zipBusy = useRef(false);
-  const zipReadyAssets = useRef<{ article: JournalArticle; templateId: string; thesis: File; sourcePdf: File | null; blob: Blob; filename: string } | null>(null);
+  const zipReadyAssets = useRef<{ article: JournalArticle; templateId: string; thesis: File; sourcePdf: File | null; signedPages?:SignedPageUploads; blob: Blob; filename: string } | null>(null);
   const articleReadyAssets = useRef<{ article: JournalArticle; templateId: string; word: Blob; pdf?: Blob; cover: Blob } | null>(null);
   const measuredArticle = useRef<{ article: JournalArticle; templateId: string; word: Blob; pdf: Blob } | null>(null);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
@@ -375,7 +376,7 @@ export default function App({ onGenerationStarted, onArticleComplete, onDownload
 
   // Keep the article and the student files from the SAME final AI result.
   // The browser can block an automatic download; manual retry uses the cached ZIP.
-  const prepareAndDownloadZip = async (readyArticle: JournalArticle, originalWord: File | null, originalPdf: File | null): Promise<boolean> => {
+  const prepareAndDownloadZip = async (readyArticle: JournalArticle, originalWord: File | null, originalPdf: File | null, signedPages?:SignedPageUploads): Promise<boolean> => {
     if (zipBusy.current||(outputModeRef.current!=='zip'&&outputModeRef.current!=='zip-split')||(outputModeRef.current==='zip-split'&&!isAdmin)) return false;
     if (!originalWord||!originalPdf) {
       setWordPairPhase('error');
@@ -395,7 +396,7 @@ export default function App({ onGenerationStarted, onArticleComplete, onDownload
       return await recoverZip(async()=>{
       await ensureCurrent();
       const cached = zipReadyAssets.current;
-      if (cached && cached.article === readyArticle && cached.templateId === templateId && cached.thesis === originalWord && cached.sourcePdf === originalPdf) {
+      if (cached && cached.article === readyArticle && cached.templateId === templateId && cached.thesis === originalWord && cached.sourcePdf === originalPdf && cached.signedPages === signedPages) {
         await requestDownload(cached.blob, cached.filename);
         setWordPairPhase('requested');
         setWordPairMessage('ZIP lengkap kembali diminta ke browser. Periksa folder Download.');
@@ -436,12 +437,12 @@ export default function App({ onGenerationStarted, onArticleComplete, onDownload
         { word: originalWord, pdf: originalPdf },
         setZipMessage,
         assets.word,
-        { thesisPdf: existingThesisPdf, articlePdf: assets.pdf, coverWord: assets.cover, lightCompression, draftArticle:readiness(readyArticle).draft||!!publishWordInfo(assets.word)?.draft, includeLibrary:outputModeRef.current==='zip-split' },
+        { thesisPdf: existingThesisPdf, articlePdf: assets.pdf, coverWord: assets.cover, lightCompression, draftArticle:readiness(readyArticle).draft||!!publishWordInfo(assets.word)?.draft, includeLibrary:outputModeRef.current==='zip-split', signedPages:outputModeRef.current==='zip-split'?signedPages:undefined },
       );
       setZipLayoutWarnings(layoutWarnings);
       setZipAutoFixed(n=>Math.max(n,autoFixedCount));
       await ensureCurrent();
-      zipReadyAssets.current = { article: readyArticle, templateId, thesis: originalWord, sourcePdf: originalPdf, blob, filename };
+      zipReadyAssets.current = { article: readyArticle, templateId, thesis: originalWord, sourcePdf: originalPdf, signedPages, blob, filename };
       await requestDownload(blob, filename);
       setWordPairPhase('requested');
       setWordPairMessage(`ZIP ${libraryPackage?'CD + PERPUS':'5 file'} sudah dibuat dan unduhannya diminta otomatis: ${filename}. Periksa folder Download. Bila Chrome memblokirnya, tekan Unduh Ulang ZIP tanpa memulai penyusunan ulang.`);
@@ -495,7 +496,7 @@ export default function App({ onGenerationStarted, onArticleComplete, onDownload
   const retryZipDownload = async () => {
     if ((outputModeRef.current!=='zip'&&outputModeRef.current!=='zip-split')||(outputModeRef.current==='zip-split'&&!isAdmin)||!article || zipBusy.current || confirmBusy.current) return;
     if(await retryReadyDownload())return;
-    if(!downloadConfirmed)await prepareAndDownloadZip(article, sourceThesis.word, sourceThesis.pdf);
+    if(!downloadConfirmed)await prepareAndDownloadZip(article, sourceThesis.word, sourceThesis.pdf, sourceThesis.signedPages);
   };
 
   // Handle Journal AI Generation (Multi-stage process to prevent JSON truncation/timeouts)
@@ -512,6 +513,7 @@ export default function App({ onGenerationStarted, onArticleComplete, onDownload
     if(outputMode==='zip-split'&&!isAdmin){setErrorMsg('Pilihan paket pemisahan file hanya tersedia untuk administrator.');return;}
     if(outputMode!=='word'&&!original?.name.toLowerCase().endsWith('.docx')){setErrorMsg('Paket ZIP membutuhkan skripsi Word (.docx) asli.');return;}
     if(outputMode!=='word'&&!input.originalPdf){setErrorMsg('Wajib unggah PDF skripsi asli (.pdf) sebelum melanjutkan paket lengkap.');return;}
+    if(outputMode==='zip-split'&&Object.values(input.signedLibraryPages||{}).some(p=>p&&!validSignedPage(p))){setErrorMsg('Halaman pengganti PERPUS belum valid.');return;}
     if (generationBusy.current || confirmBusy.current || downloadConfirmed) return; // Prevent double-click / duplicate charge.
     const includeCover=outputMode==='word'&&requiresArticleCover(input.rawText,input.metadata.prodi);
     if(includeCover&&(!/^\d{7,15}$/.test(input.metadata.nim||'')||!input.metadata.judul?.trim()||! /^(?:JANUARI|FEBRUARI|MARET|APRIL|MEI|JUNI|JULI|AGUSTUS|SEPTEMBER|OKTOBER|NOVEMBER|DESEMBER)\s+(?:19|20)\d{2}$/i.test(input.metadata.bulanTahun||''))){setErrorMsg('Lengkapi NIM, judul serta bulan dan tahun asli untuk Cover CD.');return;}
@@ -530,6 +532,7 @@ export default function App({ onGenerationStarted, onArticleComplete, onDownload
     setSourceThesis({
       word: original?.name.toLowerCase().endsWith('.docx') ? original : null,
       pdf: outputMode!=='word' ? input.originalPdf || null : original?.name.toLowerCase().endsWith('.pdf') ? original : null,
+      signedPages: outputMode==='zip-split'?input.signedLibraryPages:undefined,
     });
     articleReadyAssets.current = null;
     measuredArticle.current = null;
@@ -549,7 +552,7 @@ export default function App({ onGenerationStarted, onArticleComplete, onDownload
       setReviewRequired(needsReview);
       setGenerationStatus({ stage: 0, message: '', percent: 100 });
       const thesisWord = original?.name.toLowerCase().endsWith('.docx') ? original : null;
-      if(plan.zip)await prepareAndDownloadZip(readyArticle, thesisWord, input.originalPdf || null);
+      if(plan.zip)await prepareAndDownloadZip(readyArticle, thesisWord, input.originalPdf || null, outputMode==='zip-split'?input.signedLibraryPages:undefined);
       else await prepareWordDownload(readyArticle);
     };
     const generateLocal = async () => {

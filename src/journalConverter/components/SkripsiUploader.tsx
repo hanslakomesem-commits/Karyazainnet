@@ -346,7 +346,7 @@ export const SkripsiUploader: React.FC<SkripsiUploaderProps> = ({
   const [pdfChecking,setPdfChecking]=useState(false);
   const [pdfUploadError,setPdfUploadError]=useState('');
   const [originalPdfPages,setOriginalPdfPages]=useState(0);
-  const needsOriginalPdf=outputMode!=='word';
+  const showOriginalPdf=outputMode!=='word';
   const handleOriginalPdf=async(e:React.ChangeEvent<HTMLInputElement>)=>{
     const file=e.target.files?.[0];e.target.value='';
     if(!file||pdfChecking||uploadingFile||isLoading)return;
@@ -438,7 +438,7 @@ export const SkripsiUploader: React.FC<SkripsiUploaderProps> = ({
     const file = e.target.files?.[0];
     if (!file || uploadingFile || pdfChecking || isLoading) return;
     e.target.value='';
-    if(needsOriginalPdf&&!/\.docx$/i.test(file.name)){setUploadError('Pilih Word skripsi asli (.docx) pada kolom Word.');return;}
+    if(showOriginalPdf&&!/\.docx$/i.test(file.name)){setUploadError('Pilih Word skripsi asli (.docx) pada kolom Word.');return;}
     if(selectedFile){setOriginalPdf(null);setOriginalPdfPages(0);setPdfUploadError('');}
     setProgramConfirmed(false);setRawText('');setSourceFootnotes({});
     setDetectedMethod(null);
@@ -586,7 +586,7 @@ export const SkripsiUploader: React.FC<SkripsiUploaderProps> = ({
     const finalNama=metadata.nama?.trim()||'',finalNim=metadata.nim?.trim()||'',finalProdi=metadata.prodi?.trim()||'',finalInstansi=metadata.instansi?.trim()||'';
     if(!finalNama||!finalProdi||!finalInstansi||(needsCover&&!/^\d{7,15}$/.test(finalNim))){setUploadError('Periksa nama, prodi, universitas dan NIM (wajib untuk Cover CD).');return;}
     if(outputMode!=='word'&&!selectedFile?.name.toLowerCase().endsWith('.docx')){setUploadError('Paket lengkap memerlukan skripsi Word (.docx) asli.');return;}
-    if(needsOriginalPdf&&(!originalPdf||pdfChecking)){setUploadError('Unggah PDF skripsi asli yang sesuai dengan Word sebelum membuat paket.');return;}
+    if(pdfChecking){setUploadError('Pemeriksaan PDF masih berjalan.');return;}
     if(metadata.email.trim()&&!generateStudentEmail(undefined,metadata.email)){setUploadError('Email tidak valid. Isi email asli atau kosongkan.');return;}
     
     // Only pass finalJudul if it is a valid, real thesis title (NOT a filename or draft string)
@@ -606,7 +606,7 @@ export const SkripsiUploader: React.FC<SkripsiUploaderProps> = ({
       fileName: selectedFile?.name,
       fileSize: selectedFile?.size,
       originalFile: selectedFile || undefined,
-      originalPdf: needsOriginalPdf ? originalPdf || undefined : undefined,
+      originalPdf: showOriginalPdf ? originalPdf || undefined : undefined,
       metadata: {
         ...metadata,
         nama: finalNama,
@@ -665,13 +665,13 @@ export const SkripsiUploader: React.FC<SkripsiUploaderProps> = ({
             <div className="flex items-center space-x-3">
               <span className="w-8 h-8 rounded-xl bg-blue-50 text-blue-700 font-bold text-sm flex items-center justify-center border border-blue-100">1</span>
               <div>
-                <h3 className="text-lg font-bold text-slate-900">{needsOriginalPdf?'Unggah Word dan PDF Skripsi':'Unggah File Skripsi atau Tempel Teks'}</h3>
-                <p className="text-xs text-slate-500">{needsOriginalPdf?'Wajib dua file dari skripsi dan revisi yang sama. PDF asli tidak dikonversi ulang.':'Pilih dokumen skripsi berformat PDF, Word (.docx), atau teks'}</p>
+                <h3 className="text-lg font-bold text-slate-900">{showOriginalPdf?'Unggah Word dan PDF Skripsi':'Unggah File Skripsi atau Tempel Teks'}</h3>
+                <p className="text-xs text-slate-500">{showOriginalPdf?'Word wajib. PDF asli opsional, disarankan agar proses lebih cepat. Gunakan revisi skripsi yang sama.':'Pilih dokumen skripsi berformat PDF, Word (.docx), atau teks'}</p>
               </div>
             </div>
 
             {/* Input Mode Toggle */}
-            {!needsOriginalPdf&&<div className="flex items-center bg-slate-100/80 p-1 rounded-xl border border-slate-200/60 text-xs font-medium self-stretch sm:self-auto">
+            {!showOriginalPdf&&<div className="flex items-center bg-slate-100/80 p-1 rounded-xl border border-slate-200/60 text-xs font-medium self-stretch sm:self-auto">
               <button
                 type="button"
                 onClick={() => setActiveInputMode('upload')}
@@ -700,12 +700,12 @@ export const SkripsiUploader: React.FC<SkripsiUploaderProps> = ({
             </div>
           )}
 
-          {(needsOriginalPdf||activeInputMode === 'upload') ? (
-            <div className={needsOriginalPdf?'grid grid-cols-1 sm:grid-cols-2 gap-4':''}>
+          {(showOriginalPdf||activeInputMode === 'upload') ? (
+            <div className={showOriginalPdf?'grid grid-cols-1 sm:grid-cols-2 gap-4':''}>
             <div className="border-2 border-dashed border-slate-200 hover:border-blue-500 rounded-2xl p-8 sm:p-10 text-center bg-slate-50/50 hover:bg-blue-50/30 transition-all duration-200 cursor-pointer relative group">
               <input
                 type="file"
-                accept={needsOriginalPdf?'.docx,application/vnd.openxmlformats-officedocument.wordprocessingml.document':'.pdf,.docx,.txt'}
+                accept={showOriginalPdf?'.docx,application/vnd.openxmlformats-officedocument.wordprocessingml.document':'.pdf,.docx,.txt'}
                 onChange={handleFileChange}
                 disabled={uploadingFile||pdfChecking||isLoading}
                 className="absolute inset-0 w-full h-full opacity-0 cursor-pointer z-10"
@@ -716,10 +716,10 @@ export const SkripsiUploader: React.FC<SkripsiUploaderProps> = ({
                 </div>
                 <div>
                   <p className="text-base font-bold text-slate-800">
-                    {needsOriginalPdf?'1. Unggah Skripsi Word (.docx)':'Klik atau seret file Skripsi ke sini'}
+                    {showOriginalPdf?'1. Unggah Skripsi Word (.docx) — Wajib':'Klik atau seret file Skripsi ke sini'}
                   </p>
                   <p className="text-xs text-slate-500 mt-1 max-w-md mx-auto">
-                    {needsOriginalPdf?'Sumber isi artikel, identitas mahasiswa dan footnote.':'Mendukung file PDF, Microsoft Word (.docx), atau Plain Text (.txt) hingga 130+ halaman skripsi'}
+                    {showOriginalPdf?'Sumber isi artikel, identitas mahasiswa dan footnote.':'Mendukung file PDF, Microsoft Word (.docx), atau Plain Text (.txt) hingga 130+ halaman skripsi'}
                   </p>
                 </div>
 
@@ -762,17 +762,21 @@ export const SkripsiUploader: React.FC<SkripsiUploaderProps> = ({
                 )}
               </div>
             </div>
-            {needsOriginalPdf&&<label className="relative block border-2 border-dashed border-slate-200 hover:border-rose-500 rounded-2xl p-6 text-center bg-slate-50 cursor-pointer">
+            {showOriginalPdf&&<label className="relative block border-2 border-dashed border-slate-200 hover:border-rose-500 rounded-2xl p-6 text-center bg-slate-50 cursor-pointer">
               <input type="file" accept=".pdf,application/pdf" onChange={handleOriginalPdf} disabled={uploadingFile||pdfChecking||isLoading} className="absolute inset-0 w-full h-full opacity-0 cursor-pointer z-10"/>
               <div className="flex flex-col items-center gap-3">
                 <div className="w-14 h-14 rounded-2xl bg-rose-50 text-rose-600 flex items-center justify-center"><FileText className="w-7 h-7"/></div>
-                <strong className="text-base text-slate-800">2. Unggah Skripsi PDF (.pdf)</strong>
-                <p className="text-xs text-slate-500">Gunakan PDF asli dari Word yang sama. Langsung dipakai untuk ZIP dan pemisahan file, tanpa konversi ulang.</p>
+                <strong className="text-base text-slate-800">2. Unggah Skripsi PDF (.pdf) — Opsional</strong>
+                <p className="text-xs text-slate-500">Disarankan agar proses lebih cepat. Jika tidak diunggah, sistem tetap berjalan dan membuat PDF otomatis dari Word.</p>
                 {pdfChecking&&<p role="status" className="text-xs text-blue-700">Memeriksa PDF skripsi...</p>}
-                {pdfUploadError&&<p role="alert" className="text-xs font-semibold text-rose-700">{pdfUploadError}</p>}
+                {pdfUploadError&&<p role="alert" className="text-xs font-semibold text-rose-700">{pdfUploadError} Anda dapat melanjutkan tanpa PDF ini.</p>}
                 {originalPdf&&<div className="text-xs font-semibold text-emerald-800 bg-emerald-50 rounded-lg p-3 break-all"><CheckCircle2 className="w-4 h-4 inline mr-1"/>{originalPdf.name} · {originalPdfPages} halaman</div>}
               </div>
             </label>}
+            {showOriginalPdf&&<div className="sm:col-span-2 flex flex-wrap items-center justify-between gap-2 rounded-xl bg-blue-50 p-3 text-xs text-blue-900">
+              <span>{originalPdf?'PDF asli siap. Konversi skripsi akan dilewati.':'PDF tidak wajib. Anda tetap dapat membuat paket hanya dengan Word.'}</span>
+              {(originalPdf||pdfUploadError)&&<button type="button" disabled={isLoading||pdfChecking||uploadingFile} onClick={()=>{setOriginalPdf(null);setOriginalPdfPages(0);setPdfUploadError('');}} className="font-semibold underline">Lanjut tanpa PDF</button>}
+            </div>}
             </div>
           ) : (
             <div>
@@ -1103,14 +1107,14 @@ export const SkripsiUploader: React.FC<SkripsiUploaderProps> = ({
             <div role="status" aria-live="polite" className="mt-3 rounded-2xl border-2 border-cyan-200 bg-cyan-50 p-4 text-cyan-950 shadow-sm" data-testid="link7-thesis-pdf-status">
               <div className="flex items-center gap-2 font-bold text-sm">
                 <span aria-hidden="true" className={thesisPdfStatus.status === 'running' ? 'animate-pulse' : ''}>📄</span>
-                PDF Skripsi — Berkas Asli
+                PDF Skripsi — Asli atau Konversi Otomatis
               </div>
               <p className="text-xs mt-2 leading-relaxed">{thesisPdfStatus.message}</p>
               <p className="text-[11px] mt-1 text-cyan-800">
-                {thesisPdfStatus.status === 'running' ? 'Sedang diproses selagi artikel disusun…' :
-                 thesisPdfStatus.status === 'ready' ? 'Siap ✓ PDF asli dimasukkan ke ZIP tanpa konversi.' :
+                {thesisPdfStatus.status === 'running' ? 'Sedang mengonversi Word skripsi…' :
+                 thesisPdfStatus.status === 'ready' ? 'Siap ✓ PDF akan dimasukkan ke ZIP.' :
                  thesisPdfStatus.status === 'error' ? 'Akan dicoba kembali saat ZIP dibuat.' :
-                 'Menunggu file Word skripsi.'}
+                 'PDF asli opsional; jika tidak ada, konversi dilakukan saat membuat ZIP.'}
               </p>
             </div>
           )}
@@ -1123,7 +1127,7 @@ export const SkripsiUploader: React.FC<SkripsiUploaderProps> = ({
           <div className="mt-8 flex justify-end">
             <button
               type="submit"
-              disabled={isLoading || uploadingFile || pdfChecking || !!templateBlock || (needsOriginalPdf&&(!originalPdf||!selectedFile?.name.toLowerCase().endsWith('.docx')))}
+              disabled={isLoading || uploadingFile || pdfChecking || !!templateBlock || (showOriginalPdf&&!selectedFile?.name.toLowerCase().endsWith('.docx'))}
               className={`w-full sm:w-auto px-8 py-3.5 rounded-xl font-bold text-sm text-white shadow-md transition-all duration-200 flex items-center justify-center space-x-2.5 ${
                 isLoading || uploadingFile
                   ? 'bg-slate-400 cursor-not-allowed'

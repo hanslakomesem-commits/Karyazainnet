@@ -59,7 +59,7 @@ export async function downloadCoverCdOnly(article: JournalArticle): Promise<void
 /** Four files inside the student folder, one CD cover outside it. */
 export interface ThesisSourceFiles {
   word: File;
-  pdf?: File;
+  pdf: File;
 }
 
 async function verifyWordFile(file: File): Promise<void> {
@@ -175,11 +175,9 @@ export async function buildFiveFileBundle(
   if (!thesis.word) {
     throw new Error('Skripsi Word .docx belum tersedia. Unggah Word satu kali terlebih dahulu.');
   }
+  if (!thesis.pdf) throw new Error('PDF skripsi asli wajib diunggah sebelum membuat ZIP.');
   await verifyWordFile(thesis.word);
-  const layoutWarnings = thesis.pdf ? [] : await inspectDocxPictureRisks(thesis.word);
-  if (layoutWarnings.length > 0) {
-    onProgress?.('Peringatan foto/objek Word: konversi PDF tetap dilanjutkan.');
-  }
+  const layoutWarnings: string[] = [];
   const student = String(article.metadata?.nama || '').replace(/[\\/:*?"<>|\x00-\x1F]/g, '')
     .replace(/\s+/g, ' ').trim().slice(0, 80);
   if (!student || student.toLowerCase() === 'mahasiswa peneliti') {
@@ -196,14 +194,10 @@ export async function buildFiveFileBundle(
     throw new Error('File Artikel Word atau Cover CD tidak berhasil dibuat.');
   }
 
-  // PDF skripsi bisa disiapkan sejak tahap AI dimulai; artikel PDF dibuat setelah Word siap.
-  // Reuse completed conversions instead of performing the same Render job twice.
-  let autoFixedCount = 0;
-  onProgress?.(thesis.pdf ? 'Menggunakan PDF skripsi asli tanpa konversi...' : prepared?.thesisPdf ? 'Menggunakan PDF skripsi yang sudah disiapkan...' : 'Mengonversi skripsi Word ke PDF...');
-  const thesisPdf = thesis.pdf || prepared?.thesisPdf || await convertWordToPdf(thesis.word, 'Skripsi.docx', count => {
-    autoFixedCount += count;
-    onProgress?.(`${count} kotak teks judul yang bertumpuk telah diperbaiki otomatis pada salinan PDF.`);
-  });
+  // Source thesis PDF is required; never send the thesis Word to conversion.
+  const autoFixedCount = 0;
+  onProgress?.('Menggunakan PDF skripsi asli tanpa konversi...');
+  const thesisPdf = thesis.pdf;
   onProgress?.(prepared?.articlePdf ? 'Menggunakan PDF artikel siap pakai...' : 'Mengonversi artikel Word ke PDF...');
   const articlePdf = prepared?.articlePdf || await convertWordToPdf(articleWord, 'Artikel.docx');
   onProgress?.('Mengemas 5 file ke ZIP...');

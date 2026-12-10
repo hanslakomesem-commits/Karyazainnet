@@ -22,7 +22,7 @@ test('both ZIP modes require original PDF before generation and never convert th
  assert.ok(!app.includes("convertWordToPdf(originalWord"));
  assert.ok(!app.includes('convertedThesisPdf'));
  assert.ok(bundle.includes('if (!thesis.pdf) throw'));
- assert.ok(bundle.includes('const thesisPdf = thesis.pdf;'));
+ assert.ok(bundle.includes('let thesisPdf:Blob = thesis.pdf;'));
  assert.ok(!bundle.includes("convertWordToPdf(thesis.word"));
  assert.ok(uploader.includes("const showOriginalPdf=outputMode!=='word'"));
  assert.ok(uploader.includes('validateOriginalThesisPdf(file)'));

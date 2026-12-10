@@ -10,8 +10,8 @@ export function SignedLibraryPagePicker({value,onChange,enabled,onEnabled,busy,o
   onBusy(true);update(key,undefined);setErrors(prev=>({...prev,[key]:''}));
   try{update(key,await readSignedPage(file));}catch(err){update(key,{fileName:file.name,pdf:new Blob([]),pageCount:0,page:0});setErrors(prev=>({...prev,[key]:err instanceof Error?err.message:'File tidak dapat dibaca.'}));}finally{onBusy(false);}
  };
- return <section className="sm:col-span-2 rounded-2xl border border-slate-200 bg-white p-4 space-y-3" aria-label="Penggantian halaman bertanda tangan untuk PERPUS">
-  <h4 className="font-bold text-sm text-slate-900">Kelengkapan tanda tangan halaman PERPUS</h4>
+ return <section className="sm:col-span-2 rounded-2xl border border-slate-200 bg-white p-4 space-y-3" aria-label="Penggantian halaman bertanda tangan untuk CD dan PERPUS">
+  <h4 className="font-bold text-sm text-slate-900">Kelengkapan tanda tangan skripsi CD dan PERPUS</h4>
   <p className="text-xs text-slate-600">Jika PDF skripsi sudah lengkap, tidak perlu mengunggah ulang. Pilih penggantian hanya untuk halaman yang belum bertanda tangan. Gunakan berkas asli mahasiswa yang sama.</p>
   <div className="grid gap-2 sm:grid-cols-2">
    <label className="flex gap-2 rounded-xl border p-3 text-sm"><input type="radio" name="signed-library-mode" checked={!enabled} onChange={()=>{onEnabled(false);onChange({});setErrors({});}} disabled={locked}/> Semua halaman sudah lengkap</label>
@@ -30,6 +30,6 @@ export function SignedLibraryPagePicker({value,onChange,enabled,onEnabled,busy,o
     </div>;})}
   </div>}
   {busy&&<p role="status" className="text-xs text-blue-800">Memeriksa halaman tambahan...</p>}
-  {enabled&&<p className="text-xs text-slate-600">Unggah minimal satu halaman. Pastikan jenis halaman dan tanda tangannya benar. Penggantian hanya pada halaman pertama bagian terkait di PERPUS; PDF asli di folder CD tetap utuh.</p>}
+  {enabled&&<p className="text-xs text-slate-600">Unggah minimal satu halaman. Pastikan jenis halaman dan tanda tangannya benar. Halaman pengganti akan masuk ke skripsi Word dan PDF di folder CD serta PDF bagian terkait di PERPUS. Word asli tetap harus memiliki batas halaman yang dapat dipastikan; foto dimasukkan sebagai gambar utuh.</p>}
  </section>;
 }

@@ -197,7 +197,20 @@ export async function buildFiveFileBundle(
   // Source thesis PDF is required; never send the thesis Word to conversion.
   const autoFixedCount = 0;
   onProgress?.('Menggunakan PDF skripsi asli tanpa konversi...');
-  const thesisPdf = thesis.pdf;
+  let thesisPdf:Blob = thesis.pdf;
+  let thesisWord:Blob = thesis.word;
+  let libraryPlan:ReturnType<typeof import('./libraryPackage').planLibrarySections>|undefined;
+  if(prepared?.includeLibrary){
+    const {prepareLibraryPlan}=await import('./libraryPackage');
+    libraryPlan=await prepareLibraryPlan(thesis.pdf,article.metadata,onProgress,prepared.signedPages);
+    const {hasSignedPages}=await import('./signedLibraryPages');
+    if(prepared.signedPages&&hasSignedPages(prepared.signedPages)){
+      const {replaceSignedThesisPdf,replaceSignedThesisWord}=await import('./signedThesisExport');
+      onProgress?.('CD: mengganti halaman tanda tangan pada skripsi PDF dan Word...');
+      thesisWord=await replaceSignedThesisWord(thesis.word,prepared.signedPages,onProgress);
+      thesisPdf=await replaceSignedThesisPdf(thesis.pdf,libraryPlan.sections,prepared.signedPages);
+    }
+  }
   onProgress?.(prepared?.articlePdf ? 'Menggunakan PDF artikel siap pakai...' : 'Mengonversi artikel Word ke PDF...');
   const articlePdf = prepared?.articlePdf || await convertWordToPdf(articleWord, 'Artikel.docx');
   onProgress?.('Mengemas 5 file ke ZIP...');
@@ -206,7 +219,7 @@ export async function buildFiveFileBundle(
   const cd = prepared?.includeLibrary ? zip.folder('CD')! : zip;
   const folder = cd.folder(student);
   if (!folder) throw new Error('Gagal membuat folder nama mahasiswa.');
-  folder.file(`Skripsi_${fileName}.docx`, thesis.word);
+  folder.file(`Skripsi_${fileName}.docx`, thesisWord);
   folder.file(`Skripsi_${fileName}.pdf`, thesisPdf);
   const articlePrefix=prepared?.draftArticle?'Draf_Artikel':'Artikel';
   folder.file(`${articlePrefix}_${fileName}.docx`, articleWord);
@@ -216,8 +229,9 @@ export async function buildFiveFileBundle(
   if (entries.length !== 5) throw new Error('ZIP harus berisi tepat 5 file.');
   if(prepared?.includeLibrary){
     onProgress?.('Menyiapkan folder PERPUS dari PDF skripsi yang sama...');
-    const {appendLibraryPackage}=await import('./libraryPackage');
-    const library=await appendLibraryPackage(zip,thesisPdf,article.metadata,onProgress,prepared.signedPages);
+    const {appendPreparedLibraryPackage}=await import('./libraryPackage');
+    if(!libraryPlan)throw Error('Pemetaan halaman PERPUS belum tersedia.');
+    const library=await appendPreparedLibraryPackage(zip,thesisPdf,libraryPlan,onProgress);
     if(Object.values(zip.files).filter(entry=>!entry.dir).length!==5+library.count)throw Error('Isi paket CD dan PERPUS tidak lengkap.');
     layoutWarnings.push(...library.warnings);
   }

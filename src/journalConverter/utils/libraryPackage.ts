@@ -5,7 +5,10 @@ import {detectSectionsFromText} from '../../pisahSkripsi/lib/heuristicsDetector'
 import {OFFICIAL_PRODI_LIST} from '../../pisahSkripsi/lib/prodiMapping';
 import {validateSplitRanges,splitPdfSections} from '../../pisahSkripsi/lib/pdfSplitter';
 import {PDFDocument} from 'pdf-lib';
-import {assertSignedPageTargets,replaceSignedSectionFirstPage,type SignedPageKey,type SignedPageUploads} from './signedLibraryPages';
+import {assertSignedPageTargets,type SignedPageUploads} from './signedLibraryPages';
+import {detectSignedPageKinds} from '../../pisahSkripsi/lib/signedPageReplacement';
+import {SIGNED_PAGE_OPTIONS} from './signedLibraryPages';
+import {replaceSignedThesisPdf} from './signedThesisExport';
 const upper=(v:string)=>v.replace(/[\\/:*?"<>|\x00-\x1f]/g,'').trim().toUpperCase().replace(/\s+/g,'_');
 const canonical=(v:string)=>v.normalize('NFKC').toLowerCase().replace(/[’']/g,'').replace(/[\s-]+/g,' ').trim();
 export function libraryIdentity(metadata:JournalArticle['metadata']){
@@ -50,26 +53,35 @@ export async function releaseLibraryPdfReader(reader:unknown):Promise<void>{
   else if(typeof doc?.cleanup==='function')await doc.cleanup();
  }catch{/* The PDF bytes have already been read; cleanup cannot invalidate them. */}
 }
-export async function appendLibraryPackage(zip:JSZip,thesisPdf:Blob,metadata:JournalArticle['metadata'],onProgress?:(s:string)=>void,signedPages?:SignedPageUploads){
+export async function prepareLibraryPlan(thesisPdf:Blob,metadata:JournalArticle['metadata'],onProgress?:(s:string)=>void,signedPages?:SignedPageUploads){
  const bytes=await thesisPdf.arrayBuffer();
- const count=await (async()=> (await PDFDocument.load(bytes)).getPageCount())();
+ const count=(await PDFDocument.load(bytes)).getPageCount();
  const {extractPdfText}=await import('../../pisahSkripsi/lib/pdfExtractor');
  const result=await extractPdfText(bytes,(n,total)=>onProgress?.('PERPUS: membaca halaman '+n+'/'+total),()=>onProgress?.('PERPUS: memakai pembaca PDF cadangan...'));
  try{
   const plan=planLibrarySections(result.pages,metadata,count);
   assertSignedPageTargets(plan.sections,signedPages);
-  await releaseLibraryPdfReader(result.pdfDoc);result.pdfDoc=null;
-  const files=await splitPdfSections(bytes,plan.sections,(n,total)=>onProgress?.('PERPUS: memisahkan bagian '+n+'/'+total),true);
-  try{
-   if(files.length!==plan.sections.length)throw Error('Jumlah file PERPUS tidak cocok.');
-   const folder=zip.folder('PERPUS/'+plan.identity.folder);
-   if(!folder)throw Error('Folder PERPUS gagal dibuat.');
-   for(const file of files){
-    const upload=signedPages?.[file.key as SignedPageKey];
-    if(upload){onProgress?.('PERPUS: mengganti '+file.label+' dengan berkas bertanda tangan...');folder.file(file.filename,await replaceSignedSectionFirstPage(file.blob,upload));}
-    else folder.file(file.filename,file.blob);
-   }
-   return {count:files.length,warnings:plan.warnings};
-  }finally{for(const file of files)URL.revokeObjectURL(file.url);}
+  for(const {key,label} of SIGNED_PAGE_OPTIONS){
+   if(!signedPages?.[key])continue;
+   const target=plan.sections.find(s=>s.key===key)!.startPage;
+   const candidates=result.pages.filter(p=>p.pageNumber>1&&detectSignedPageKinds(p.text).length===1&&detectSignedPageKinds(p.text)[0]===key);
+   if(candidates.length!==1||candidates[0].pageNumber!==target)throw Error(label+': posisi halaman asli tidak dapat dipastikan.');
+  }
+  return plan;
  }finally{await releaseLibraryPdfReader(result.pdfDoc);}
+}
+export async function appendPreparedLibraryPackage(zip:JSZip,thesisPdf:Blob,plan:ReturnType<typeof planLibrarySections>,onProgress?:(s:string)=>void){
+ const files=await splitPdfSections(await thesisPdf.arrayBuffer(),plan.sections,(n,total)=>onProgress?.('PERPUS: memisahkan bagian '+n+'/'+total),true);
+ try{
+  if(files.length!==plan.sections.length)throw Error('Jumlah file PERPUS tidak cocok.');
+  const folder=zip.folder('PERPUS/'+plan.identity.folder);
+  if(!folder)throw Error('Folder PERPUS gagal dibuat.');
+  for(const file of files)folder.file(file.filename,file.blob);
+  return {count:files.length,warnings:plan.warnings};
+ }finally{for(const file of files)URL.revokeObjectURL(file.url);}
+}
+export async function appendLibraryPackage(zip:JSZip,thesisPdf:Blob,metadata:JournalArticle['metadata'],onProgress?:(s:string)=>void,signedPages?:SignedPageUploads){
+ const plan=await prepareLibraryPlan(thesisPdf,metadata,onProgress,signedPages);
+ const updated= signedPages ? await replaceSignedThesisPdf(thesisPdf,plan.sections,signedPages) : thesisPdf;
+ return appendPreparedLibraryPackage(zip,updated,plan,onProgress);
 }

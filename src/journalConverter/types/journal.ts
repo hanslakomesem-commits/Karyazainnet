@@ -58,6 +58,8 @@ export interface SkripsiInput {
   fileSize?: number;
   /** Original thesis bytes, kept in browser memory for five-file ZIP. */
   originalFile?: File;
+  /** Original matching thesis PDF for ZIP output, kept in browser memory. */
+  originalPdf?: File;
   metadata: JournalMetadata;
   targetLengthPages?: number;
   footnoteStyle: 'chicago' | 'apa' | 'custom_footnote';

@@ -59,6 +59,7 @@ export async function downloadCoverCdOnly(article: JournalArticle): Promise<void
 /** Four files inside the student folder, one CD cover outside it. */
 export interface ThesisSourceFiles {
   word: File;
+  pdf?: File;
 }
 
 async function verifyWordFile(file: File): Promise<void> {
@@ -175,7 +176,7 @@ export async function buildFiveFileBundle(
     throw new Error('Skripsi Word .docx belum tersedia. Unggah Word satu kali terlebih dahulu.');
   }
   await verifyWordFile(thesis.word);
-  const layoutWarnings = await inspectDocxPictureRisks(thesis.word);
+  const layoutWarnings = thesis.pdf ? [] : await inspectDocxPictureRisks(thesis.word);
   if (layoutWarnings.length > 0) {
     onProgress?.('Peringatan foto/objek Word: konversi PDF tetap dilanjutkan.');
   }
@@ -198,8 +199,8 @@ export async function buildFiveFileBundle(
   // PDF skripsi bisa disiapkan sejak tahap AI dimulai; artikel PDF dibuat setelah Word siap.
   // Reuse completed conversions instead of performing the same Render job twice.
   let autoFixedCount = 0;
-  onProgress?.(prepared?.thesisPdf ? 'Menggunakan PDF skripsi yang sudah disiapkan...' : 'Mengonversi skripsi Word ke PDF...');
-  const thesisPdf = prepared?.thesisPdf || await convertWordToPdf(thesis.word, 'Skripsi.docx', count => {
+  onProgress?.(thesis.pdf ? 'Menggunakan PDF skripsi asli tanpa konversi...' : prepared?.thesisPdf ? 'Menggunakan PDF skripsi yang sudah disiapkan...' : 'Mengonversi skripsi Word ke PDF...');
+  const thesisPdf = thesis.pdf || prepared?.thesisPdf || await convertWordToPdf(thesis.word, 'Skripsi.docx', count => {
     autoFixedCount += count;
     onProgress?.(`${count} kotak teks judul yang bertumpuk telah diperbaiki otomatis pada salinan PDF.`);
   });

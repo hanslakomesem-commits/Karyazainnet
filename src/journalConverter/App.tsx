@@ -272,29 +272,10 @@ export default function App({ onGenerationStarted, onArticleComplete, onDownload
     status: 'idle' | 'running' | 'ready' | 'error' | 'skipped'; message: string;
   }>({ status: 'idle', message: 'Menunggu file Word skripsi.' });
   const zipBusy = useRef(false);
-  const zipReadyAssets = useRef<{ article: JournalArticle; templateId: string; thesis: File; blob: Blob; filename: string } | null>(null);
+  const zipReadyAssets = useRef<{ article: JournalArticle; templateId: string; thesis: File; sourcePdf: File; blob: Blob; filename: string } | null>(null);
   // ZAINNET_LINK7_PARALLEL_PDF_20261112: early thesis conversion and per-article cache.
-  const thesisPdfJob = useRef<{ file: File; promise: Promise<Blob | null> } | null>(null);
   const articleReadyAssets = useRef<{ article: JournalArticle; templateId: string; word: Blob; pdf?: Blob; cover: Blob } | null>(null);
   const measuredArticle = useRef<{ article: JournalArticle; templateId: string; word: Blob; pdf: Blob } | null>(null);
-  const startThesisPdfInParallel = (file: File) => {
-    if (thesisPdfJob.current?.file === file) return;
-    setThesisPdfStatus({
-      status: 'running',
-      message: 'Konversi skripsi Word ke PDF sedang berjalan di server LibreOffice, bersamaan dengan penyusunan artikel.'
-    });
-    const promise = convertWordToPdf(file, 'Skripsi.docx')
-      .then((pdf) => {
-        setThesisPdfStatus({ status: 'ready', message: 'PDF skripsi selesai dan siap dimasukkan ke ZIP.' });
-        return pdf;
-      })
-      .catch((err: unknown) => {
-        console.warn('[Link7] PDF skripsi latar belakang gagal; akan dicoba kembali saat ZIP:', err);
-        setThesisPdfStatus({ status: 'error', message: 'PDF skripsi gagal diproses di awal. Sistem akan mencoba kembali saat mengemas ZIP.' });
-        return null;
-      });
-    thesisPdfJob.current = { file, promise };
-  };
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
 
   // Section Editor Modal state
@@ -395,11 +376,11 @@ export default function App({ onGenerationStarted, onArticleComplete, onDownload
 
   // Keep the article and the student files from the SAME final AI result.
   // The browser can block an automatic download; manual retry uses the cached ZIP.
-  const prepareAndDownloadZip = async (readyArticle: JournalArticle, originalWord: File | null): Promise<boolean> => {
+  const prepareAndDownloadZip = async (readyArticle: JournalArticle, originalWord: File | null, originalPdf: File | null): Promise<boolean> => {
     if (zipBusy.current||(outputModeRef.current!=='zip'&&outputModeRef.current!=='zip-split')||(outputModeRef.current==='zip-split'&&!isAdmin)) return false;
-    if (!originalWord) {
+    if (!originalWord||!originalPdf) {
       setWordPairPhase('error');
-      setWordPairMessage('ZIP otomatis membutuhkan skripsi Word .docx asli. Unggah Word pada panel paket lalu pilih Unduh Ulang ZIP; proses penyusunan tidak perlu diulang.');
+      setWordPairMessage('Paket memerlukan Word dan PDF skripsi asli dari revisi yang sama. Kembali ke formulir unggah untuk melengkapi berkas.');
       return false;
     }
     zipBusy.current = true;
@@ -415,7 +396,7 @@ export default function App({ onGenerationStarted, onArticleComplete, onDownload
       return await recoverZip(async()=>{
       await ensureCurrent();
       const cached = zipReadyAssets.current;
-      if (cached && cached.article === readyArticle && cached.templateId === templateId && cached.thesis === originalWord) {
+      if (cached && cached.article === readyArticle && cached.templateId === templateId && cached.thesis === originalWord && cached.sourcePdf === originalPdf) {
         await requestDownload(cached.blob, cached.filename);
         setWordPairPhase('requested');
         setWordPairMessage('ZIP lengkap kembali diminta ke browser. Periksa folder Download.');
@@ -424,8 +405,6 @@ export default function App({ onGenerationStarted, onArticleComplete, onDownload
 
       let assets = articleReadyAssets.current;
       if (!assets || assets.article !== readyArticle || assets.templateId !== templateId) {
-        // One LibreOffice conversion at a time; the early thesis job may still be running.
-        if(thesisPdfJob.current?.file===originalWord){setWordPairMessage('Menunggu konversi PDF skripsi selesai sebelum membuat PDF artikel...');await thesisPdfJob.current.promise;}
         setWordPairMessage('Penyusunan artikel selesai. Menyiapkan Word artikel dan Cover CD...');
         const measured = measuredArticle.current?.templateId === templateId && measuredArticle.current.article === readyArticle ? measuredArticle.current : null;
         readiness(readyArticle);
@@ -448,29 +427,21 @@ export default function App({ onGenerationStarted, onArticleComplete, onDownload
         await ensureCurrent();assets.pdf=pdf;setActualPages(parsedPdf.getPageCount());
       }
 
-      setWordPairMessage('Menggabungkan semua berkas: menunggu PDF skripsi yang diproses bersamaan dengan penyusunan artikel...');
-      let existingThesisPdf=thesisPdfJob.current?.file===originalWord?await thesisPdfJob.current.promise:null;
-      let fixedCount=0;
-      if(!existingThesisPdf){
-        await ensureCurrent();
-        setWordPairMessage('Konversi PDF skripsi belum berhasil; memulihkan PDF skripsi saja...');
-        existingThesisPdf=await convertWordToPdf(originalWord,'Skripsi.docx',count=>{fixedCount+=count;});
-        await ensureCurrent();
-        thesisPdfJob.current={file:originalWord,promise:Promise.resolve(existingThesisPdf)};
-        setThesisPdfStatus({status:'ready',message:'PDF skripsi berhasil dipulihkan otomatis.'});
-      }
+      await ensureCurrent();
+      setWordPairMessage('Menggunakan PDF skripsi asli tanpa konversi ulang...');
+      const existingThesisPdf=originalPdf;
       setZipMessage('Mengemas ZIP lengkap otomatis; tidak perlu menekan tombol Download Paket Lengkap.');
       const { blob, filename, layoutWarnings, autoFixedCount } = await buildFiveFileBundle(
         readyArticle,
-        { word: originalWord },
+        { word: originalWord, pdf: originalPdf },
         setZipMessage,
         assets.word,
         { thesisPdf: existingThesisPdf, articlePdf: assets.pdf, coverWord: assets.cover, lightCompression, draftArticle:readiness(readyArticle).draft||!!publishWordInfo(assets.word)?.draft, includeLibrary:outputModeRef.current==='zip-split' },
       );
       setZipLayoutWarnings(layoutWarnings);
-      setZipAutoFixed(n=>Math.max(n,fixedCount+autoFixedCount));
+      setZipAutoFixed(n=>Math.max(n,autoFixedCount));
       await ensureCurrent();
-      zipReadyAssets.current = { article: readyArticle, templateId, thesis: originalWord, blob, filename };
+      zipReadyAssets.current = { article: readyArticle, templateId, thesis: originalWord, sourcePdf: originalPdf, blob, filename };
       await requestDownload(blob, filename);
       setWordPairPhase('requested');
       setWordPairMessage(`ZIP ${libraryPackage?'CD + PERPUS':'5 file'} sudah dibuat dan unduhannya diminta otomatis: ${filename}. Periksa folder Download. Bila Chrome memblokirnya, tekan Unduh Ulang ZIP tanpa memulai penyusunan ulang.`);
@@ -524,7 +495,7 @@ export default function App({ onGenerationStarted, onArticleComplete, onDownload
   const retryZipDownload = async () => {
     if ((outputModeRef.current!=='zip'&&outputModeRef.current!=='zip-split')||(outputModeRef.current==='zip-split'&&!isAdmin)||!article || zipBusy.current || confirmBusy.current) return;
     if(await retryReadyDownload())return;
-    if(!downloadConfirmed)await prepareAndDownloadZip(article, sourceThesis.word);
+    if(!downloadConfirmed)await prepareAndDownloadZip(article, sourceThesis.word, sourceThesis.pdf);
   };
 
   // Handle Journal AI Generation (Multi-stage process to prevent JSON truncation/timeouts)
@@ -540,6 +511,7 @@ export default function App({ onGenerationStarted, onArticleComplete, onDownload
     if(!outputMode){setErrorMsg('Pilih jenis hasil unduhan sebelum membuat artikel.');return;}
     if(outputMode==='zip-split'&&!isAdmin){setErrorMsg('Pilihan paket pemisahan file hanya tersedia untuk administrator.');return;}
     if(outputMode!=='word'&&!original?.name.toLowerCase().endsWith('.docx')){setErrorMsg('Paket ZIP membutuhkan skripsi Word (.docx) asli.');return;}
+    if(outputMode!=='word'&&!input.originalPdf){setErrorMsg('Paket ZIP membutuhkan PDF skripsi asli yang sesuai Word.');return;}
     if (generationBusy.current || confirmBusy.current || downloadConfirmed) return; // Prevent double-click / duplicate charge.
     const includeCover=outputMode==='word'&&requiresArticleCover(input.rawText,input.metadata.prodi);
     if(includeCover&&(!/^\d{7,15}$/.test(input.metadata.nim||'')||!input.metadata.judul?.trim()||! /^(?:JANUARI|FEBRUARI|MARET|APRIL|MEI|JUNI|JULI|AGUSTUS|SEPTEMBER|OKTOBER|NOVEMBER|DESEMBER)\s+(?:19|20)\d{2}$/i.test(input.metadata.bulanTahun||''))){setErrorMsg('Lengkapi NIM, judul serta bulan dan tahun asli untuk Cover CD.');return;}
@@ -557,16 +529,16 @@ export default function App({ onGenerationStarted, onArticleComplete, onDownload
     articleRevision.current++;requestedRevision.current=-1;setActualPages(null);clearManualAsset();setExportError('');readyDownload.current=null;setReviewRequired(false);setSourceNoteEvidence(input.sourceFootnotes||{});
     setSourceThesis({
       word: original?.name.toLowerCase().endsWith('.docx') ? original : null,
-      pdf: original?.name.toLowerCase().endsWith('.pdf') ? original : null,
+      pdf: outputMode!=='word' ? input.originalPdf || null : original?.name.toLowerCase().endsWith('.pdf') ? original : null,
     });
     articleReadyAssets.current = null;
     measuredArticle.current = null;
     zipReadyAssets.current = null;
     setWordPairPhase('idle');
     setAutoReturnPaused(false);setShowDownloadScreen(false);setDownloadRequested('');setDownloadConfirmed(false);setConfirmError('');
-    if(plan.thesisPdf&&original){thesisPdfJob.current=null;setThesisPdfStatus({status:'idle',message:'PDF skripsi disiapkan setelah penyusunan artikel.'});}
-    else {thesisPdfJob.current=null;setThesisPdfStatus({status:'skipped',message:'Mode artikel Word saja — konversi PDF skripsi tidak diperlukan.'});}
-    setZipMessage(plan.zip?(libraryPackage?'PDF skripsi dan artikel disiapkan berurutan; folder CD dan PERPUS dikemas setelah siap.':'PDF skripsi dan artikel disiapkan berurutan; ZIP lima file diunduh setelah siap.'):(includeCover?'Artikel Word dan Cover CD disiapkan sebagai dua file DOCX terpisah.':'Hanya artikel Word (.docx) yang akan dibuat dan diunduh.'));
+    if(plan.zip){setThesisPdfStatus({status:'ready',message:'PDF skripsi asli diterima. Tidak ada konversi ulang Word skripsi.'});}
+    else {setThesisPdfStatus({status:'skipped',message:'Mode artikel Word saja — PDF skripsi tidak diperlukan.'});}
+    setZipMessage(plan.zip?(libraryPackage?'PDF skripsi asli digunakan untuk CD dan PERPUS; hanya artikel yang dikonversi ke PDF.':'PDF skripsi asli digunakan langsung; artikel dikonversi ke PDF lalu ZIP lima file diunduh.'):(includeCover?'Artikel Word dan Cover CD disiapkan sebagai dua file DOCX terpisah.':'Hanya artikel Word (.docx) yang akan dibuat dan diunduh.'));
     setIsLoading(true);
     setErrorMsg(null);
 
@@ -577,7 +549,7 @@ export default function App({ onGenerationStarted, onArticleComplete, onDownload
       setReviewRequired(needsReview);
       setGenerationStatus({ stage: 0, message: '', percent: 100 });
       const thesisWord = original?.name.toLowerCase().endsWith('.docx') ? original : null;
-      if(plan.zip)await prepareAndDownloadZip(readyArticle, thesisWord);
+      if(plan.zip)await prepareAndDownloadZip(readyArticle, thesisWord, input.originalPdf || null);
       else await prepareWordDownload(readyArticle);
     };
     const generateLocal = async () => {
@@ -597,8 +569,6 @@ export default function App({ onGenerationStarted, onArticleComplete, onDownload
         }, 'Penerjemahan cadangan'),
         status: message => setGenerationStatus({ stage: 3, percent: 85, message }),
         measure: async candidate => {
-          const thesisJob = thesisPdfJob.current;
-          if (thesisJob && thesisJob.file === input.originalFile) await thesisJob.promise;
           await verifyDownloadReservation();
           const word = await getArticleWord(candidate);
           const pdf = await convertWordToPdf(word, 'Artikel.docx');
@@ -662,31 +632,6 @@ export default function App({ onGenerationStarted, onArticleComplete, onDownload
   const handleDownloadDocx=async()=>{if(await retryReadyDownload())return;if(article&&!downloadConfirmed)await prepareWordDownload(article);};
 
   // ZAINNET_LINK7_AUTO_PDF_FROM_WORD_20261111
-  const handleThesisWordPick = async (file?: File) => {
-    if ((outputModeRef.current!=='zip'&&outputModeRef.current!=='zip-split')||!file || zipBusy.current || confirmBusy.current || downloadConfirmed) return;
-    if (!file.name.toLowerCase().endsWith('.docx')) {
-      setZipMessage('Berkas harus berformat Word .docx asli. Jangan hanya mengganti ekstensi.');
-      return;
-    }
-    try{
-      const nativeNotes=await readNativeSourceNotes(file);
-      if(zipBusy.current||confirmBusy.current)return;
-      if(Object.keys(nativeNotes).length){
-        setSourceNoteEvidence(nativeNotes);
-        setReviewRequired(true);
-      }
-    }catch(e:any){
-      setZipMessage('Catatan kaki Word asli tidak dapat diperiksa: '+(e?.message||'Periksa berkas .docx.'));
-      return;
-    }
-    invalidateExport();
-    setSourceThesis(prev => ({ ...prev, word: file }));
-    zipReadyAssets.current = null;
-    thesisPdfJob.current=null;
-    setThesisPdfStatus({status:'idle',message:'PDF skripsi akan disiapkan saat membuat paket.'});
-    setZipMessage(`${file.name} diterima. Konversi dimulai saat membuat paket.`);
-  };
-
   // Optional fallback when Chrome blocks the automatic ZIP download.
   const handleDownloadZip = async () => {
     await retryZipDownload();
@@ -830,7 +775,7 @@ export default function App({ onGenerationStarted, onArticleComplete, onDownload
               </div>
             </div>
             <div className="mt-3 flex flex-col sm:flex-row gap-2">
-              <button type="button" onClick={wordOnly?handleDownloadDocx:retryZipDownload} disabled={isDownloadingDocx||confirmingDownload||(!wordOnly&&!sourceThesis.word)}
+              <button type="button" onClick={wordOnly?handleDownloadDocx:retryZipDownload} disabled={isDownloadingDocx||confirmingDownload||(!wordOnly&&(!sourceThesis.word||!sourceThesis.pdf))}
                 className="w-full sm:w-auto min-h-11 rounded-lg bg-emerald-600 hover:bg-emerald-500 px-4 py-2 text-sm font-bold disabled:opacity-50">
                 {isDownloadingDocx?'Sedang menyiapkan...':wordOnly?(downloadRequested?'Unduh Ulang Berkas':wordWithCover?'Unduh Artikel + Cover CD':'Unduh Artikel Word'):wordPairPhase==='idle'?'Unduh ZIP':'Unduh Ulang ZIP'}
               </button>
@@ -841,7 +786,7 @@ export default function App({ onGenerationStarted, onArticleComplete, onDownload
             {wordWithCover&&<p className="mt-2 text-xs text-amber-200">Jika browser meminta izin beberapa unduhan, pilih Izinkan. Bila hanya satu file tersimpan, gunakan tautan masing-masing setelah transaksi tercatat. Browser tidak melaporkan kepastian file tersimpan.</p>}
             {downloadRequested&&<p className="mt-2 text-xs text-cyan-200 break-words">Berkas yang diminta: {downloadRequested}</p>}
             {reviewRequired&&isAdmin&&<div className="mt-3 space-y-2 text-sm"><p>Catatan sumber tersedia. Jika belum lengkap, berkas diberi nama Draf. Catatan kualitas tidak menghentikan unduhan. Berkas yang tidak dapat dibuka tetap tidak dikirim; periksa sebelum publikasi.</p><button type="button" onClick={()=>handleTabChange('footnotes')} className="rounded-lg border border-cyan-400 px-3 py-2 text-cyan-100">Periksa catatan kaki sumber</button></div>}
-            {!wordOnly&&!sourceThesis.word&&<label className="block mt-3 text-sm">Unggah Word skripsi asli untuk ZIP lengkap<input type="file" accept=".docx" onChange={e=>void handleThesisWordPick(e.target.files?.[0])} className="block mt-2 w-full text-xs"/></label>}
+            {!wordOnly&&(!sourceThesis.word||!sourceThesis.pdf)&&<p className="mt-3 text-sm">Word dan PDF skripsi asli belum lengkap. Kembali ke formulir unggah.</p>}
             {actualPages!==null&&<p className="mt-2 text-sm">Jumlah halaman PDF aktual: {actualPages}. {articleMode==='template'?'Periksa batas jurnal terpilih.':'Target artikel biasa: '+(lastGenerationInput.current?.targetLengthPages||16)+' halaman (tidak dipaksa dengan mengarang data).'}</p>}
             {confirmError&&<p className="mt-2 text-xs text-red-300">{sanitizePublicServiceText(confirmError)}</p>}
             <p className="mt-2 text-[11px] leading-relaxed text-slate-300">Periksa folder Download. Jika browser memblokir unduhan, gunakan Unduh Ulang pada sesi ini tanpa pembelian baru. Transaksi otomatis diproses setelah permintaan unduhan.</p>
@@ -849,8 +794,8 @@ export default function App({ onGenerationStarted, onArticleComplete, onDownload
               <summary className="cursor-pointer py-1">Rincian paket dan pemeriksaan</summary>
               <div className="mt-2 space-y-2 break-words">
                 <p>{wordOnly?(wordWithCover?'Isi: Artikel Word + Cover CD Word (dua DOCX terpisah).':'Isi: 1 file artikel Word (.docx).'):(libraryPackage?'Isi: folder CD (5 file) + folder PERPUS (PDF per bagian skripsi).':'Isi: Skripsi Word + PDF, Artikel Word + PDF, dan Cover CD Word.')}</p>
-                {!wordOnly&&<p>{sourceThesis.word?`Skripsi: ${sourceThesis.word.name}`:'Skripsi Word belum tersedia.'}</p>}
-                {!wordOnly&&!sourceThesis.word && <input type="file" accept=".docx,application/vnd.openxmlformats-officedocument.wordprocessingml.document" onChange={e => handleThesisWordPick(e.target.files?.[0])} className="w-full max-w-full text-xs" />}
+                {!wordOnly&&<p className="break-all">Word: {sourceThesis.word?.name||'Belum tersedia'} · PDF asli: {sourceThesis.pdf?.name||'Belum tersedia'}</p>}
+
                 <p>{sanitizePublicServiceText(zipMessage)}</p>
                 {isAdmin&&zipAutoFixed > 0 && <p>Perbaikan otomatis PDF: {zipAutoFixed} bagian.</p>}
               </div>
@@ -986,11 +931,11 @@ export default function App({ onGenerationStarted, onArticleComplete, onDownload
                 </label>
                 <label className={'cursor-pointer rounded-xl border-2 p-4 '+(outputMode==='zip'?'border-emerald-600 bg-emerald-50':'border-slate-200')}>
                   <input type="radio" name="article-output" checked={outputMode==='zip'} onChange={()=>setOutputMode('zip')} className="mr-2 accent-emerald-600"/>
-                  <strong>Paket lengkap 5 file (.zip)</strong><p className="mt-2 text-xs text-slate-600">Skripsi Word + PDF, artikel Word + PDF, dan Cover CD Word. Memerlukan skripsi DOCX asli.</p>
+                  <strong>Paket lengkap 5 file (.zip)</strong><p className="mt-2 text-xs text-slate-600">Skripsi Word + PDF, artikel Word + PDF, dan Cover CD Word. Wajib unggah Word dan PDF skripsi asli; PDF skripsi tidak dikonversi ulang.</p>
                 </label>
                 {isAdmin&&<label className={'cursor-pointer rounded-xl border-2 p-4 '+(outputMode==='zip-split'?'border-emerald-600 bg-emerald-50':'border-slate-200')}>
                   <input type="radio" name="article-output" checked={outputMode==='zip-split'} onChange={()=>setOutputMode('zip-split')} className="mr-2 accent-emerald-600"/>
-                  <strong>Paket Lengkap + Pisah-pisah File (.zip)</strong><p className="mt-2 text-xs text-slate-600">Folder CD (5 file) + PERPUS (PDF per bagian skripsi). Nama file NAMA_NIM_BAGIAN_PRODI.</p>
+                  <strong>Paket Lengkap + Pisah-pisah File (.zip)</strong><p className="mt-2 text-xs text-slate-600">Folder CD (5 file) + PERPUS (PDF per bagian skripsi). Nama file NAMA_NIM_BAGIAN_PRODI. Wajib unggah Word dan PDF skripsi asli.</p>
                 </label>}
               </div>
               <p className="text-xs text-slate-500 mt-3">Pilih salah satu. Unduhan otomatis setelah berkas siap; catatan referensi tetap tersedia.</p>

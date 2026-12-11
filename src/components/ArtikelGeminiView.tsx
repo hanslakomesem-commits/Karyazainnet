@@ -74,10 +74,11 @@ function saveBlob(blob: Blob, name: string) {
 export interface ArtikelGeminiViewProps {
   onBackToHome?: () => void;
   onExportComplete?: (fileName: string) => boolean | Promise<boolean>;
+  onGenerationFailed?: () => Promise<void>;
   isStandalone?: boolean;
 }
 
-export function ArtikelGeminiView({ onBackToHome, onExportComplete, isStandalone }: ArtikelGeminiViewProps = {}) {
+export function ArtikelGeminiView({ onBackToHome, onExportComplete, onGenerationFailed, isStandalone }: ArtikelGeminiViewProps = {}) {
   const [file, setFile] = useState<File | null>(null);
   const [doc, setDoc] = useState<ParsedDoc | null>(null);
   const [analysis, setAnalysis] = useState<any>(null);
@@ -87,6 +88,7 @@ export function ArtikelGeminiView({ onBackToHome, onExportComplete, isStandalone
   const confirmedDownload=useRef(false);
   const [requestedDownload,setRequestedDownload]=useState('');
   const [confirmingDownload,setConfirmingDownload]=useState(false);
+  const finalOutputRef=useRef<{word:Blob;name:string}|null>(null);
   const [pageReport,setPageReport]=useState('');
   const [journalId, setJournalId] = useState('');
   const [journalTitleEn,setJournalTitleEn]=useState('');
@@ -180,7 +182,7 @@ export function ArtikelGeminiView({ onBackToHome, onExportComplete, isStandalone
 
   // Handle file select
   const handleFile = (f: File) => {
-    if(confirmedDownload.current)return;
+    if(finalOutputRef.current||confirmedDownload.current)return;
     setPageReport('');
     if(operationLock.current||isAnalyzing||isTidying||isTidyingAll||templateBusy)return;
     if (!f.name.toLowerCase().endsWith('.docx')) {
@@ -296,9 +298,27 @@ export function ArtikelGeminiView({ onBackToHome, onExportComplete, isStandalone
     return { word: await normalizeLink6JournalFootnotes(result.blob, await link6NoteSnapshot(word)), templateId: journal.id, warnings: result.warnings };
   };
 
+  // Settlement must succeed before the browser receives the final document.
+  // Keep exactly the same final bytes for retries, even if the settlement response is lost.
+  const deliverFinalOutput=async(word:Blob,name:string)=>{
+    if(!word||word.size===0)throw new Error('File artikel kosong.');
+    if(!finalOutputRef.current)finalOutputRef.current={word,name};
+    const final=finalOutputRef.current;
+    setRequestedDownload(final.name);
+    if(!confirmedDownload.current){
+      setConfirmingDownload(true);
+      try{
+        if(!onExportComplete||!await onExportComplete(final.name))throw new Error('Transaksi belum tersimpan. Tekan Download .DOCX untuk mencoba transaksi yang sama.');
+        confirmedDownload.current=true;
+      }finally{setConfirmingDownload(false);}
+    }
+    saveBlob(final.word,final.name);
+    setRequestedDownload(final.name);
+  };
+
   // Main pipeline: Read DOCX -> Universal Detector -> Footnote Preservation -> Auto Download
   const runAnalysis = async () => {
-    if (confirmedDownload.current || operationLock.current || !file || (journalFaculty && !journalId) || (needsEnglishTitle&&!journalTitleEn.trim())) return;
+    if (finalOutputRef.current || confirmedDownload.current || operationLock.current || !file || (journalFaculty && !journalId) || (needsEnglishTitle&&!journalTitleEn.trim())) return;
     operationLock.current=true;
     setIsAnalyzing(true);
     setBlob(null);setRequestedDownload('');
@@ -345,15 +365,13 @@ export function ArtikelGeminiView({ onBackToHome, onExportComplete, isStandalone
         type: output.warnings.length ? 'warn' : 'ok',
       });
 
-      // Auto download as requested
-      if (output.word) {
-        saveBlob(output.word, downloadName);setRequestedDownload(downloadName);
-        // Browser tidak memberi konfirmasi penyimpanan fisik. Jangan kembali otomatis sebelum pengguna dapat mengulang unduhan.
-      }
+      // No manual transaction confirmation. If payment fails, retain the same output for a retry.
+      await deliverFinalOutput(output.word,downloadName);
     } catch (err: any) {
       console.error(err);
       setProgress(0);
       setMsg({ text: 'Gagal memproses dokumen: ' + (err.message || String(err)), type: 'warn' });
+      if(!finalOutputRef.current&&onGenerationFailed){try{await onGenerationFailed();}catch(e){console.warn('Refund Link 6 belum terkonfirmasi',e);}}
     } finally {
       setIsAnalyzing(false);
       operationLock.current=false;
@@ -362,14 +380,14 @@ export function ArtikelGeminiView({ onBackToHome, onExportComplete, isStandalone
 
   // Re-generate plan when mapping or mode changes
   const applyNewPlan = async (customMapping = mapping) => {
-    if (operationLock.current || !doc || !analysis) return;
+    if (finalOutputRef.current || operationLock.current || !doc || !analysis) return;
     operationLock.current=true;
     try { const newPlan = generatePlan(doc, analysis, { mode, mapping: customMapping });
       validateLink6Plan(newPlan); await updateBlob(doc, analysis, newPlan);setPlan(newPlan);setRequestedDownload('');setPageReport('');setMsg({text:'Pemetaan baru berhasil dibuat.',type:'ok'}); } catch(e:any) { setMsg({text:'Gagal membuat ulang Word: '+e.message,type:'warn'}); } finally {operationLock.current=false;}
   };
 
   const tidySections = async (sectionId?: string) => {
-    if (operationLock.current || confirmedDownload.current || !doc || !plan || !analysis) return;
+    if (finalOutputRef.current || operationLock.current || confirmedDownload.current || !doc || !plan || !analysis) return;
     operationLock.current = true;
     const setBusy = sectionId ? setIsTidying : setIsTidyingAll;
     setBusy(true);
@@ -801,16 +819,23 @@ export function ArtikelGeminiView({ onBackToHome, onExportComplete, isStandalone
 
                 <button
                   type="button"
-                  disabled={!blob || !doc || !plan || isTidyingAll || isAnalyzing || templateBusy || (!!journalFaculty && !journalId) || (needsEnglishTitle&&!journalTitleEn.trim())}
+                  disabled={confirmingDownload||isAnalyzing||isTidyingAll||templateBusy||(!finalOutputRef.current&&(!blob||!doc||!plan|| (!!journalFaculty&&!journalId)||(needsEnglishTitle&&!journalTitleEn.trim())))}
                   onClick={async () => {
-                    if (!operationLock.current && blob && doc && plan) {
+                    if(operationLock.current)return;
+                    if(finalOutputRef.current){
+                      operationLock.current=true;setTemplateBusy(true);
+                      try{await deliverFinalOutput(finalOutputRef.current.word,finalOutputRef.current.name);setMsg({text:'Permintaan unduh artikel dikirim. Tidak ada potongan tambahan.',type:'ok'});}
+                      catch(e:any){setMsg({text:e.message||'Unduh ulang gagal.',type:'warn'});}
+                      finally{operationLock.current=false;setTemplateBusy(false);}return;
+                    }
+                    if (blob && doc && plan) {
                       operationLock.current=true;setRequestedDownload('');setTemplateBusy(true);
                       try {
                       const fresh=await updateBlob(doc,analysis,plan);
                       const output = await exportWithMaster(fresh, doc, analysis, plan);
                       const dlName = `Artikel_${shortAuthor(author || analysis?.meta?.author)}${output.templateId ? '_'+output.templateId : ''}.docx`;
                       await measureFinalPages(output.word);
-                      saveBlob(output.word, dlName);setRequestedDownload(dlName);
+                      await deliverFinalOutput(output.word,dlName);
                       setMsg({
                         text: [`Unduhan <b>${dlName}</b> dimulai.`, ...output.warnings].join(' '),
                         type: output.warnings.length ? 'warn' : 'ok',
@@ -837,7 +862,7 @@ export function ArtikelGeminiView({ onBackToHome, onExportComplete, isStandalone
 
             {pageReport && <p className="mb-3 text-sm text-sky-200">{pageReport}</p>}
             {noteWarnings.length>0&&<div role="status" className="mb-4 p-3 rounded-xl border border-amber-600 bg-amber-950 text-amber-100 text-sm"><strong>Catatan kaki perlu diperiksa ({noteWarnings.length})</strong><ul className="list-disc pl-5 mt-1">{noteWarnings.map((warning,i)=><li key={i}>{warning}</li>)}</ul><p>Isi asli dipertahankan. Periksa halaman dan sumber sebelum menyerahkan artikel.</p></div>}
-            {requestedDownload && <div className="mb-4 p-3 rounded-xl bg-emerald-950 border border-emerald-600 text-sm text-emerald-100"><p>Pastikan file {requestedDownload} sudah tersimpan dan dapat dibuka. Jika belum, tekan Download .DOCX lagi.</p>{onExportComplete && <button type="button" disabled={confirmingDownload||isAnalyzing||isTidying||isTidyingAll||templateBusy} className="mt-2 bg-emerald-500 text-slate-950 rounded-lg px-3 py-2 font-bold" onClick={async()=>{if(confirmedDownload.current||operationLock.current)return;operationLock.current=true;setConfirmingDownload(true);try{const ok=await onExportComplete(requestedDownload);if(ok){confirmedDownload.current=true;setRequestedDownload('');}else setMsg({text:'Transaksi belum tersimpan. Tekan konfirmasi lagi untuk mencoba sesi yang sama.',type:'warn'});}catch(e:any){setMsg({text:'Konfirmasi gagal: '+e.message,type:'warn'});}finally{operationLock.current=false;setConfirmingDownload(false);}}}>{confirmingDownload?'Menyimpan transaksi...':'File sudah tersimpan — selesaikan transaksi'}</button>}</div>}
+            {requestedDownload && <div role="status" className="mb-4 p-3 rounded-xl bg-emerald-950 border border-emerald-600 text-sm text-emerald-100"><p>{confirmingDownload?'Menyimpan transaksi otomatis ke Supabase…':confirmedDownload.current?'Transaksi berhasil dicatat. Jika file belum tersimpan, tekan Download .DOCX untuk mengunduh ulang file yang sama tanpa biaya tambahan.':'File siap. Jika transaksi belum berhasil, tekan Download .DOCX untuk mencoba kembali sesi yang sama.'}</p><p className="mt-1">{requestedDownload}</p></div>}
             {/* Active Batch Tidying Status Banner */}
             {isTidyingAll && (
               <div role="status" className="mb-4 flex items-center gap-2 rounded-xl border border-amber-500/60 bg-amber-950/70 p-3 text-xs text-amber-200">

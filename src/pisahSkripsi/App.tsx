@@ -31,7 +31,7 @@ import { createSampleThesisPdf } from './lib/sampleThesisGenerator';
 import type * as pdfjsLib from 'pdfjs-dist';
 
 export interface PisahSkripsiAppProps {
-  onExportComplete?: (fileName: string) => void;
+  onExportComplete?: (fileName: string) => void | Promise<void>;
   onBackToHome?: () => void;
   isStandalone?: boolean;
 }

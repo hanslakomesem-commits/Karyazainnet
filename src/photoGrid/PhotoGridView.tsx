@@ -60,7 +60,7 @@ function photoPreviewKey(config: GridConfig, width: number, height: number, mode
 }
 
 interface PhotoGridViewProps {
-  onExportComplete?: (fileName: string) => void;
+  onExportComplete?: (fileName: string) => void | Promise<void>;
 }
 
 export const PhotoGridView: React.FC<PhotoGridViewProps> = ({ onExportComplete }) => {
@@ -581,6 +581,8 @@ export const PhotoGridView: React.FC<PhotoGridViewProps> = ({ onExportComplete }
       });
 
       const fileName = `Grid_Foto_${config.targetWidthCm}x${config.targetHeightCm}cm_${config.paperType}_${config.orientation}.docx`;
+      if(!docxBlob.size)throw Error('Hasil Word kosong.');
+      await onExportComplete?.(fileName);
       const url = URL.createObjectURL(docxBlob);
       const a = document.createElement('a');
       a.href = url;
@@ -591,9 +593,7 @@ export const PhotoGridView: React.FC<PhotoGridViewProps> = ({ onExportComplete }
       URL.revokeObjectURL(url);
 
       showToast(`Dokumen Word ${fileName} berhasil diunduh!`);
-      if (onExportComplete) {
-        onExportComplete(fileName);
-      }
+
     } catch (err) {
       console.error('Export error:', err);
       showToast('Terjadi kesalahan saat mengekspor dokumen Word: ' + (err as Error).message, 'info');
@@ -616,6 +616,8 @@ export const PhotoGridView: React.FC<PhotoGridViewProps> = ({ onExportComplete }
         setProgressText(msg);
       });
 
+      if(!pdfBlob.size)throw Error('Hasil PDF kosong.');
+      await onExportComplete?.(fileName);
       const url = URL.createObjectURL(pdfBlob);
       const a = document.createElement('a');
       a.href = url;
@@ -626,9 +628,7 @@ export const PhotoGridView: React.FC<PhotoGridViewProps> = ({ onExportComplete }
       URL.revokeObjectURL(url);
 
       showToast(`Dokumen PDF "${fileName}" berhasil diunduh!`);
-      if (onExportComplete) {
-        onExportComplete(fileName);
-      }
+
     } catch (err) {
       console.error('Export PDF error:', err);
       showToast('Terjadi kesalahan saat mengekspor PDF: ' + (err as Error).message, 'info');

@@ -1386,6 +1386,7 @@ function AcademicHubMainApp({ onNavigateToPath, initialToolId }: { onNavigateToP
         const found = cat.tools.find((t) => t.id === toolId);
         if (found) {
           if(found.id==='art-6'){void openLink6(found);break;}
+          if(found.id==='art-7'||usesSharedWalletHold(found.id)){void openLink7Verified(found);break;}
           setActiveTool(found);
           break;
         }
@@ -1435,6 +1436,7 @@ function AcademicHubMainApp({ onNavigateToPath, initialToolId }: { onNavigateToP
         const found = cat.tools.find((t) => t.id === target.id);
         if (found) {
           setCheckoutTarget(null);
+          if(found.id==='art-7'||usesSharedWalletHold(found.id)){void openLink7Verified(found);return;}
           setActiveTool(found);
           return;
         }

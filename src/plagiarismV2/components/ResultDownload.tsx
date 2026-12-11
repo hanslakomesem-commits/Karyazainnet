@@ -17,7 +17,7 @@ import type { ReplacementResult, DocxFileInfo } from '../types';
 interface ResultDownloadProps {
   result: ReplacementResult;
   docxInfo: DocxFileInfo;
-  onExportComplete?: (fileName: string) => void;
+  onExportComplete?: (fileName: string) => void | Promise<void>;
   onBackToReview: () => void;
   onOpenPreview: () => void;
 }
@@ -29,15 +29,14 @@ export const ResultDownload: React.FC<ResultDownloadProps> = ({
   onBackToReview,
   onOpenPreview,
 }) => {
-  const handleDownload = () => {
-
+  const handleDownload = async () => {
+    try{if(!result.revisedDocxBlob.size)throw Error('File kosong.');await onExportComplete?.(result.downloadFileName);}catch(e:any){alert(e?.message||'Transaksi belum berhasil. Coba unduh kembali.');return;}
     const url = URL.createObjectURL(result.revisedDocxBlob);
     const a = document.createElement('a');
     a.href = url;
     a.download = result.downloadFileName;
     document.body.appendChild(a);
     a.click();
-    onExportComplete?.(result.downloadFileName);
     document.body.removeChild(a);
     URL.revokeObjectURL(url);
   };

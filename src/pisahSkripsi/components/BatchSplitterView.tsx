@@ -34,7 +34,7 @@ interface BatchSplitterViewProps {
     sections: SectionRange[]
   ) => void;
   onResetBatch: () => void;
-  onExportComplete?: (fileName: string) => void;
+  onExportComplete?: (fileName: string) => void | Promise<void>;
 }
 
 export const BatchSplitterView: React.FC<BatchSplitterViewProps> = ({
@@ -236,8 +236,8 @@ export const BatchSplitterView: React.FC<BatchSplitterViewProps> = ({
 
       const zipBlob = await masterZip.generateAsync({ type: 'blob' });
       const zipFileName = `BATCH_SKRIPSI_TERPISAH_${new Date().toISOString().split('T')[0]}.zip`;
+      if(!zipBlob.size)throw Error('ZIP kosong.');await onExportComplete?.(zipFileName);
       saveAs(zipBlob, zipFileName);
-      onExportComplete?.(zipFileName);
     } catch (err) {
       console.error('Error generating master zip:', err);
       alert('Gagal mengunduh ZIP gabungan.');

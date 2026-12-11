@@ -1120,6 +1120,7 @@ function AcademicHubMainApp({ onNavigateToPath, initialToolId }: { onNavigateToP
 
   // Handle claiming Free Trial for a tool (Reseller only)
   const handleClaimFreeTrial = async (tool: ToolItem) => {
+    if(link6LockedForReseller(tool.id)){link6LockMessage();return;}
     if (userRole !== 'reseller') {
       alert('Penggunaan trial gratis hanya berlaku khusus untuk akun berstatus Reseller ZAIN.NET. Akun umum tidak memiliki akses trial gratis.');
       return;
@@ -1359,6 +1360,7 @@ function AcademicHubMainApp({ onNavigateToPath, initialToolId }: { onNavigateToP
       for (const cat of categoriesData) {
         const found = cat.tools.find((t) => t.id === toolId);
         if (found) {
+          if(found.id==='art-6'){void openLink6(found);break;}
           setActiveTool(found);
           break;
         }
@@ -1368,6 +1370,7 @@ function AcademicHubMainApp({ onNavigateToPath, initialToolId }: { onNavigateToP
 
   // Claim 1 Free Creation Quota using Loyalty Reward (Beli 3x Gratis 1x)
   const handleClaimLoyaltyReward = async (tool: ToolItem) => {
+    if(link6LockedForReseller(tool.id)){link6LockMessage();return;}
     if (!user) { setShowLoginModal(true); return; }
     const {data,error} = await database().rpc('academic_claim_reward',{p_tool:tool.id});
     if (error) { alert(error.message); return; }
@@ -1440,11 +1443,15 @@ function AcademicHubMainApp({ onNavigateToPath, initialToolId }: { onNavigateToP
     else setCheckoutTarget({ type: 'tool', id: tool.id, title: tool.title, priceRp: tool.priceRp || 0 } as CheckoutTarget);
   }, [initialToolId, authLoading, user?.uid, userRole, verifiedAdminUid, userQuotas]);
 
+  const link6LockedForReseller = (toolId: string) => userRole === 'reseller' && toolId === 'art-6';
+  const link6LockMessage = () => { setCheckoutTarget(null); setActiveTool(null); alert('Link 6 terkunci untuk reseller. Silakan gunakan Menu 1 Link 7.'); };
   const openLink6 = async (tool: ToolItem) => {
+    if(link6LockedForReseller(tool.id)){link6LockMessage();return;}
     if (!user?.uid) { setShowLoginModal(true); return; }
     if (userRole === 'admin' && verifiedAdminUid === user.uid) { setActiveTool(tool); return; }
     try {
-      await verifyLink7Identity(user.uid);
+      const verified=await verifyLink7Identity(user.uid);
+      if(verified.app_metadata?.academic_role==='reseller'){link6LockMessage();return;}
       const client=database();
       const [q,h]=await Promise.all([
         client.from('academic_documents').select('payload').eq('path',`users/${user.uid}/data/quotas`).maybeSingle(),
@@ -1463,6 +1470,7 @@ function AcademicHubMainApp({ onNavigateToPath, initialToolId }: { onNavigateToP
 
   // Consume 1 creation quota when session finishes (Admin has unlimited free sessions)
   const handleConsumeQuota = async (tool: ToolItem, details?: string) => {
+    if(link6LockedForReseller(tool.id))throw new Error('Link 6 terkunci untuk reseller. Gunakan Link 7.');
     // ZAINNET_LINK7_DOWNLOAD_SYNC_FIX_20261112: Supabase RPC is atomic and
     // idempotent per session ID. Never write a decremented local quota first:
     // that caused a second charge when academic_complete_session also debited.
@@ -1636,7 +1644,9 @@ function AcademicHubMainApp({ onNavigateToPath, initialToolId }: { onNavigateToP
     const orderId = `WALLET-${Date.now().toString(36).toUpperCase()}-${Math.floor(100 + Math.random() * 900)}`;
     try {
       if (target.type === 'tool' && String(target.id) === 'art-6') {
-        await verifyLink7Identity(user.uid);
+        if(link6LockedForReseller('art-6')){link6LockMessage();return;}
+        const verified=await verifyLink7Identity(user.uid);
+        if(verified.app_metadata?.academic_role==='reseller'){link6LockMessage();return;}
         if(quantity!==1)throw new Error('Pembayaran saldo Link 6 hanya untuk satu artikel per transaksi.');
         const {data:hold,error}=await database().rpc('academic_link6_hold',{p_expected_total:totalCost});
         if(error||!hold?.id)throw error||new Error('Saldo tertahan belum terverifikasi.');
@@ -2225,7 +2235,7 @@ function AcademicHubMainApp({ onNavigateToPath, initialToolId }: { onNavigateToP
                   setShowIframeLockedModal(true);
                 }}
                 onToggleFavorite={handleToggleFavorite}
-                onCheckoutRequest={(target) => setCheckoutTarget(target)}
+                onCheckoutRequest={(target) => {if(target.type==='tool'&&link6LockedForReseller(String(target.id))){link6LockMessage();return;}setCheckoutTarget(target);}}
                 onClaimReward={handleClaimLoyaltyReward}
               />
             ))}
@@ -2328,7 +2338,7 @@ function AcademicHubMainApp({ onNavigateToPath, initialToolId }: { onNavigateToP
       <WhatsAppSupportWidget user={user} />
 
       {/* Fullscreen In-App Viewer Modal */}
-      {activeTool && <Suspense fallback={activeTool.id === 'art-6' ? (
+      {activeTool && !link6LockedForReseller(activeTool.id) && <Suspense fallback={activeTool.id === 'art-6' ? (
         <div role="status" className="fixed inset-0 z-50 grid place-items-center bg-slate-950 text-white">
           Memuat Generator Artikel Link 6…
         </div>
@@ -2379,7 +2389,7 @@ function AcademicHubMainApp({ onNavigateToPath, initialToolId }: { onNavigateToP
       </Suspense>}
 
       {/* Manual QRIS & Bank Transfer Checkout Modal */}
-      {(checkoutTarget !== null) && <Suspense fallback={null}>
+      {(checkoutTarget !== null) && !(checkoutTarget.type==='tool'&&link6LockedForReseller(String(checkoutTarget.id))) && <Suspense fallback={null}>
       <ManualQrisPaymentModal
         target={checkoutTarget}
         user={user}

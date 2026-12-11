@@ -38,3 +38,24 @@ test('cover ID wins over unrelated acknowledgment ID',()=>{
 test('conflicting covers are not guessed',()=>assert.equal(detectStudentNim('SKRIPSI\nNIM: 123456789\nNIM: 987654321\nABSTRAK\n','Nama Penulis'),''));
 test('bare ID only beside exact author and author heading',()=>assert.equal(detectStudentNim('SKRIPSI\nOLEH:\nNAMA PENULIS\n123456789\nPROGRAM STUDI\nKATA PENGANTAR\nNIM 987654321','Nama Penulis'),'123456789'));
 test('ignore NIM only found in acknowledgments',()=>assert.equal(detectStudentNim('SKRIPSI\nNAMA PENULIS\nABSTRAK\nKATA PENGANTAR\nNIM 987654321','Nama Penulis'),''));
+
+import {link6ShortCitation,splitLink6NoteLabel,canonicalLink6Note,classifyLink6BodyNote} from '../src/lib/link6Quality';
+test('screenshot regression: stray Ibid 83, 86, 87 are detected even with missing spaces',()=>{
+ for(const t of ['83 Ibid,.','86 Ibid,64.','87 Ibid,65.','86Ibid,64.','⁸⁷ Ibid,65.','Ibid,.','Ibid.','87. Ibit, 65.','Op. Cit., 11.','Loc. Cit.'])assert.equal(link6ShortCitation(t),true,t);
+});
+test('real discussion and statistics never match the citation-only pattern',()=>{
+ for(const t of ['Ibid digunakan dalam penulisan ilmiah.','86 responden memberikan jawaban.','Berdasarkan hasil uji t diperoleh nilai t-hitung 3,002.','Hasil penelitian ini menunjukkan manfaat aplikasi BYOND by BSI.','2026','3,002'])assert.equal(link6ShortCitation(t),false,t);
+});
+test('short matching native citations are suppressed as duplicates, unmatched retained for review',()=>{
+ const native=new Set(['Ibid.','Ibid,64.'].map(canonicalLink6Note));
+ assert.equal(classifyLink6BodyNote('83 Ibid,.',false,native),'duplicate');
+ assert.equal(classifyLink6BodyNote('86 Ibid,64.',false,native),'duplicate');
+ assert.equal(classifyLink6BodyNote('87 Ibid,65.',false,native),'unplaced');
+ assert.equal(classifyLink6BodyNote('87 mahasiswa merasa puas.',false,native),null);
+ assert.deepEqual(splitLink6NoteLabel('⁸⁷Ibid,65.'),{label:'87',content:'Ibid,65.'});
+});
+test('native Ibid with malformed punctuation still resolves in original citation order',()=>{
+ const result=resolveLink6Notes([{footnoteIds:['1','2','3']}],new Map([['1','A, Buku (Jakarta: P, 2022), 63.'],['2','Ibid,.'],['3','Ibid,64.']]));
+ assert.equal(result.get('2')?.text,'A, Buku (Jakarta: P, 2022), 63.');
+ assert.equal(result.get('3')?.text,'A, Buku (Jakarta: P, 2022), 64.');
+});

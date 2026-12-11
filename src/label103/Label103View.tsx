@@ -21,7 +21,7 @@ import {
 import { FileText, Printer, HelpCircle } from 'lucide-react';
 
 interface Label103ViewProps {
-  onExportComplete?: (fileName: string) => void;
+  onExportComplete?: (fileName: string) => void | Promise<void>;
 }
 
 export const Label103View: React.FC<Label103ViewProps> = ({ onExportComplete }) => {
@@ -73,73 +73,27 @@ export const Label103View: React.FC<Label103ViewProps> = ({ onExportComplete }) 
     return generateMarkdownOutput(sheets);
   }, [sheets]);
 
-  // Copy Markdown Handler
-  const handleCopyMarkdown = () => {
-    showToast('Tabel Markdown berhasil disalin ke papan klip!');
-    if (onExportComplete) {
-      onExportComplete('Label_Undangan_103_Markdown.md');
-    }
+  // The output must exist before settlement; cancel/failure before that never consumes quota.
+  const exportLabel=async(name:string,action:()=>void|Promise<void>)=>{
+    if(!sheets.length||!markdownText.trim())return;
+    try{await onExportComplete?.(name);await action();}
+    catch(e:any){showToast(e?.message||'Ekspor belum berhasil. Periksa koneksi.');}
   };
-
-  // Copy Rich HTML for Microsoft Word
-  const handleCopyWordTable = async () => {
-    if (sheets.length === 0) return;
-    const html = generateWordHtml(sheets, settings);
-    const plainText = markdownText;
-
-    try {
-      if (typeof window !== 'undefined' && 'ClipboardItem' in window) {
-        const textBlob = new Blob([plainText], { type: 'text/plain' });
-        const htmlBlob = new Blob([html], { type: 'text/html' });
-        const item = new ClipboardItem({
-          'text/plain': textBlob,
-          'text/html': htmlBlob,
-        });
-        await navigator.clipboard.write([item]);
-      } else {
-        await navigator.clipboard.writeText(plainText);
-      }
-      showToast('Format Tabel Word tersalin! Siap di-paste (Ctrl+V) ke Microsoft Word.');
-      if (onExportComplete) {
-        onExportComplete('Label_Undangan_103_Tabel_Word.doc');
-      }
-    } catch {
-      // Fallback
-      await navigator.clipboard.writeText(plainText);
-      showToast('Teks tersalin ke papan klip.');
-      if (onExportComplete) {
-        onExportComplete('Label_Undangan_103_Tabel_Word.doc');
-      }
-    }
-  };
-
-  // Download Word .doc
-  const handleDownloadWordDoc = () => {
-    if (sheets.length === 0) return;
-    downloadWordDocument(sheets, settings);
-    showToast('File dokumen Word (.doc) berhasil diunduh!');
-    if (onExportComplete) {
-      onExportComplete(`Label_Undangan_103_${new Date().toISOString().slice(0, 10)}.doc`);
-    }
-  };
-
-  // Download Markdown .md
-  const handleDownloadMdFile = () => {
-    if (!markdownText) return;
-    downloadMarkdownFile(markdownText);
-    showToast('File Markdown (.md) berhasil diunduh!');
-    if (onExportComplete) {
-      onExportComplete(`Label_Undangan_103_${new Date().toISOString().slice(0, 10)}.md`);
-    }
-  };
-
-  // Direct Print
-  const handlePrint = () => {
-    window.print();
-    if (onExportComplete) {
-      onExportComplete('Label_Undangan_103_Cetak.pdf');
-    }
-  };
+  const handleCopyMarkdown=()=>void exportLabel('Label_Undangan_103_Markdown.md',async()=>{
+    await navigator.clipboard.writeText(markdownText);showToast('Tabel Markdown disalin.');
+  });
+  const handleCopyWordTable=()=>void exportLabel('Label_Undangan_103_Tabel_Word.doc',async()=>{
+    const html=generateWordHtml(sheets,settings);
+    try{
+      if(typeof ClipboardItem!=='undefined'){
+        await navigator.clipboard.write([new ClipboardItem({'text/plain':new Blob([markdownText],{type:'text/plain'}),'text/html':new Blob([html],{type:'text/html'})})]);
+      }else await navigator.clipboard.writeText(markdownText);
+    }catch{await navigator.clipboard.writeText(markdownText);}
+    showToast('Format tabel disalin.');
+  });
+  const handleDownloadWordDoc=()=>void exportLabel('Label_Undangan_103_'+new Date().toISOString().slice(0,10)+'.doc',()=>downloadWordDocument(sheets,settings));
+  const handleDownloadMdFile=()=>void exportLabel('Label_Undangan_103_'+new Date().toISOString().slice(0,10)+'.md',()=>downloadMarkdownFile(markdownText));
+  const handlePrint=()=>void exportLabel('Label_Undangan_103_Cetak.pdf',()=>window.print());
 
   return (
     <div className="label103-workspace min-h-screen bg-slate-50 text-slate-900 flex flex-col font-sans">

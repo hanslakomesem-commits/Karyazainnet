@@ -32,10 +32,11 @@ interface ToolViewerModalProps {
   onCancelLink7?: () => Promise<void>;
   link6HoldId?: string;
   onCancelLink6?: () => Promise<void>;
+  sharedHoldId?:string;
 }
 
 
-export const ToolViewerModal: React.FC<ToolViewerModalProps> = ({tool,userRole='public',userId,user,onClose,onFinishCreation,link7HoldId,onCancelLink7,link6HoldId,onCancelLink6}) => {
+export const ToolViewerModal: React.FC<ToolViewerModalProps> = ({tool,userRole='public',userId,user,onClose,onFinishCreation,link7HoldId,onCancelLink7,link6HoldId,onCancelLink6,sharedHoldId}) => {
   const effectiveUserId = userId || user?.uid || 'guest';
   const isAdmin = userRole === 'admin';
   const [isLoading,setIsLoading] = useState(false);
@@ -43,6 +44,9 @@ export const ToolViewerModal: React.FC<ToolViewerModalProps> = ({tool,userRole='
   const [completed,setCompleted] = useState(false);
   const containerRef = useRef<HTMLDivElement>(null);
   const done = useRef(false);
+  const sharedConfirming=useRef(false);
+  const mounted=useRef(false);
+  useEffect(()=>{mounted.current=true;return()=>{mounted.current=false;};},[]);
   // ZAINNET_LINK7_QUOTA_SERVER_GUARD_20261112
   const link7Saved = useRef(false);
   const link7Confirming = useRef(false);
@@ -64,7 +68,7 @@ export const ToolViewerModal: React.FC<ToolViewerModalProps> = ({tool,userRole='
       // Merely reopening a link must NOT create a new transaction.
       setStatus('Transaksi Link 7 terakhir sudah selesai. Proses artikel baru untuk memulai sesi baru.');
     } else {
-      recordSessionInProgress(tool,effectiveUserId,[],0,0,'Modul dibuka. Menunggu hasil proses.');
+      recordSessionInProgress(tool,effectiveUserId,[],0,0,'Modul dibuka. Menunggu hasil proses.',sharedHoldId?'sess-tool-'+sharedHoldId:undefined);
       setStatus('Proses belum selesai. Status dicatat setelah hasil tersedia.');
     }
     const sync = (event: Event) => {
@@ -143,6 +147,8 @@ export const ToolViewerModal: React.FC<ToolViewerModalProps> = ({tool,userRole='
     finally{link6Confirming.current=false;}
   };
   const handleCloseTool = () => {
+    if(sharedConfirming.current)return;
+    if(sharedHoldId&&!done.current&&!window.confirm('Kembali ke menu? Transaksi belum selesai tetap tersimpan. Anda dapat melanjutkan tanpa membeli ulang atau membatalkan dari Beranda. File yang belum selesai mungkin perlu diunggah ulang.'))return;
     if(tool?.id==='art-6'&&link6Confirming.current)return;
     if(tool?.id==='art-6'&&!done.current&&link6HoldId){
       if(!window.confirm('Batalkan pembuatan artikel? Saldo tertahan akan dikembalikan jika transaksi belum selesai.'))return;
@@ -157,27 +163,26 @@ export const ToolViewerModal: React.FC<ToolViewerModalProps> = ({tool,userRole='
     }
     onClose();
   };
-  const handleAutoFinishDownload = (fileName: string, reason: string) => {
-    if (!tool || done.current) return;
-    done.current = true;
-    setCompleted(true);
-    setStatus('Hasil siap — transaksi dinyatakan selesai & mengamankan sesi…');
-    recordSessionCompleted(tool, effectiveUserId, { fileName, reason }, [], 0);
-    Promise.resolve(finishRef.current?.(tool, reason)).then(() => {
-      setStatus(isAdmin ? 'Selesai — hasil berhasil dibuat.' : 'Selesai — transaksi selesai & kuota berhasil digunakan.');
-    }).catch((e) => setStatus(`Hasil siap; penyimpanan akun tertunda. ${e.message}`));
-
-    // Untuk SEMUA menu dengan link biasa / modul in-app:
-    // Setelah proses download selesai, aplikasi langsung kembali otomatis ke halaman utama (home)
-    // dan transaksi dinyatakan selesai agar tidak bisa dimanfaatkan kembali oleh oknum nakal.
-    setStatus('File berhasil diunduh! Transaksi dinyatakan selesai. Mengalihkan kembali ke halaman utama ZAIN.NET…');
-    setTimeout(() => {
-      if (typeof window !== 'undefined') {
-        window.history.pushState(null, '', '/');
-        window.dispatchEvent(new PopStateEvent('popstate'));
-      }
-      onClose();
-    }, 1500);
+  // Native modules await this before releasing an output. Never debit locally or
+  // queue a second completion; only the server can confirm the transaction.
+  const handleAutoFinishDownload = async (fileName:string,reason:string):Promise<void> => {
+    if(!tool||!mounted.current)throw Error('Sesi ditutup. Buka kembali modul tanpa membeli ulang.');
+    if(done.current)throw Error('Sesi ini sudah selesai. Kembali ke menu untuk pembuatan baru.');
+    if(sharedConfirming.current)throw Error('Transaksi sedang diverifikasi. Coba lagi setelah selesai.');
+    sharedConfirming.current=true;
+    setStatus('Hasil siap. Menyimpan transaksi ke Supabase...');
+    try{
+      if(!finishRef.current)throw Error('Penyelesaian transaksi tidak tersedia.');
+      await finishRef.current(tool,reason+': '+fileName);
+      done.current=true;
+      recordSessionCompleted(tool,effectiveUserId,{fileName,reason},[],0,true);
+      setStatus('Transaksi berhasil dicatat. Permintaan unduhan/ekspor akan dikirim.');
+      if(link7ReturnTimer.current)clearTimeout(link7ReturnTimer.current);
+      link7ReturnTimer.current=setTimeout(()=>{if(mounted.current){setCompleted(true);onClose();}},1500);
+    }catch(e:any){
+      setStatus('Transaksi belum berhasil. Jangan membeli ulang; coba ekspor kembali. '+(e?.message||'Periksa koneksi.'));
+      throw e;
+    }finally{sharedConfirming.current=false;}
   };
   useEffect(() => {
     const onMessage=(event: MessageEvent) => {
@@ -185,7 +190,7 @@ export const ToolViewerModal: React.FC<ToolViewerModalProps> = ({tool,userRole='
       if (!frame || event.source!==frame.contentWindow) return;
       if (event.origin!==new URL(frame.src,location.href).origin) return;
       if (event.data?.type==='ZAINNET_GENERATION_COMPLETE' && event.data.success===true)
-        handleAutoFinishDownload(String(event.data.fileName || 'Dokumen'),'Sinyal hasil berhasil dari modul');
+        void handleAutoFinishDownload(String(event.data.fileName || 'Dokumen'),'Sinyal hasil berhasil dari modul').catch(console.warn);
     };
     window.addEventListener('message',onMessage);
     return () => window.removeEventListener('message',onMessage);
@@ -202,7 +207,7 @@ export const ToolViewerModal: React.FC<ToolViewerModalProps> = ({tool,userRole='
         </div>
         <h2 className="text-xl font-bold text-white mb-2">Transaksi Dinyatakan Selesai</h2>
         <p className="text-sm text-slate-300 max-w-md mb-6 leading-relaxed">
-          {isLink7?'Permintaan unduhan telah dikirim ke browser dan transaksi tercatat. Periksa folder Download. Mengalihkan kembali ke halaman utama...':'File dokumen berhasil diunduh. Transaksi Anda telah dinyatakan selesai dan sesi ditutup untuk melindungi keamanan akun Anda. Mengalihkan kembali ke halaman utama...'}
+          {isLink7?'Permintaan unduhan telah dikirim ke browser dan transaksi tercatat. Periksa folder Download. Mengalihkan kembali ke halaman utama...':'Transaksi tercatat dan permintaan ekspor dikirim. Periksa hasil pada perangkat Anda. Mengalihkan kembali ke halaman utama...'}
         </p>
         <div className="flex items-center gap-2 text-xs font-semibold text-emerald-400 bg-emerald-950/80 px-4 py-2.5 rounded-xl border border-emerald-800">
           <RefreshCw className="w-4 h-4 animate-spin" />
@@ -222,11 +227,11 @@ export const ToolViewerModal: React.FC<ToolViewerModalProps> = ({tool,userRole='
         tool.url === 'internal://skripsi-paginator-fixed' ? (
           <div key={iframeKey} className="w-full h-full overflow-y-auto bg-slate-50">
             {tool.id === 'num-3' ? <SkripsiPaginatorLink3View onCorrectionComplete={(outFileName) => {
-                handleAutoFinishDownload(outFileName, 'Koreksi nomor halaman dan Daftar Isi dinamis Link 3 selesai');
+                return handleAutoFinishDownload(outFileName, 'Koreksi nomor halaman dan Daftar Isi dinamis Link 3 selesai');
               }}/> : <SkripsiPaginatorFixedView
               initialTocMode={tool.id === 'num-3' ? 'auto_detect' : 'manual_sync'}
               onCorrectionComplete={(outFileName) => {
-                handleAutoFinishDownload(
+                return handleAutoFinishDownload(
                   outFileName,
                   'Koreksi & validasi penomoran halaman Word (.docx) + TOC selesai'
                 );
@@ -237,7 +242,7 @@ export const ToolViewerModal: React.FC<ToolViewerModalProps> = ({tool,userRole='
           <div key={iframeKey} className="w-full h-full overflow-y-auto bg-neutral-100">
             <PhotoGridView
               onExportComplete={(outFileName) => {
-                handleAutoFinishDownload(
+                return handleAutoFinishDownload(
                   outFileName,
                   'Edit foto & ekspor kisi foto Word (.docx) selesai'
                 );
@@ -248,7 +253,7 @@ export const ToolViewerModal: React.FC<ToolViewerModalProps> = ({tool,userRole='
           <div key={iframeKey} className="w-full h-full overflow-y-auto bg-slate-50">
             <Label103View
               onExportComplete={(outFileName) => {
-                handleAutoFinishDownload(
+                return handleAutoFinishDownload(
                   outFileName,
                   'Pemformatan & ekspor Label Undangan 103 selesai'
                 );
@@ -259,7 +264,7 @@ export const ToolViewerModal: React.FC<ToolViewerModalProps> = ({tool,userRole='
           <div key={iframeKey} className="w-full h-full overflow-y-auto bg-slate-900">
             <GabungFileApp
               onExportComplete={(outFileName) => {
-                handleAutoFinishDownload(
+                return handleAutoFinishDownload(
                   outFileName,
                   'Penggabungan berkas scan & lampiran skripsi Word (.docx) selesai'
                 );
@@ -269,19 +274,7 @@ export const ToolViewerModal: React.FC<ToolViewerModalProps> = ({tool,userRole='
         ) : tool.id === 'plag-2' || tool.url === 'internal://plagiarism-v2' ? (
           <div key={iframeKey} className="w-full h-full overflow-y-auto bg-slate-100">
             <Suspense fallback={<div className="p-6 text-slate-900">Menyiapkan layanan revisi akademik...</div>}>
-              <PlagiarismV2App onExportComplete={(outFileName: string) => {
-                if (!tool || done.current) return;
-                done.current = true;
-                setStatus('Word revisi telah diunduh. Menyimpan transaksi ke Supabase...');
-                Promise.resolve(finishRef.current?.(tool, `Word revisi Menu 5 Link 2: ${outFileName}`)).then(() => {
-                  recordSessionCompleted(tool, effectiveUserId, { fileName: outFileName, reason: 'Word revisi berhasil dibuat' }, [], 0);
-                  setCompleted(true);
-                  setTimeout(onClose, 1600);
-                }).catch((e: any) => {
-                  done.current = false;
-                  setStatus('File sudah diminta, tetapi sinkronisasi transaksi gagal: ' + String(e?.message || e));
-                });
-              }} />
+              <PlagiarismV2App onExportComplete={(outFileName:string)=>handleAutoFinishDownload(outFileName,'Word revisi Menu 5 Link 2 siap')} />
             </Suspense>
           </div>
         ) : tool.id === 'art-6' || tool.url === '/artikel-gemini' || tool.url === 'internal://artikel-gemini' ? (
@@ -305,9 +298,9 @@ export const ToolViewerModal: React.FC<ToolViewerModalProps> = ({tool,userRole='
         ) : tool.id === 'split-3' || tool.url === 'internal://pisah-skripsi' || tool.url === '/pisah-skripsi' ? (
           <div key={iframeKey} className="w-full h-full overflow-y-auto bg-slate-100 dark:bg-slate-950">
             <PisahSkripsiApp
-              onBackToHome={onClose}
+              onBackToHome={handleCloseTool}
               onExportComplete={(outFileName) => {
-                handleAutoFinishDownload(
+                return handleAutoFinishDownload(
                   outFileName,
                   'Pemisahan file skripsi (15 Bagian Resmi) selesai'
                 );

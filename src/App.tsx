@@ -1509,13 +1509,16 @@ function AcademicHubMainApp({ onNavigateToPath, initialToolId }: { onNavigateToP
       const verifiedSession = { ...finished, status: 'completed', completedAt: Date.now() };
       const is6=tool.id==='art-6';
       const sharedHold=sharedHoldsRef.current.find(h=>h.toolId===tool.id&&h.uid===user.uid);
+      // The session itself carries the reservation ID, including on a retry after an uncertain network response.
+      const sharedReservationId=usesSharedWalletHold(tool.id)&&verifiedSession.id.startsWith('sess-tool-')?verifiedSession.id.slice('sess-tool-'.length):sharedHold?.id;
       const hold=sharedHold|| (is6?(link6HoldRef.current?.uid===user.uid?link6HoldRef.current:null):(tool.id==='art-7'&&link7HoldRef.current?.uid===user.uid?link7HoldRef.current:null));
       const p_details=details||(tool.id==='art-6'?'Berkas artikel Link 6 siap diunduh':tool.id==='plag-2'?'Revisi Menu 5 Link 2 siap; unduhan DOCX diminta':'Unduhan artikel Link 7 dikonfirmasi pengguna');
-      const { data, error } = hold
-        ? await database().rpc(sharedHold?'academic_tool_finish':is6?'academic_link6_finish':'academic_link7_finish',{p_id:hold.id,p_session:verifiedSession,p_details})
+      const { data, error } = sharedReservationId
+        ? await database().rpc('academic_tool_finish',{p_id:sharedReservationId,p_session:verifiedSession,p_details})
+        : hold ? await database().rpc(is6?'academic_link6_finish':'academic_link7_finish',{p_id:hold.id,p_session:verifiedSession,p_details})
         : await database().rpc('academic_complete_session',{p_session:verifiedSession,p_details});
-      if(!error&&hold){
-        if(sharedHold)saveSharedHolds(sharedHoldsRef.current.filter(h=>h.id!==sharedHold.id));else if(is6)updateLink6Hold(null);else updateLink7Hold(null);
+      if(!error&&(hold||sharedReservationId)){
+        if(sharedReservationId)saveSharedHolds(sharedHoldsRef.current.filter(h=>h.id!==sharedReservationId));else if(is6)updateLink6Hold(null);else updateLink7Hold(null);
         setUserWalletBalance(Number(data.balance));
         localStorage.setItem('zain_wallet_'+user.uid,String(data.balance));
         if(data.purchase){

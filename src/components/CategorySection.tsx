@@ -1,6 +1,7 @@
 import React from 'react';
 import { 
-  ChevronDown, 
+  ChevronDown,
+  ArrowRight, 
   ChevronUp,
   Crown,
   Wrench,
@@ -99,6 +100,7 @@ export const CategorySection: React.FC<CategorySectionProps> = ({
 }) => {
   const isAdmin = userRole === 'admin';
   const isReseller = userRole === 'reseller';
+  const directArticle = isReseller && category.id === 1;
   const effectivePackagePrice = calculateEffectivePrice(category.packagePriceRp, userRole, discountPercentage);
   const totalCategoryTrials = isReseller && getResellerTrialRemaining
     ? category.tools.reduce((sum, t) => sum + getResellerTrialRemaining(t.id), 0)
@@ -123,7 +125,8 @@ export const CategorySection: React.FC<CategorySectionProps> = ({
       <button
         type="button"
         onClick={() => onToggle(category.id)}
-        aria-expanded={isOpen}
+        aria-expanded={directArticle ? undefined : isOpen}
+        aria-label={directArticle ? 'Menu 1 — Langsung buka Link 7' : undefined}
         className="w-full flex items-center justify-between gap-3 p-3.5 sm:p-4 text-left transition-colors cursor-pointer hover:bg-slate-50/70"
       >
         <div className="flex items-center gap-3 min-w-0 flex-1">
@@ -157,7 +160,7 @@ export const CategorySection: React.FC<CategorySectionProps> = ({
               )}
             </div>
             <p className="text-xs text-slate-500 font-normal mt-0.5 leading-relaxed break-words">
-              {category.subtitle || `${category.tools.length} alat untuk ${category.title.toLowerCase()}`}
+              {directArticle ? 'Langsung ke Link 7 — Pembuatan Artikel' : category.subtitle || `${category.tools.length} alat untuk ${category.title.toLowerCase()}`}
             </p>
           </div>
         </div>
@@ -168,7 +171,7 @@ export const CategorySection: React.FC<CategorySectionProps> = ({
             ? 'bg-amber-400 text-slate-900 shadow-sm'
             : 'bg-[#fef3c7] hover:bg-[#fde68a] text-[#b45309]'
         }`}>
-          {isOpen ? (
+          {directArticle ? <ArrowRight className="w-5 h-5 stroke-[2.5]" /> : isOpen ? (
             <ChevronUp className="w-5 h-5 stroke-[2.5]" />
           ) : (
             <ChevronDown className="w-5 h-5 stroke-[2.5]" />
@@ -176,8 +179,8 @@ export const CategorySection: React.FC<CategorySectionProps> = ({
         </div>
       </button>
 
-      {/* Accordion Content */}
-      <div 
+      {/* Accordion Content — reseller Menu 1 never exposes alternative links. */}
+      {!directArticle && <div 
         className={`transition-all duration-300 ease-in-out overflow-hidden ${
           isOpen ? 'max-h-[2500px] opacity-100 px-4 sm:px-5 pb-4 sm:pb-5 pt-3 border-t border-slate-100 bg-slate-50/50' : 'max-h-0 opacity-0 px-4 sm:px-5 py-0 pointer-events-none'
         }`}
@@ -225,7 +228,7 @@ export const CategorySection: React.FC<CategorySectionProps> = ({
             );
           })}
         </div>
-      </div>
+      </div>}
     </div>
   );
 };

@@ -31,7 +31,7 @@ import type {
 } from './types';
 import { AlertCircle, CheckCircle2, ArrowLeft } from 'lucide-react';
 
-export default function App({ onExportComplete }: { onExportComplete?: (fileName: string) => void } = {}) {
+export default function App({ onExportComplete }: { onExportComplete?: (fileName: string) => void | Promise<void> } = {}) {
   const [docxInfo, setDocxInfo] = useState<DocxFileInfo | null>(null);
   const [plagInfo, setPlagInfo] = useState<PlagiarismFileInfo | null>(null);
   const [segments, setSegments] = useState<PlagiarismSegment[]>([]);

@@ -35,7 +35,7 @@ interface SectionSplitterViewProps {
   onReScanOcr?: () => Promise<void>;
   isReScanningOcr?: boolean;
   isAdminLoggedIn?: boolean;
-  onExportComplete?: (fileName: string) => void;
+  onExportComplete?: (fileName: string) => void | Promise<void>;
 }
 
 export const SectionSplitterView: React.FC<SectionSplitterViewProps> = ({
@@ -101,15 +101,15 @@ export const SectionSplitterView: React.FC<SectionSplitterViewProps> = ({
       try {
         const existing = splitResults.find(r => r.key === sec.key && r.startPage === sec.startPage && r.endPage === sec.endPage && r.filename === sec.filename);
         if (existing) {
+          if(!existing.blob.size)throw Error('File kosong.');await onExportComplete?.(existing.filename);
           saveAs(existing.blob, existing.filename);
-          onExportComplete?.(existing.filename);
           return;
         }
         // Split on the fly if not yet generated
         const results = await splitPdfSections(pdfBuffer, [sec]);
         if (results[0]) {
+          if(!results[0].blob.size)throw Error('File kosong.');await onExportComplete?.(results[0].filename);
           saveAs(results[0].blob, results[0].filename);
-          onExportComplete?.(results[0].filename);
         }
       } catch (err) {
         console.error('Error downloading single file:', err);
@@ -139,8 +139,8 @@ export const SectionSplitterView: React.FC<SectionSplitterViewProps> = ({
         }
 
         const zipBlob = await zip.generateAsync({ type: 'blob' });
+        if(!currentResults.length||!zipBlob.size)throw Error('ZIP kosong.');await onExportComplete?.(`${folderName}.zip`);
         saveAs(zipBlob, `${folderName}.zip`);
-        onExportComplete?.(`${folderName}.zip`);
       } catch (err) {
         console.error('Error generating ZIP:', err);
         alert('Gagal membuat file ZIP.');

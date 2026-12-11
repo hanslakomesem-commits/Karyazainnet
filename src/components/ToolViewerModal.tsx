@@ -30,10 +30,12 @@ interface ToolViewerModalProps {
   onNotifyUnfinished?: (tool: ToolItem) => void;
   link7HoldId?: string;
   onCancelLink7?: () => Promise<void>;
+  link6HoldId?: string;
+  onCancelLink6?: () => Promise<void>;
 }
 
 
-export const ToolViewerModal: React.FC<ToolViewerModalProps> = ({tool,userRole='public',userId,user,onClose,onFinishCreation,link7HoldId,onCancelLink7}) => {
+export const ToolViewerModal: React.FC<ToolViewerModalProps> = ({tool,userRole='public',userId,user,onClose,onFinishCreation,link7HoldId,onCancelLink7,link6HoldId,onCancelLink6}) => {
   const effectiveUserId = userId || user?.uid || 'guest';
   const isAdmin = userRole === 'admin';
   const [isLoading,setIsLoading] = useState(false);
@@ -55,7 +57,10 @@ export const ToolViewerModal: React.FC<ToolViewerModalProps> = ({tool,userRole='
     if (!tool) return;
     done.current=false; setCompleted(false);
     const previous = getSessionForTool(tool.id, effectiveUserId);
-    if (isLink7 && previous?.status === 'completed') {
+    if (tool.id==='art-6') {
+      recordSessionInProgress(tool,effectiveUserId,[],0,0,'Sesi pembuatan artikel Link 6.',link6HoldId?'sess-art-6-'+link6HoldId:'sess-art-6-'+Date.now()+'-'+Math.random().toString(36).slice(2));
+      setStatus('Artikel belum dibuat. Transaksi diselesaikan otomatis saat file siap.');
+    } else if (isLink7 && previous?.status === 'completed') {
       // Merely reopening a link must NOT create a new transaction.
       setStatus('Transaksi Link 7 terakhir sudah selesai. Proses artikel baru untuk memulai sesi baru.');
     } else {
@@ -126,19 +131,23 @@ export const ToolViewerModal: React.FC<ToolViewerModalProps> = ({tool,userRole='
     if(!tool||tool.id!=='art-6'||link6Confirming.current)return false;
     if(done.current)return true;
     link6Confirming.current=true;
-    setStatus('Menyimpan konfirmasi unduhan Link 6 ke Supabase...');
+    setStatus('Menyimpan transaksi Link 6 ke Supabase...');
     try {
       if(!finishRef.current)throw Error('Penyelesaian transaksi tidak tersedia.');
-      await finishRef.current(tool,'Unduhan Link 6 dikonfirmasi pengguna: '+fileName);
+      await finishRef.current(tool,'Berkas Link 6 siap; transaksi otomatis sebelum permintaan unduhan: '+fileName);
       done.current=true;
-      recordSessionCompleted(tool,effectiveUserId,{fileName,reason:'Unduhan dikonfirmasi dan transaksi tersimpan'},[],0,true);
-      setCompleted(true);setStatus('Transaksi berhasil disimpan.');
-      returnToHomeAfterZip(1500);return true;
+      recordSessionCompleted(tool,effectiveUserId,{fileName,reason:'Berkas siap dan transaksi tersimpan; unduhan browser akan diminta'},[],0,true);
+      setStatus('Transaksi berhasil disimpan. Unduh ulang file yang sama tanpa biaya tambahan.');
+      return true;
     }catch(e:any){setStatus('Transaksi belum terkonfirmasi: '+(e?.message||'Periksa koneksi.'));return false;}
     finally{link6Confirming.current=false;}
   };
   const handleCloseTool = () => {
     if(tool?.id==='art-6'&&link6Confirming.current)return;
+    if(tool?.id==='art-6'&&!done.current&&link6HoldId){
+      if(!window.confirm('Batalkan pembuatan artikel? Saldo tertahan akan dikembalikan jika transaksi belum selesai.'))return;
+      onClose();void onCancelLink6?.();return;
+    }
     if(isLink7 && link7Confirming.current) return;
     if(isLink7 && !link7Saved.current && link7HoldId) {
       if(!window.confirm('Batalkan sesi artikel yang transaksinya belum selesai? Saldo tertahan akan dikembalikan.'))return;
@@ -280,6 +289,7 @@ export const ToolViewerModal: React.FC<ToolViewerModalProps> = ({tool,userRole='
             <ArtikelGeminiView
               onBackToHome={handleCloseTool}
               onExportComplete={handleLink6Confirmed}
+              onGenerationFailed={link6HoldId?async()=>{if(!done.current){await onCancelLink6?.();onClose();}}:undefined}
             />
           </div>
         ) : tool.id === 'art-7' || tool.url === 'internal://journal-converter' || tool.url === '/journal-converter' ? (

@@ -1738,6 +1738,14 @@ function AcademicHubMainApp({ onNavigateToPath, initialToolId }: { onNavigateToP
   };
 
   const handleToggleSection = (id: number) => {
+    // Menu 1 is a direct entry to the only permitted article generator for resellers.
+    if (id === 1 && userRole === 'reseller') {
+      const link7 = categories.find(category => category.id === 1)?.tools.find(tool => tool.id === 'art-7');
+      setOpenSectionId(null);
+      if (!link7) { alert('Menu 1 Link 7 belum tersedia. Silakan muat ulang halaman.'); return; }
+      void openLink7Verified(link7);
+      return;
+    }
     setOpenSectionId((prev) => (prev === id ? null : id));
   };
 
@@ -2177,7 +2185,7 @@ function AcademicHubMainApp({ onNavigateToPath, initialToolId }: { onNavigateToP
               <CategorySection
                 key={category.id}
                 category={category}
-                isOpen={openSectionId === category.id}
+                isOpen={openSectionId === category.id && !(userRole === 'reseller' && category.id === 1)}
                 onToggle={handleToggleSection}
                 favorites={favorites}
                 getToolQuota={getToolQuota}

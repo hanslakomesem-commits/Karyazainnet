@@ -57,6 +57,7 @@ const FreeTrialClaimModal = lazy(() => import('./components/FreeTrialClaimModal'
 import { FreeTrialHomeBanner } from './components/FreeTrialHomeBanner';
 import { LoginView } from './components/LoginView';
 import { Navbar, NavbarTopbar } from './components/Navbar';
+import { usesSharedWalletHold } from './utils/sharedToolPayments';
 import { AdminResellerPurchaseNotifications } from './components/AdminResellerPurchaseNotifications';
 import { CategorySection } from './components/CategorySection';
 const ToolViewerModal = lazy(() => import('./components/ToolViewerModal').then(m => ({ default: m.ToolViewerModal })));
@@ -330,6 +331,29 @@ function AcademicHubMainApp({ onNavigateToPath, initialToolId }: { onNavigateToP
 
   // Active tool opened in iframe modal
   const [activeTool, setActiveTool] = useState<ToolItem | null>(null);
+  type SharedHold={id:string;uid:string;toolId:string;amount:number;expiresAt:string};
+  const [sharedHolds,setSharedHolds]=useState<SharedHold[]>([]);
+  const sharedHoldsRef=useRef<SharedHold[]>([]);
+  const saveSharedHolds=(next:SharedHold[])=>{sharedHoldsRef.current=next;setSharedHolds(next);};
+  const upsertSharedHold=(hold:SharedHold)=>saveSharedHolds([...sharedHoldsRef.current.filter(h=>h.toolId!==hold.toolId),hold]);
+  const [sharedRefundBusy,setSharedRefundBusy]=useState(false);
+  useEffect(()=>{
+    let live=true;const uid=user?.uid;saveSharedHolds([]);
+    if(uid)void database().rpc('academic_tool_current').then(({data,error})=>{if(live&&!error&&Array.isArray(data))saveSharedHolds(data.map(h=>({...h,uid})));});
+    return()=>{live=false;};
+  },[user?.uid]);
+  const refundSharedHold=async(hold:SharedHold)=>{
+    if(hold.uid!==user?.uid||sharedRefundBusy)return;
+    if(!window.confirm('Batalkan transaksi ini dan kembalikan saldo yang tertahan?'))return;
+    setSharedRefundBusy(true);
+    try{
+      const {data,error}=await database().rpc('academic_tool_cancel',{p_id:hold.id});if(error)throw error;
+      setUserWalletBalance(Number(data.balance));localStorage.setItem('zain_wallet_'+hold.uid,String(data.balance));
+      saveSharedHolds(sharedHoldsRef.current.filter(h=>h.id!==hold.id));
+      alert(data.status==='refunded'?'Saldo sudah dikembalikan.':'Transaksi sudah selesai; saldo tidak dikembalikan.');
+    }catch(e:any){alert('Refund belum terkonfirmasi: '+(e?.message||'Periksa koneksi.'));}
+    finally{setSharedRefundBusy(false);}
+  };
   const [link7Hold,setLink7Hold]=useState<{id:string;uid:string;amount:number;expiresAt:string}|null>(null);
   const link7HoldRef=useRef<typeof link7Hold>(null);
   const [link7RefundBusy,setLink7RefundBusy]=useState(false);
@@ -1440,6 +1464,7 @@ function AcademicHubMainApp({ onNavigateToPath, initialToolId }: { onNavigateToP
     }
     directOpened.current = true;
     if (tool.id === 'art-6') { void openLink6(tool); return; }
+    if (tool.id==='art-7'||usesSharedWalletHold(tool.id)){void openLink7Verified(tool);return;}
     if (userRole === 'admin' || (userQuotas[tool.id] || 0) > 0 || getResellerTrialRemaining(tool.id) > 0) setActiveTool(tool);
     else setCheckoutTarget({ type: 'tool', id: tool.id, title: tool.title, priceRp: tool.priceRp || 0 } as CheckoutTarget);
   }, [initialToolId, authLoading, user?.uid, userRole, verifiedAdminUid, userQuotas]);
@@ -1475,7 +1500,7 @@ function AcademicHubMainApp({ onNavigateToPath, initialToolId }: { onNavigateToP
     // ZAINNET_LINK7_DOWNLOAD_SYNC_FIX_20261112: Supabase RPC is atomic and
     // idempotent per session ID. Never write a decremented local quota first:
     // that caused a second charge when academic_complete_session also debited.
-    if (tool.id === 'art-7' || tool.id === 'plag-2' || tool.id === 'art-6') {
+    if (tool.id === 'art-7' || tool.id === 'art-6' || usesSharedWalletHold(tool.id)) {
       if (!user?.uid) throw new Error('Masuk ke akun Supabase untuk menyelesaikan transaksi.');
       const finished = getSessionForTool(tool.id, user.uid);
       if (!finished || finished.userId !== user.uid) {
@@ -1483,13 +1508,14 @@ function AcademicHubMainApp({ onNavigateToPath, initialToolId }: { onNavigateToP
       }
       const verifiedSession = { ...finished, status: 'completed', completedAt: Date.now() };
       const is6=tool.id==='art-6';
-      const hold=is6?(link6HoldRef.current?.uid===user.uid?link6HoldRef.current:null):(tool.id==='art-7'&&link7HoldRef.current?.uid===user.uid?link7HoldRef.current:null);
+      const sharedHold=sharedHoldsRef.current.find(h=>h.toolId===tool.id&&h.uid===user.uid);
+      const hold=sharedHold|| (is6?(link6HoldRef.current?.uid===user.uid?link6HoldRef.current:null):(tool.id==='art-7'&&link7HoldRef.current?.uid===user.uid?link7HoldRef.current:null));
       const p_details=details||(tool.id==='art-6'?'Berkas artikel Link 6 siap diunduh':tool.id==='plag-2'?'Revisi Menu 5 Link 2 siap; unduhan DOCX diminta':'Unduhan artikel Link 7 dikonfirmasi pengguna');
       const { data, error } = hold
-        ? await database().rpc(is6?'academic_link6_finish':'academic_link7_finish',{p_id:hold.id,p_session:verifiedSession,p_details})
+        ? await database().rpc(sharedHold?'academic_tool_finish':is6?'academic_link6_finish':'academic_link7_finish',{p_id:hold.id,p_session:verifiedSession,p_details})
         : await database().rpc('academic_complete_session',{p_session:verifiedSession,p_details});
       if(!error&&hold){
-        if(is6)updateLink6Hold(null);else updateLink7Hold(null);
+        if(sharedHold)saveSharedHolds(sharedHoldsRef.current.filter(h=>h.id!==sharedHold.id));else if(is6)updateLink6Hold(null);else updateLink7Hold(null);
         setUserWalletBalance(Number(data.balance));
         localStorage.setItem('zain_wallet_'+user.uid,String(data.balance));
         if(data.purchase){
@@ -1513,49 +1539,7 @@ function AcademicHubMainApp({ onNavigateToPath, initialToolId }: { onNavigateToP
       return; // Admins have unlimited free access
     }
 
-    // Always immediately deduct 1 quota locally and in storage to prevent re-use
-    const currentQ = userQuotas[tool.id] || 0;
-    const newQ = Math.max(0, currentQ - 1);
-    const updatedQuotas = { ...userQuotas, [tool.id]: newQ };
-    setUserQuotas(updatedQuotas);
-
-    if (user?.uid) {
-      localStorage.setItem(`zain_quotas_${user.uid}`, JSON.stringify(updatedQuotas));
-      try {
-        await setDoc(doc(db, 'users', user.uid, 'data', 'quotas'), {
-          [tool.id]: newQ,
-          updatedAt: Date.now()
-        }, { merge: true });
-      } catch (err) {}
-    } else {
-      localStorage.setItem('zain_guest_quotas', JSON.stringify(updatedQuotas));
-    }
-
-    // Also deduct reseller trial if tool was using a reseller trial
-    if (userRole === 'reseller' && (resellerTrials[tool.id] || 0) < RESELLER_MAX_FREE_TRIALS) {
-      const currentTrial = resellerTrials[tool.id] || 0;
-      const updatedTrials = { ...resellerTrials, [tool.id]: currentTrial + 1 };
-      setResellerTrials(updatedTrials);
-      if (user?.uid) {
-        localStorage.setItem(`zain_reseller_trials_${user.uid}`, JSON.stringify(updatedTrials));
-      }
-    }
-
-    if (user) {
-      try {
-        const session = getSessionForTool(tool.id, user.uid);
-        if (session) {
-          const { data } = await database().rpc('academic_complete_session', {
-            p_session: session,
-            p_details: details || 'Hasil berhasil dibuat & transaksi selesai'
-          });
-          if (data?.quotas) setUserQuotas(data.quotas);
-          if (data?.trials) setResellerTrials(data.trials);
-        }
-      } catch (rpcErr) {
-        console.warn('academic_complete_session notice:', rpcErr);
-      }
-    }
+    throw new Error('Modul ini belum mendukung transaksi pengguna. Hubungi admin.');
   };
 
   // Toggle favorite
@@ -1677,6 +1661,22 @@ function AcademicHubMainApp({ onNavigateToPath, initialToolId }: { onNavigateToP
         setActiveTool(tool);
         return;
       }
+      if(target.type==='tool'&&usesSharedWalletHold(String(target.id))){
+        const tool=categories.flatMap(cat=>cat.tools).find(t=>t.id===String(target.id));
+        if(!tool)throw new Error('Modul tidak ditemukan.');
+        await verifyLink7Identity(user.uid);
+        const {data:pending,error:pendingError}=await database().rpc('academic_tool_current');
+        if(pendingError)throw pendingError;
+        const existing=Array.isArray(pending)?pending.find(h=>h.toolId===tool.id):null;
+        if(existing){upsertSharedHold({...existing,uid:user.uid});setCheckoutTarget(null);setActiveTool(tool);return;}
+        if(quantity===1){
+          const {data:hold,error}=await database().rpc('academic_tool_hold',{p_tool:tool.id,p_expected_total:totalCost});
+          if(error||!hold?.id)throw error||new Error('Penahanan saldo belum terkonfirmasi.');
+          upsertSharedHold({...hold,uid:user.uid});setUserWalletBalance(Number(hold.balance));localStorage.setItem('zain_wallet_'+user.uid,String(hold.balance));
+          setCheckoutTarget(null);setActiveTool(tool);return;
+        }
+        // Multi-creation purchases retain prepaid quotas; each successful export consumes one.
+      }
       const { data, error } = await database().rpc('academic_wallet_purchase', {
         p_id: orderId, p_kind: target.type, p_item: String(target.id),
         p_quantity: quantity, p_expected_total: totalCost,
@@ -1716,11 +1716,16 @@ function AcademicHubMainApp({ onNavigateToPath, initialToolId }: { onNavigateToP
     try {
       const client = database();
       const identity = await verifyLink7Identity(user.uid);
-      const [quotaRes, trialRes] = await Promise.all([
+      const [quotaRes, trialRes, holdsRes] = await Promise.all([
         client.from('academic_documents').select('payload').eq('path', `users/${user.uid}/data/quotas`).maybeSingle(),
         client.from('academic_documents').select('payload').eq('path', `users/${user.uid}/data/reseller_trials`).maybeSingle(),
+        usesSharedWalletHold(tool.id)?client.rpc('academic_tool_current'):Promise.resolve({data:null,error:null}),
       ]);
-      if (quotaRes.error || trialRes.error) throw quotaRes.error || trialRes.error;
+      if (quotaRes.error || trialRes.error || holdsRes.error) throw quotaRes.error || trialRes.error || holdsRes.error;
+      if(usesSharedWalletHold(tool.id)){
+        const rows=Array.isArray(holdsRes.data)?holdsRes.data:[];saveSharedHolds(rows.map(h=>({...h,uid:user.uid})));
+        const pending=rows.find(h=>h.toolId===tool.id);if(pending){setCheckoutTarget(null);setActiveTool(tool);return;}
+      }
       const fresh = (quotaRes.data?.payload || {}) as UserQuotas;
       const raw = (fresh as any)[tool.id];
       const paid = typeof raw === 'number' && Number.isSafeInteger(raw) && raw > 0 ? raw : 0;
@@ -1733,7 +1738,7 @@ function AcademicHubMainApp({ onNavigateToPath, initialToolId }: { onNavigateToP
       if (paid > 0 || free) setActiveTool(tool);
       else setCheckoutTarget({ type: 'tool', id: tool.id, title: `1x Pembuatan: ${tool.title}`, priceRp: tool.priceRp || 0 } as CheckoutTarget);
     } catch (err: any) {
-      alert('Belum bisa memverifikasi kuota Link 7 di Supabase. Akses ditunda: ' + (err?.message || 'Periksa koneksi.'));
+      alert('Belum bisa memverifikasi transaksi di Supabase. Akses ditunda: ' + (err?.message || 'Periksa koneksi.'));
     }
   };
 
@@ -2196,7 +2201,7 @@ function AcademicHubMainApp({ onNavigateToPath, initialToolId }: { onNavigateToP
                 isFreeTrialEligible={false}
                 userId={user?.uid}
                 onOpenTool={(tool) => {
-                  if (tool.id === 'art-7') {
+                  if (tool.id === 'art-7' || usesSharedWalletHold(tool.id)) {
                     void openLink7Verified(tool);
                     return;
                   }
@@ -2245,7 +2250,7 @@ function AcademicHubMainApp({ onNavigateToPath, initialToolId }: { onNavigateToP
                   setShowIframeLockedModal(true);
                 }}
                 onToggleFavorite={handleToggleFavorite}
-                onCheckoutRequest={(target) => {if(target.type==='tool'&&link6LockedForReseller(String(target.id))){link6LockMessage();return;}setCheckoutTarget(target);}}
+                onCheckoutRequest={(target) => {if(target.type==='tool'&&link6LockedForReseller(String(target.id))){link6LockMessage();return;}if(target.type==='tool'&&(usesSharedWalletHold(String(target.id))||target.id==='art-7')){const tool=categories.flatMap(c=>c.tools).find(t=>t.id===String(target.id));if(tool){void openLink7Verified(tool);return;}}setCheckoutTarget(target);}}
                 onClaimReward={handleClaimLoyaltyReward}
               />
             ))}
@@ -2344,6 +2349,7 @@ function AcademicHubMainApp({ onNavigateToPath, initialToolId }: { onNavigateToP
         <p className="mt-1 text-xs">Rp{Number(link6Hold.amount).toLocaleString('id-ID')} masih tertahan. Batalkan untuk mengembalikan saldo, atau tunggu pengembalian otomatis setelah batas waktu transaksi.</p>
         <button type="button" disabled={link6RefundBusy} onClick={()=>void refundLink6Hold()} className="mt-3 w-full rounded-lg bg-amber-800 text-white py-2 text-sm font-bold disabled:opacity-50">{link6RefundBusy?'Memproses...':'Batalkan & Kembalikan Saldo'}</button>
       </div>}
+      {user&&sharedHolds.some(h=>h.uid===user.uid)&&!activeTool&&<section className="mx-auto w-full max-w-5xl px-4 py-3"><div className="rounded-xl border border-amber-300 bg-amber-50 p-3 text-slate-900"><strong>Transaksi belum selesai — tidak perlu membeli lagi</strong>{sharedHolds.filter(h=>h.uid===user.uid).map(h=>{const tool=categories.flatMap(c=>c.tools).find(t=>t.id===h.toolId);return <div key={h.id} className="mt-2 border-t border-amber-200 pt-2 text-xs"><b>{tool?.title||h.toolId}</b><p>Saldo tertahan Rp{Number(h.amount).toLocaleString('id-ID')}. Otomatis dikembalikan setelah batas 2 jam jika belum selesai.</p><div className="mt-2 flex flex-wrap gap-2"><button type="button" disabled={!tool} onClick={()=>tool&&void openLink7Verified(tool)} className="rounded-lg bg-emerald-700 px-3 py-2 font-bold text-white">Lanjutkan</button><button type="button" disabled={sharedRefundBusy} onClick={()=>void refundSharedHold(h)} className="rounded-lg border border-amber-600 px-3 py-2 font-bold">Batalkan &amp; Refund</button></div></div>;})}</div></section>}
       {/* Floating WhatsApp Support Widget */}
       <WhatsAppSupportWidget user={user} />
 
@@ -2369,6 +2375,7 @@ function AcademicHubMainApp({ onNavigateToPath, initialToolId }: { onNavigateToP
         onCancelLink7={refundLink7Hold}
         link6HoldId={activeTool.id==='art-6'&&link6Hold&&link6Hold.uid===user?.uid?link6Hold.id:undefined}
         onCancelLink6={refundLink6Hold}
+        sharedHoldId={sharedHolds.find(h=>h.toolId===activeTool.id&&h.uid===user?.uid)?.id}
         onFinishCreation={handleConsumeQuota}
       /></Suspense>}
 
@@ -2648,6 +2655,7 @@ function AcademicHubMainApp({ onNavigateToPath, initialToolId }: { onNavigateToP
                 openLink6(found);
                 return;
               }
+              if(found.id==='art-7'||usesSharedWalletHold(found.id)){void openLink7Verified(found);return;}
               setActiveTool(found);
               return;
             }

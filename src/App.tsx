@@ -57,6 +57,7 @@ const FreeTrialClaimModal = lazy(() => import('./components/FreeTrialClaimModal'
 import { FreeTrialHomeBanner } from './components/FreeTrialHomeBanner';
 import { LoginView } from './components/LoginView';
 import { Navbar, NavbarTopbar } from './components/Navbar';
+import { AdminResellerPurchaseNotifications } from './components/AdminResellerPurchaseNotifications';
 import { CategorySection } from './components/CategorySection';
 const ToolViewerModal = lazy(() => import('./components/ToolViewerModal').then(m => ({ default: m.ToolViewerModal })));
 const UserProfileModal = lazy(() => import('./components/UserProfileModal').then(m => ({ default: m.UserProfileModal })));
@@ -1930,6 +1931,7 @@ function AcademicHubMainApp({ onNavigateToPath, initialToolId }: { onNavigateToP
       
       {/* Homepage branding stays above services; full navigation moves below payment panels. */}
       {currentView === 'tools' ? <NavbarTopbar /> : mainNavigation}
+      {userRole==='admin'&&user?.uid&&verifiedAdminUid===user.uid&&<AdminResellerPurchaseNotifications key={user.uid} adminId={user.uid}/>}
 
       {/* Guest Mode Banner */}
       {isGuest && !user && (

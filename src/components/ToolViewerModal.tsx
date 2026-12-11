@@ -68,7 +68,7 @@ export const ToolViewerModal: React.FC<ToolViewerModalProps> = ({tool,userRole='
       // Merely reopening a link must NOT create a new transaction.
       setStatus('Transaksi Link 7 terakhir sudah selesai. Proses artikel baru untuk memulai sesi baru.');
     } else {
-      recordSessionInProgress(tool,effectiveUserId,[],0,0,'Modul dibuka. Menunggu hasil proses.',sharedHoldId?'sess-tool-'+sharedHoldId:undefined);
+      recordSessionInProgress(tool,effectiveUserId,[],0,0,'Modul dibuka. Menunggu hasil proses.',sharedHoldId?'sess-tool-'+sharedHoldId:previous?.id.startsWith('sess-tool-')?'sess-'+tool.id+'-'+crypto.randomUUID():undefined);
       setStatus('Proses belum selesai. Status dicatat setelah hasil tersedia.');
     }
     const sync = (event: Event) => {

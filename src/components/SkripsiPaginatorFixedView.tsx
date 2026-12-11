@@ -39,7 +39,7 @@ import {
 } from '../utils/docxPaginatorFixed';
 
 interface SkripsiPaginatorFixedViewProps {
-  onCorrectionComplete?: (fileName: string) => void;
+  onCorrectionComplete?: (fileName: string) => void | Promise<void>;
   initialTocMode?: TocProcessMode;
   initialProfile?: DocumentNumberingProfile; // ZAINNET_LINK3_WIZARD_V1
 }
@@ -290,11 +290,8 @@ export const SkripsiPaginatorFixedView: React.FC<SkripsiPaginatorFixedViewProps>
       // Langsung download secara otomatis
       const cleanName = fileName.replace(/\.docx$/i, '');
       const outName = `${cleanName}_koreksi_penomoran.docx`;
+      await onCorrectionComplete?.(outName);
       triggerDownload(correctedBlob, fileName);
-      // A browser download request is not proof the file was actually saved.
-      if (onCorrectionComplete) {
-        onCorrectionComplete(outName);
-      }
     } catch (err: any) {
       console.error(err);
       setErrorMsg(`Terjadi kesalahan saat memperbaiki dokumen: ${err.message}`);
@@ -1315,7 +1312,7 @@ export const SkripsiPaginatorFixedView: React.FC<SkripsiPaginatorFixedViewProps>
 
                 <button
                   type="button"
-                  onClick={() => triggerDownload(downloadBlob, fileName)}
+                  onClick={async () => {try{await onCorrectionComplete?.(fileName.replace(/\.docx$/i,'')+'_koreksi_penomoran.docx');triggerDownload(downloadBlob,fileName);}catch(e:any){setErrorMsg(e?.message||'Transaksi belum terkonfirmasi.');}}}
                   className="w-full sm:w-auto px-5 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold flex items-center justify-center gap-2 shadow-sm transition-all cursor-pointer shrink-0"
                 >
                   <Download className="w-4 h-4" />

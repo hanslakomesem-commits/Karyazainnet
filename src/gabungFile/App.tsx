@@ -35,7 +35,7 @@ import { DocumentCropModal } from './components/DocumentCropModal';
 import { autoProcessDocumentPhoto, loadImage, CropResult } from './utils/documentCropper';
 
 export interface GabungFileProps {
-  onExportComplete?: (fileName: string) => void;
+  onExportComplete?: (fileName: string) => void | Promise<void>;
 }
 
 export default function App({ onExportComplete }: GabungFileProps = {}) {

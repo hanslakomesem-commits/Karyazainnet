@@ -12,7 +12,7 @@ interface DownloadSectionProps {
   finalDocxBlob: Blob | null;
   validationResult: ValidationResult | null;
   onReset: () => void;
-  onExportComplete?: (fileName: string) => void;
+  onExportComplete?: (fileName: string) => void | Promise<void>;
 }
 
 export const DownloadSection: React.FC<DownloadSectionProps> = ({
@@ -26,10 +26,11 @@ export const DownloadSection: React.FC<DownloadSectionProps> = ({
   const [isDownloaded, setIsDownloaded] = useState(false);
   const docxContainerRef = useRef<HTMLDivElement>(null);
 
-  const handleDownload = () => {
+  const handleDownload = async () => {
     if (!finalDocxBlob || isDownloaded) return;
     setIsDownloaded(true);
     const fileName = 'SKRIPSI_SELESAI_TEMPEL_LAMPIRAN.docx';
+    try{if(!finalDocxBlob.size)throw Error('File hasil kosong.');await onExportComplete?.(fileName);}catch(e:any){setIsDownloaded(false);alert(e?.message||'Transaksi belum berhasil. Coba unduh ulang.');return;}
     const url = URL.createObjectURL(finalDocxBlob);
     const a = document.createElement('a');
     a.href = url;
@@ -38,7 +39,7 @@ export const DownloadSection: React.FC<DownloadSectionProps> = ({
     a.click();
     document.body.removeChild(a);
     URL.revokeObjectURL(url);
-    onExportComplete?.(fileName);
+
   };
 
   useEffect(() => {

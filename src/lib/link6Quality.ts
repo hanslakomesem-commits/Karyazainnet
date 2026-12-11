@@ -6,7 +6,7 @@ export function resolveLink6Notes(items: {footnoteIds:string[]}[], notes: Map<st
  for(const id of items.flatMap(x=>x.footnoteIds)){
   const raw=(notes.get(id)||'').replace(/\s+/g,' ').trim();
   if(!raw){previous=undefined;continue;}
-  const m=raw.match(/^ibid(?:em)?\.?\s*[,.:]?\s*(?:(?:hlm|hal)\.?\s*)?(\d+(?:\s*[-–]\s*\d+)?)?\s*\.?$/i);
+  const m=raw.match(/^ibi[dt](?:em)?\s*[.,:;]*\s*(?:(?:hlm|hal)\.?\s*)?(\d+(?:\s*[-–—]\s*\d+)?)?\s*[.,:;]*$/i);
   if(m){
    if(!previous){warnings?.set(id,'Ibid tidak memiliki sumber sebelumnya yang pasti.');continue;}
    let text=previous.text;
@@ -34,6 +34,32 @@ export function resolveLink6Notes(items: {footnoteIds:string[]}[], notes: Map<st
  }
  return resolved;
 }
+
+// Only complete citation-only paragraphs are eligible. Never remove prose
+// merely because it mentions Ibid or contains a numeric result.
+export function splitLink6NoteLabel(text:string):{label:string;content:string}{
+ const normalized=text.normalize('NFKC').replace(/[\u00ad\u200b\ufeff]/g,'').replace(/\s+/g,' ').trim();
+ const m=normalized.match(/^(\d{1,5})\s*[.)]?\s*(?=[\p{L}\p{M}])(.+)$/u);
+ return m?{label:m[1],content:m[2].trim()}:{label:'',content:normalized};
+}
+export function link6ShortCitation(text:string):boolean{
+ const {content}=splitLink6NoteLabel(text);
+ return /^(?:ibi[dt](?:em)?|op\s*\.?\s*cit|loc\s*\.?\s*cit)\s*[.,:;]*\s*(?:(?:hlm|hal|p|pp)\s*\.?\s*)?(?:\d{1,5}(?:\s*[-–—]\s*\d{1,5})?)?\s*[.,:;]*$/i.test(content);
+}
+export function canonicalLink6Note(text:string):string{
+ const {content}=splitLink6NoteLabel(text);
+ return content.toLocaleLowerCase('id').replace(/[\s.,:;]+/g,' ').trim();
+}
+export function classifyLink6BodyNote(text:string,knownStyle:boolean,nativeTexts:ReadonlySet<string>):'duplicate'|'unplaced'|null{
+ if(!text.trim())return null;
+ const {label}=splitLink6NoteLabel(text);
+ const key=canonicalLink6Note(text);
+ const short=link6ShortCitation(text);
+ if((knownStyle||!!label||short)&&nativeTexts.has(key)&&(short||key.length>=12||knownStyle))return 'duplicate';
+ if(short||knownStyle)return 'unplaced';
+ return null;
+}
+
 export const normalizeChapterHeading=(s:string)=>s.replace(/^(\s*BAB\s+(?:VIII|VII|VI|IV|III|II|V|I|[1-8]))(?=(?:PENDAHULUAN|KAJIAN|METODE|METODOLOGI|PAPARAN|HASIL|PEMBAHASAN|PENUTUP|KESIMPULAN))/i,'$1 ');
 export const bibliographyHeading=(s:string)=>/^(?:DAFTAR\s+(?:PUSTAKA|RUJUKAN|REFERENSI)|REFERENSI|REFERENCES|BIBLIOGRAFI|BIBLIOGRAPHY)\s*[:.]?$/i.test(s.trim());
 export const bibliographyEnd=(s:string)=>/^(?:LAMPIRAN\b|PERNYATAAN\s+KEASLIAN|SURAT\s+KEASLIAN|BIODATA|RIWAYAT\s+HIDUP|DAFTAR\s+RIWAYAT\s+HIDUP|DOKUMENTASI\s+PENELITIAN|PEDOMAN\s+(?:WAWANCARA|OBSERVASI)|CURRICULUM\s+VITAE)/i.test(s.trim());

@@ -4,7 +4,7 @@ import { SkripsiPaginatorFixedView } from './SkripsiPaginatorFixedView';
 import type { DocumentNumberingProfile } from '../utils/docxPaginatorFixed';
 
 /** ZAINNET_LINK3_WIZARD_V1 — dedicated mobile-first Link 3 flow; Link 2 stays unchanged. */
-interface Props { onCorrectionComplete?: (fileName: string) => void }
+interface Props { onCorrectionComplete?: (fileName: string) => void | Promise<void> }
 type Kind = 'skripsi' | 'proposal' | 'makalah' | 'tesis';
 type Language = 'id' | 'ar';
 const options = [

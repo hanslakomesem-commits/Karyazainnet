@@ -1,6 +1,6 @@
 import { bibliographyBlockIndices } from './articleFallbackGuards';
 import JSZip from 'jszip';
-import {resolveLink6Notes,normalizeChapterHeading,assertSameNotes,unresolvedNoteText} from './link6Quality';
+import {resolveLink6Notes,normalizeChapterHeading,assertSameNotes,unresolvedNoteText,splitLink6NoteLabel,canonicalLink6Note,classifyLink6BodyNote,link6ShortCitation,bibliographyHeading,bibliographyEnd} from './link6Quality';
 
 const W = 'http://schemas.openxmlformats.org/wordprocessingml/2006/main';
 const R = 'http://schemas.openxmlformats.org/officeDocument/2006/relationships';
@@ -92,6 +92,7 @@ export interface ParsedDoc {
   xml: string;
   items: DocItem[];
   footnotes: Map<string, string>;
+  excludedNoteWarnings?: string[];
 }
 
 function extractTableRows(tblNode: Element): string[][] {
@@ -122,12 +123,12 @@ function cloneItem(node: Element, index: number): DocItem {
 }
 
 export async function readDocx(fileOrBuffer: File | Blob | ArrayBuffer): Promise<ParsedDoc> {
-  const ab = fileOrBuffer instanceof ArrayBuffer ? fileOrBuffer : await fileOrBuffer.arrayBuffer();
+  let ab = fileOrBuffer instanceof ArrayBuffer ? fileOrBuffer : await fileOrBuffer.arrayBuffer();
   const zip = await JSZip.loadAsync(ab);
   const f = zip.file('word/document.xml');
   if (!f) throw new Error('File bukan DOCX Word yang valid.');
 
-  const xml = await f.async('string');
+  let xml = await f.async('string');
   const doc = parser().parseFromString(xml, 'application/xml');
   if (doc.getElementsByTagName('parsererror').length) {
     throw new Error('document.xml tidak dapat dibaca.');
@@ -142,8 +143,9 @@ export async function readDocx(fileOrBuffer: File | Blob | ArrayBuffer): Promise
 
   const footnotes = new Map<string, string>();
   const ff = zip.file('word/footnotes.xml');
+  let fx:Document|null=null;
   if (ff) {
-    const fx = parser().parseFromString(await ff.async('string'), 'application/xml');
+    fx = parser().parseFromString(await ff.async('string'), 'application/xml');
     for (const fn of fx.getElementsByTagNameNS(W, 'footnote')) {
       const id = fn.getAttributeNS(W, 'id') || fn.getAttribute('w:id');
       const type=fn.getAttributeNS(W,'type');
@@ -151,8 +153,6 @@ export async function readDocx(fileOrBuffer: File | Blob | ArrayBuffer): Promise
     }
   }
 
-  const canonicalNoteText=(s:string)=>norm(s).replace(/^\d{1,5}[.)]?\s+/, '').toLocaleLowerCase('id');
-  const noteTexts=new Set([...footnotes.values()].map(canonicalNoteText).filter(s=>s.length>=25));
   const noteStyles=new Set<string>(['footnotetext','endnotetext','tekscatatankaki','catatankaki']);
   const stylesFile=zip.file('word/styles.xml');
   if(stylesFile){
@@ -164,14 +164,83 @@ export async function readDocx(fileOrBuffer: File | Blob | ArrayBuffer): Promise
     }
   }
   const bibliographyIndices=bibliographyBlockIndices(items);
+  const nativeTexts=new Set(items.flatMap(i=>i.footnoteIds).map(id=>footnotes.get(id)||'').filter(Boolean).map(canonicalLink6Note));
+  const suspect=new Map<number,'duplicate'|'unplaced'>();
   for(const item of items){
-    if(item.type!=='p'||item.footnoteIds.length||bibliographyIndices.has(item.index))continue;
+    if(item.type!=='p'||bibliographyIndices.has(item.index))continue;
     const knownStyle=noteStyles.has(item.style.toLowerCase().replace(/\s/g,''));
-    const exactNumberedNote=/^\d{1,5}[.)]?\s+/.test(item.text)&&noteTexts.has(canonicalNoteText(item.text));
-    if(exactNumberedNote||(knownStyle&&noteTexts.has(canonicalNoteText(item.text))))item.text='';
-    else if(knownStyle&&item.text)throw Error('Ditemukan catatan kaki sebagai teks biasa yang tidak memiliki rujukan Word yang dapat dipastikan (blok '+(item.index+1)+'). Periksa sumber agar referensi tidak hilang.');
+    // A real native footnote reference in ordinary prose is not a leaked note.
+    if(item.footnoteIds.length&&!link6ShortCitation(item.text))continue;
+    const kind=classifyLink6BodyNote(item.text,knownStyle,nativeTexts);
+    if(kind)suspect.set(item.index,kind);
   }
-  return { arrayBuffer: ab, zip, xml, items, footnotes };
+  const excludedNoteWarnings:string[]=[];
+  let repaired=false;
+  // Recover a copied note only where the original contains exactly one explicit
+  // superscript marker with the same number and no competing pasted note.
+  const labelCounts=new Map<string,number>();
+  for(const i of suspect.keys()){
+    const {label}=splitLink6NoteLabel(items[i].text);
+    if(label)labelCounts.set(label,(labelCounts.get(label)||0)+1);
+  }
+  const markers=new Map<string,{run:Element,index:number}[]>();
+  for(const item of items){
+    if(item.type!=='p'||suspect.has(item.index)||bibliographyIndices.has(item.index))continue;
+    const p=nodes[item.index];
+    for(const run of q(p,'r')){
+      const rp=[...run.children].find(e=>e.localName==='rPr');
+      const vert=rp&&q(rp,'vertAlign')[0]?.getAttributeNS(W,'val');
+      const rs=rp&&q(rp,'rStyle')[0]?.getAttributeNS(W,'val');
+      if(vert!=='superscript'&&!/^(?:FootnoteReference|ReferensiCatatanKaki)$/i.test(rs||''))continue;
+      if([...run.children].some(e=>!['rPr','t'].includes(e.localName)))continue;
+      const label=getText(run).normalize('NFKC').trim();
+      if(!/^\d{1,5}$/.test(label))continue;
+      const list=markers.get(label)||[];list.push({run,index:item.index});markers.set(label,list);
+    }
+  }
+  for(const [index,kind] of suspect){
+    const item=items[index],raw=item.text;
+    const {label,content}=splitLink6NoteLabel(raw);
+    const found=markers.get(label)||[];
+    if(kind==='unplaced'&&label&&labelCounts.get(label)===1&&found.length===1&&!item.footnoteIds.length&&found[0].index<index&&link6ShortCitation(content)){
+      if(!fx)fx=parser().parseFromString('<w:footnotes xmlns:w="'+W+'"/>','application/xml');
+      // Pick an unused internal ID; the final document is renumbered in citation order.
+      let id=1;while(footnotes.has(String(id))||q(fx,'footnote').some(n=>n.getAttributeNS(W,'id')===String(id)))id++;
+      const n=wEl(fx,'footnote');n.setAttributeNS(W,'w:id',String(id));
+      const p=wEl(fx,'p'),marker=wEl(fx,'r');marker.appendChild(wEl(fx,'footnoteRef'));p.appendChild(marker);
+      const rr=wEl(fx,'r'),t=wEl(fx,'t');t.setAttributeNS('http://www.w3.org/XML/1998/namespace','xml:space','preserve');t.textContent=' '+content;rr.appendChild(t);p.appendChild(rr);n.appendChild(p);fx.documentElement.appendChild(n);
+      const run=found[0].run;for(const child of [...run.children])if(child.localName==='t')child.remove();
+      const ref=wEl(doc,'footnoteReference');ref.setAttributeNS(W,'w:id',String(id));run.appendChild(ref);
+      footnotes.set(String(id),content);
+      items[found[0].index]=cloneItem(nodes[found[0].index],found[0].index);
+      repaired=true;
+    }else if(kind==='unplaced'||item.footnoteIds.length){
+      const evidence=item.footnoteIds.map(id=>footnotes.get(id)||'').filter(Boolean).join(' | ');
+      excludedNoteWarnings.push('Blok sumber '+(index+1)+': '+raw+(evidence?' — rujukan asli: '+evidence:'')+' — posisi rujukan tidak dapat dipastikan; dipisahkan dari isi artikel, jangan menebak sumber.');
+    }
+    // Preserve source indices but never let the note paragraph enter a plan/export.
+    item.text='';item.xml='';item.footnoteIds=[];
+  }
+  if(repaired&&fx){
+    zip.file('word/footnotes.xml',ser().serializeToString(fx));
+    const relPath='word/_rels/document.xml.rels';
+    const rf=zip.file(relPath);
+    const rd=parser().parseFromString(rf?await rf.async('string'):'<Relationships xmlns="'+REL+'"/>','application/xml');
+    if(![...rd.documentElement.children].some(e=>(e.getAttribute('Type')||'').endsWith('/footnotes'))){
+      const used=new Set([...rd.documentElement.children].map(e=>e.getAttribute('Id')));let k=1;while(used.has('rId'+k))k++;
+      const rel=rd.createElementNS(REL,'Relationship');rel.setAttribute('Id','rId'+k);rel.setAttribute('Type',R+'/footnotes');rel.setAttribute('Target','footnotes.xml');rd.documentElement.appendChild(rel);
+      zip.file(relPath,ser().serializeToString(rd));
+    }
+    const ctPath='[Content_Types].xml',cf=zip.file(ctPath);
+    if(!cf)throw Error('Tipe konten DOCX sumber tidak ditemukan.');
+    const cd=parser().parseFromString(await cf.async('string'),'application/xml');
+    if(![...cd.documentElement.children].some(e=>e.getAttribute('PartName')==='/word/footnotes.xml')){
+      const ov=cd.createElementNS(CT,'Override');ov.setAttribute('PartName','/word/footnotes.xml');ov.setAttribute('ContentType','application/vnd.openxmlformats-officedocument.wordprocessingml.footnotes+xml');cd.documentElement.appendChild(ov);zip.file(ctPath,ser().serializeToString(cd));
+    }
+    xml=ser().serializeToString(doc);zip.file('word/document.xml',xml);
+    ab=await zip.generateAsync({type:'arraybuffer'});
+  }
+  return { arrayBuffer: ab, zip, xml, items, footnotes, excludedNoteWarnings };
 }
 
 // Safely parse an XML fragment with all Word namespaces to prevent parsererror
@@ -949,6 +1018,7 @@ export async function buildArticleDocx(
 
   // 3. Clean section properties and footer with exact schema ordering
   const sect = buildCleanSect(doc);
+  assertLink6NoBodyNoteLeak(body);
   await normalizeArticleFootnotes(zip,doc,body,sect,resolveLink6Notes(docData.items,docData.footnotes));
   await ensureFooter(zip, doc, sect);
   body.appendChild(sect);
@@ -969,6 +1039,17 @@ export async function buildArticleDocx(
     mimeType: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
     compression: 'DEFLATE',
   });
+}
+
+// Final defence: verify the actual Word body, not just the extraction plan.
+function assertLink6NoBodyNoteLeak(body:Element){
+ let inBibliography=false;
+ for(const p of q(body,'p')){
+   const t=norm(getText(p));
+   if(bibliographyHeading(t)){inBibliography=true;continue;}
+   if(inBibliography&&bibliographyEnd(t))inBibliography=false;
+   if(!inBibliography&&link6ShortCitation(t))throw Error('Catatan kaki masih berada pada isi artikel: '+t+'. Periksa sumber.');
+ }
 }
 
 // Apply the same note placement after a journal master has replaced section properties.
@@ -999,6 +1080,7 @@ export async function normalizeLink6JournalFootnotes(word:Blob,expected?:string[
  const doc=parser().parseFromString(await file.async('string'),'application/xml');
  const body=q(doc,'body')[0],sect=body&&q(body,'sectPr').slice(-1)[0];
  if(!body||!sect)throw Error('Pengaturan halaman artikel tidak ditemukan.');
+ assertLink6NoBodyNoteLeak(body);
  if(!q(body,'footnoteReference').length)return word;
  await normalizeArticleFootnotes(zip,doc,body,sect);
  zip.file('word/document.xml',ser().serializeToString(doc));

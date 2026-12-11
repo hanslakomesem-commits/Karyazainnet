@@ -171,7 +171,7 @@ export function ArtikelGeminiView({ onBackToHome, onExportComplete, onGeneration
     return list;
   }, [doc, plan]);
 
-  const noteWarnings=useMemo(()=>doc?link6NoteWarnings(doc.items,doc.footnotes,usedFootnotes.map(n=>n.id)):[],[doc,usedFootnotes]);
+  const noteWarnings=useMemo(()=>doc?[...link6NoteWarnings(doc.items,doc.footnotes,usedFootnotes.map(n=>n.id)),...(doc.excludedNoteWarnings||[])]:[],[doc,usedFootnotes]);
 
   // Footnote ID to sequential number map (1, 2, 3...)
   const footnoteNumberMap = useMemo(() => {
@@ -477,6 +477,7 @@ export function ArtikelGeminiView({ onBackToHome, onExportComplete, onGeneration
       txt += `- ${roleLabels[r]}: ${b ? b.label + ' (' + b.wordCount.toLocaleString('id-ID') + ' kata)' : 'TIDAK DITEMUKAN'}\n`;
     }
 
+    if(noteWarnings.length)txt+='\nCATATAN KAKI YANG PERLU DIPERIKSA:\n'+noteWarnings.map(w=>'- '+w).join('\n')+'\n';
     saveBlob(new Blob([txt], { type: 'text/plain;charset=utf-8' }), 'Laporan_Artikel_ZAINNET.txt');
   };
 
@@ -861,7 +862,7 @@ export function ArtikelGeminiView({ onBackToHome, onExportComplete, onGeneration
             </div>
 
             {pageReport && <p className="mb-3 text-sm text-sky-200">{pageReport}</p>}
-            {noteWarnings.length>0&&<div role="status" className="mb-4 p-3 rounded-xl border border-amber-600 bg-amber-950 text-amber-100 text-sm"><strong>Catatan kaki perlu diperiksa ({noteWarnings.length})</strong><ul className="list-disc pl-5 mt-1">{noteWarnings.map((warning,i)=><li key={i}>{warning}</li>)}</ul><p>Isi asli dipertahankan. Periksa halaman dan sumber sebelum menyerahkan artikel.</p></div>}
+            {noteWarnings.length>0&&<div role="status" className="mb-4 p-3 rounded-xl border border-amber-600 bg-amber-950 text-amber-100 text-sm"><strong>Catatan kaki perlu diperiksa ({noteWarnings.length})</strong><ul className="list-disc pl-5 mt-1">{noteWarnings.map((warning,i)=><li key={i}>{warning}</li>)}</ul><p>Rujukan Word yang sah dipertahankan. Catatan yang tidak mempunyai posisi rujukan pasti dipisahkan dari isi artikel; periksa sumber asli sebelum menyerahkan artikel.</p></div>}
             {requestedDownload && <div role="status" className="mb-4 p-3 rounded-xl bg-emerald-950 border border-emerald-600 text-sm text-emerald-100"><p>{confirmingDownload?'Menyimpan transaksi otomatis ke Supabase…':confirmedDownload.current?'Transaksi berhasil dicatat. Jika file belum tersimpan, tekan Download .DOCX untuk mengunduh ulang file yang sama tanpa biaya tambahan.':'File siap. Jika transaksi belum berhasil, tekan Download .DOCX untuk mencoba kembali sesi yang sama.'}</p><p className="mt-1">{requestedDownload}</p></div>}
             {/* Active Batch Tidying Status Banner */}
             {isTidyingAll && (

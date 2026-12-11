@@ -66,6 +66,14 @@ export const ToolCard: React.FC<ToolCardProps> = ({
     return () => window.removeEventListener('zain_session_updated', handleUpdate);
   }, [tool.id, userId]);
 
+  if (isReseller && tool.id === 'art-6') {
+    return <div id="tool-card-art-6" className="flex items-center gap-3 rounded-2xl border border-slate-300 bg-slate-100 p-3.5" aria-disabled="true">
+      <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-slate-200 text-slate-600"><Lock className="h-5 w-5"/></div>
+      <div className="min-w-0 flex-1"><h4 className="font-bold text-sm text-slate-700">Link 6 — {tool.title}</h4><p className="mt-1 text-xs text-slate-600">Tidak tersedia untuk reseller. Gunakan Menu 1 Link 7.</p></div>
+      <span className="shrink-0 text-xs font-bold text-rose-700">TERKUNCI</span>
+    </div>;
+  }
+
   const isInProgressSession = tool.id !== 'art-7' && session?.status === 'in_progress';
   const isReadySession = tool.id !== 'art-7' && session?.status === 'ready';
   const isCompletedSession = session?.status === 'completed';

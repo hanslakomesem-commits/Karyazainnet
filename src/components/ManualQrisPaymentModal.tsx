@@ -490,7 +490,7 @@ export const ManualQrisPaymentModal: React.FC<ManualQrisPaymentModalProps> = ({
             )}
 
             {/* Quantity Selector for Tools / Articles */}
-            {target.type === 'tool' && (
+            {target.type === 'tool' && String(target.id)!=='art-6' && (
               <div className="pt-2.5 border-t border-slate-800/80 flex flex-wrap items-center justify-between gap-3">
                 <div className="flex items-center gap-2">
                   <span className="text-xs font-semibold text-slate-300">Jumlah Pembelian:</span>
@@ -761,6 +761,7 @@ export const ManualQrisPaymentModal: React.FC<ManualQrisPaymentModalProps> = ({
                         onClick={async () => {
                           if (!target || isPayingWithWallet || walletPaidSuccess) return;
                           const cost = baseCost;
+                          if(target.type==='tool'&&String(target.id)==='art-6'&&quantity!==1){setQuantity(1);setUploadError('Link 6 hanya satu artikel per transaksi. Silakan klik bayar lagi.');return;}
                           setIsPayingWithWallet(true);
                           setUploadError(null);
                           try {
@@ -821,7 +822,7 @@ export const ManualQrisPaymentModal: React.FC<ManualQrisPaymentModalProps> = ({
                   </div>
                   <h4 className="font-black text-sm text-white">Pembayaran Sukses Diproses!</h4>
                   <p className="text-xs text-emerald-200">
-                    {target.type==='tool' && String(target.id)==='art-7' ? <>Saldo sebesar <strong>Rp {baseCost.toLocaleString('id-ID')}</strong> ditahan sementara. Pembayaran diselesaikan setelah unduhan dikonfirmasi.</> : <>Saldo sebesar <strong>Rp {baseCost.toLocaleString('id-ID')}</strong> berhasil dipotong. Kuota pembuatan langsung ditambahkan.</>}
+                    {target.type==='tool' && String(target.id)==='art-6' ? <>Saldo sebesar <strong>Rp {baseCost.toLocaleString('id-ID')}</strong> ditahan sementara. Transaksi otomatis selesai saat artikel siap. Pembatalan sebelum selesai mengembalikan saldo.</> : target.type==='tool' && String(target.id)==='art-7' ? <>Saldo sebesar <strong>Rp {baseCost.toLocaleString('id-ID')}</strong> ditahan sementara. Pembayaran diselesaikan setelah unduhan dikonfirmasi.</> : <>Saldo sebesar <strong>Rp {baseCost.toLocaleString('id-ID')}</strong> berhasil dipotong. Kuota pembuatan langsung ditambahkan.</>}
                   </p>
                 </div>
               )}

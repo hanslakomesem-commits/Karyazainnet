@@ -1,3 +1,4 @@
+import { database } from '../storage/client';
 import { usesSharedWalletHold } from '../utils/sharedToolPayments';
 import React, { useState, useEffect, useRef } from 'react';
 import { 
@@ -107,6 +108,8 @@ export const ManualQrisPaymentModal: React.FC<ManualQrisPaymentModalProps> = ({
   // Verification tracking state
   const [isSubmitting, setIsSubmitting] = useState<boolean>(false);
   const [submittedPurchase, setSubmittedPurchase] = useState<UserPurchase | null>(null);
+  const [pendingCheck,setPendingCheck]=useState<'loading'|'ready'|'error'>(user?.uid?'loading':'ready');
+  const [pendingCheckAttempt,setPendingCheckAttempt]=useState(0);
   const [copiedAmount, setCopiedAmount] = useState<boolean>(false);
   const [copiedAccountIndex, setCopiedAccountIndex] = useState<number | null>(null);
   const [copiedOrderId, setCopiedOrderId] = useState<boolean>(false);
@@ -158,6 +161,25 @@ export const ManualQrisPaymentModal: React.FC<ManualQrisPaymentModalProps> = ({
       setCodSuccess(false);
     }
   }, [targetId, targetType, quantity, paymentConfig.enableUniqueCode, baseCost]);
+
+  // Resume the exact pending manual payment from Supabase.
+  useEffect(()=>{
+    let live=true;
+    if(!user?.uid||!targetId||!targetType){setPendingCheck('ready');return;}
+    setPendingCheck('loading');
+    const itemId=targetType==='all_access'?'all_access':targetType+':'+targetId;
+    void (async()=>{
+      try{
+        const {data,error}=await database().from('academic_documents').select('payload')
+          .eq('parent_path','transactions').eq('payload->>userId',user.uid).eq('payload->>itemId',itemId)
+          .eq('payload->>status','pending').order('updated_at',{ascending:false}).limit(1);
+        if(error)throw error;if(!live)return;
+        if(data?.[0]?.payload)setSubmittedPurchase(data[0].payload as UserPurchase);
+        setPendingCheck('ready');
+      }catch(e){if(live)setPendingCheck('error');}
+    })();
+    return()=>{live=false;};
+  },[user?.uid,targetId,targetType,pendingCheckAttempt]);
 
   // Realtime Firestore Listener for Submitted Transaction Verification
   useEffect(() => {
@@ -272,6 +294,7 @@ export const ManualQrisPaymentModal: React.FC<ManualQrisPaymentModalProps> = ({
 
   const handleSendViaWhatsApp = async (e?: React.FormEvent) => {
     if (e) e.preventDefault();
+    if(pendingCheck!=='ready'||submittedPurchase||isSubmitting)return;
 
     setIsSubmitting(true);
     setUploadError(null);
@@ -323,11 +346,8 @@ export const ManualQrisPaymentModal: React.FC<ManualQrisPaymentModalProps> = ({
       }
     } catch (err: any) {
       console.error('Error saving manual transaction:', err);
-      setSubmittedPurchase(purchaseData);
-      const waUrl = `https://wa.me/62${paymentConfig.adminWhatsApp.replace(/^0/, '')}?text=${encodeURIComponent(
-        getWhatsAppMessage()
-      )}`;
-      window.open(waUrl, '_blank');
+      setUploadError('Penyimpanan transaksi belum terkonfirmasi. Jangan membayar ulang. Periksa transaksi lama atau hubungi admin.');
+      setPendingCheckAttempt(n=>n+1);
     } finally {
       setIsSubmitting(false);
     }
@@ -340,6 +360,7 @@ export const ManualQrisPaymentModal: React.FC<ManualQrisPaymentModalProps> = ({
 
   const handleBayarDiTempat = async (e?: React.FormEvent) => {
     if (e) e.preventDefault();
+    if(pendingCheck!=='ready'||submittedPurchase||isSubmittingCod)return;
 
     setIsSubmittingCod(true);
     setUploadError(null);
@@ -382,6 +403,7 @@ export const ManualQrisPaymentModal: React.FC<ManualQrisPaymentModalProps> = ({
       }
     } catch (err: any) {
       console.warn('Error saving COD transaction in Firestore:', err);
+      setUploadError('Pesanan belum terkonfirmasi. Periksa transaksi lama sebelum mencoba kembali.');setIsSubmittingCod(false);setPendingCheckAttempt(n=>n+1);return;
     }
 
     setCodSuccess(true);
@@ -576,7 +598,7 @@ export const ManualQrisPaymentModal: React.FC<ManualQrisPaymentModalProps> = ({
           )}
 
           {/* IF ALREADY SUBMITTED PROOF: Show Verification Waiting Screen */}
-          {submittedPurchase ? (
+          {pendingCheck!=='ready' ? (<div className="p-6 text-center text-sm text-slate-200" role="status">{pendingCheck==='loading'?'Memeriksa transaksi lama agar tidak perlu membayar ulang...':<><p>Transaksi lama belum dapat diperiksa. Jangan melakukan pembayaran ulang.</p><button type="button" onClick={()=>setPendingCheckAttempt(n=>n+1)} className="mt-3 rounded-xl bg-emerald-600 px-4 py-2 font-bold text-white">Coba lagi</button></>}</div>) : submittedPurchase ? (
             <div className="p-5 sm:p-6 rounded-2xl bg-slate-950 border border-emerald-500/30 text-center space-y-4">
               
               {submittedPurchase.status === 'completed' || submittedPurchase.status === 'settlement' ? (
@@ -760,7 +782,7 @@ export const ManualQrisPaymentModal: React.FC<ManualQrisPaymentModalProps> = ({
                         type="button"
                         disabled={isPayingWithWallet || walletPaidSuccess}
                         onClick={async () => {
-                          if (!target || isPayingWithWallet || walletPaidSuccess) return;
+                          if (!target || isPayingWithWallet || walletPaidSuccess || pendingCheck!=='ready' || submittedPurchase) return;
                           const cost = baseCost;
                           if(target.type==='tool'&&String(target.id)==='art-6'&&quantity!==1){setQuantity(1);setUploadError('Link 6 hanya satu artikel per transaksi. Silakan klik bayar lagi.');return;}
                           setIsPayingWithWallet(true);

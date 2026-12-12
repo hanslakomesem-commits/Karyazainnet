@@ -1451,7 +1451,7 @@ function AcademicHubMainApp({ onNavigateToPath, initialToolId }: { onNavigateToP
     const tool = categories.flatMap(c => c.tools).find(t => t.id === initialToolId);
     if (!tool) return;
     // Menu 12 Link 2 remains admin-only, exactly as in the normal dashboard.
-    if (tool.id === 'cover-2') {
+    if (tool.id === 'cover-2' || tool.id === 'cover-3') {
       if (userRole === 'admin' && verifiedAdminUid === user.uid) {
         directOpened.current = true;
         setShowIframeLockedModal(false);
@@ -2210,6 +2210,7 @@ function AcademicHubMainApp({ onNavigateToPath, initialToolId }: { onNavigateToP
                     void openLink7Verified(tool);
                     return;
                   }
+                  if (tool.id==='cover-3' && (!user?.uid || userRole!=='admin' || verifiedAdminUid!==user.uid)) {setSelectedIframeLockedTool(tool);setShowIframeLockedModal(true);return;}
                   if (isIframeTool(tool) && userRole !== 'admin') {
                     setSelectedIframeLockedTool(tool);
                     setShowIframeLockedModal(true);
@@ -2359,7 +2360,7 @@ function AcademicHubMainApp({ onNavigateToPath, initialToolId }: { onNavigateToP
       <WhatsAppSupportWidget user={user} />
 
       {/* Fullscreen In-App Viewer Modal */}
-      {activeTool && !link6LockedForReseller(activeTool.id) && <Suspense fallback={activeTool.id === 'art-6' ? (
+      {activeTool && !link6LockedForReseller(activeTool.id) && (activeTool.id!=='cover-3'||(userRole==='admin'&&!!user?.uid&&verifiedAdminUid===user.uid)) && <Suspense fallback={activeTool.id === 'art-6' ? (
         <div role="status" className="fixed inset-0 z-50 grid place-items-center bg-slate-950 text-white">
           Memuat Generator Artikel Link 6…
         </div>
@@ -2784,6 +2785,8 @@ export default function App() {
   if (currentPath === '/pembuatancover') {
     return <AcademicHubMainApp key="cover-2" initialToolId="cover-2" />;
   }
+
+  if(currentPath==='/cover-yasin'||searchParams.get('view')==='cover-yasin')return <AcademicHubMainApp key="cover-3" initialToolId="cover-3"/>;
 
   const directPublicTool = ({
     '/gabung-file': 'gabung-1', '/gabung': 'gabung-1',

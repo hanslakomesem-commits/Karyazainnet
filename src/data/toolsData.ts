@@ -65,6 +65,7 @@ export const defaultCustomPrices: CustomPricesConfig = {
     'label-103': 5000,
     'gabung-1': 5000,
     'cover-1': 0,
+    'cover-3': 0,
   },
   categoryPrices: {
     1: 35000,
@@ -597,8 +598,8 @@ export const categoriesData: ToolCategory[] = [
   {
     id: 12,
     number: 12,
-    title: "Edit Hard Cover",
-    subtitle: "2 link generator hard cover presisi — versi online & V4.46",
+    title: "Edit Hard Cover & Cover Yasin",
+    subtitle: "3 link generator — hard cover skripsi & cover Yasin otomatis",
     description: "Sistem otomasi pembuatan & pengeditan Hard Cover Skripsi presisi milimeter (10–28 mm): Upload otomatis foto OCR lokal, ekstraksi halaman 1 PDF & Word DOCX, pilihan Master Polos (480×330 mm) & Warna/Maroon (475×320 mm), serta ekspor Batch PDF/ZIP siap cetak.",
     iconName: "BookOpen",
     packagePriceRp: 0,
@@ -624,7 +625,8 @@ export const categoriesData: ToolCategory[] = [
         description: "Versi V4.46 dari source terbaru: cover polos dan warna, maroon, UIM, custom warna dan logo, cover artikel tanpa punggung, pembatas custom, dummybook, cover CD, serta ekspor PDF/ZIP.",
         badge: "Menu 12 • Hard Cover V4.46",
         priceRp: 0,
-      }
+      },
+      { id:"cover-3", categoryId:12, number:3, title:"Edit Cover Yasin Otomatis", domain:"www.zainnet.store", url:"internal://yasin-cover", description:"10 template desain cover depan dan belakang. Isi nama, upload foto, pratinjau langsung, ekspor JPG/PNG/PDF.", badge:"Link 3 • Cover Yasin · 10 Desain", priceRp:0 }
     ]
   }
 ];

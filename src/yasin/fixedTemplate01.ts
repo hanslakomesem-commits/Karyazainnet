@@ -15,7 +15,7 @@ function fit(c:CanvasRenderingContext2D,t:string,x:number,y:number,w:number,size
  c.fillText(t,x,y,w);c.restore();
 }
 function lines(c:CanvasRenderingContext2D,t:string,w:number){const arr:string[]=[];for(const para of t.split('\n')){let row='';for(const word of para.trim().split(/\s+/)){if(!word)continue;const next=row?row+' '+word:word;if(row&&c.measureText(next).width>w){arr.push(row);row=word;}else row=next;}if(row)arr.push(row);}return arr;}
-function eventText(value:string){const t=value.trim();if(!t)return 'Mengenang wafatnya';if(/^mengenang|^memperingati|^haul/i.test(t))return t;return 'Mengenang '+t;}
+function eventText(value:string){const t=value.trim();if(!t)return 'Mengenang wafatnya';if(/^\d+$/.test(t))return 'Mengenang '+t+' hari wafatnya';if(/^mengenang|^memperingati|^haul/i.test(t))return t;return 'Mengenang '+t;}
 export function renderFixedYasin(canvas:HTMLCanvasElement,master:HTMLImageElement,data:FixedYasinData,photo:HTMLImageElement|null,width:number,height:number,preview=false){
  const c=canvas.getContext('2d');if(!c)throw Error('Canvas tidak tersedia');canvas.width=width;canvas.height=height;c.setTransform(width/824,0,0,height/464,0,0);c.imageSmoothingEnabled=true;c.imageSmoothingQuality='high';c.drawImage(master,0,0,824,464);
  if(data.photoMode&&photo){

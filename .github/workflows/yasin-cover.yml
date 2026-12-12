@@ -1,0 +1,26 @@
+name: Yasin cover regression
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'src/yasin/**'
+      - 'tests/yasin-cover.test.ts'
+      - '.github/workflows/yasin-cover.yml'
+  pull_request:
+    paths:
+      - 'src/yasin/**'
+      - 'tests/yasin-cover.test.ts'
+      - '.github/workflows/yasin-cover.yml'
+permissions:
+  contents: read
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: npm ci --no-audit --no-fund
+      - run: node --import tsx --test tests/yasin-cover.test.ts

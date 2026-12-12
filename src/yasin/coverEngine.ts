@@ -60,7 +60,7 @@ export function renderCover(canvas:HTMLCanvasElement,theme:Theme,d:CoverData,pho
   const frame=()=>{if([1,5,6].includes(theme.kind))rosette(c,x+300,cy,r,8);else{c.beginPath();c.arc(x+300,cy,r,0,TAU);}};
   frame();c.fillStyle=g;c.fill();c.strokeStyle=theme.light?'#9a6923':'#ffecae';c.lineWidth=3;c.stroke();
   c.save();c.translate(x+300,cy);const inner=r-10;if([1,5,6].includes(theme.kind))rosette(c,0,0,inner,8);else{c.beginPath();c.arc(0,0,inner,0,TAU);}c.clip();c.fillStyle=theme.light?'#fff7e7':theme.back;c.fillRect(-r,-r,2*r,2*r);
-  if(d.mode==='photo'&&photo){const scale=Math.max(2*inner/photo.naturalWidth,2*inner/photo.naturalHeight)*d.zoom;const pw=photo.naturalWidth*scale,ph=photo.naturalHeight*scale;const dx=Math.max(0,(pw-2*inner)/2),dy=Math.max(0,(ph-2*inner)/2);c.drawImage(photo,-pw/2+dx*d.offsetX/100,-ph/2+dy*d.offsetY/100,pw,ph);}
+  if(d.mode==='photo'&&photo){const aspectCorrection=(width/W)/(height/H);const logicalPhotoWidth=photo.naturalWidth/aspectCorrection;const scale=Math.max(2*inner/logicalPhotoWidth,2*inner/photo.naturalHeight)*d.zoom;const pw=logicalPhotoWidth*scale,ph=photo.naturalHeight*scale;const dx=Math.max(0,(pw-2*inner)/2),dy=Math.max(0,(ph-2*inner)/2);c.drawImage(photo,-pw/2+dx*d.offsetX/100,-ph/2+dy*d.offsetY/100,pw,ph);}
   else if(d.mode==='no-photo'){fit(c,'إِنَّا لِلَّهِ',0,-24,inner*1.6,36,theme.light?ink:g,'Arial, serif');fit(c,'وَإِنَّا إِلَيْهِ رَاجِعُونَ',0,25,inner*1.7,28,theme.light?ink:g,'Arial, serif');}
   else if(preview){fit(c,'FOTO',0,-10,inner*1.5,25,theme.light?ink:g);fit(c,'Almarhum / Almarhumah',0,20,inner*1.7,13,theme.light?ink:g);}
   c.restore();
@@ -70,7 +70,7 @@ export function renderCover(canvas:HTMLCanvasElement,theme:Theme,d:CoverData,pho
   fit(c,d.name.trim()||(preview?'Nama Almarhum/Almarhumah':''),x+300,591,500,43,nameInk,'Georgia, serif','bold');
   fit(c,d.parent.trim(),x+300,635,475,26,ink,'Georgia, serif','italic');
   const dates=[d.birth.trim()?'Lahir : '+d.birth.trim():'',d.death.trim()?'Wafat : '+d.death.trim():''].filter(Boolean);
-  if(dates.length){c.fillStyle=g;c.beginPath();c.roundRect(x+105,665,390,dates.length===2?63:40,12);c.fill();dates.forEach((v,i)=>fit(c,v,x+300,685+i*23,365,20,'#15252b','Arial, sans-serif','bold'));}
+  if(dates.length){c.fillStyle=g;c.beginPath();const boxH=dates.length===2?63:40; if(typeof c.roundRect==='function')c.roundRect(x+105,665,390,boxH,12);else c.rect(x+105,665,390,boxH);c.fill();dates.forEach((v,i)=>fit(c,v,x+300,685+i*23,365,20,'#15252b','Arial, sans-serif','bold'));}
   line(c,x+300,755,220,g);
  }c.restore();
  }

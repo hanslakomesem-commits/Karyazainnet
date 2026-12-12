@@ -13,3 +13,17 @@ test('physical print dimensions match 300 DPI',()=>{
  assert.deepEqual(coverPixels(210,148),{width:2480,height:1748});
  assert.deepEqual(coverPixels(300,200),{width:3543,height:2362});
 });
+
+import {renderFixedYasin,fixedInitial,fixedPixels} from '../src/yasin/fixedTemplate01';
+test('fixed master retains original pixels outside editable areas and clips the portrait',()=>{
+ const master=createCanvas(1672,941),m=master.getContext('2d');m.fillStyle='#064632';m.fillRect(0,0,1672,941);
+ const photo=createCanvas(400,500),p=photo.getContext('2d');p.fillStyle='#dd0000';p.fillRect(0,0,400,500);
+ const out=createCanvas(824,464);renderFixedYasin(out as unknown as HTMLCanvasElement,master as unknown as HTMLImageElement,{...fixedInitial,name:'Ahmad Ibrahim',parent:'Abdullah',event:'1000',birth:'1 Januari 1960',death:'12 Desember 2026'},Object.assign(photo,{naturalWidth:400,naturalHeight:500}) as unknown as HTMLImageElement,824,464);
+ const c=out.getContext('2d');
+ const pixel=(x:number,y:number)=>Array.from(c.getImageData(x,y,1,1).data);
+ assert.deepEqual(pixel(10,10),[6,70,50,255]);
+ assert.deepEqual(pixel(614,214),[221,0,0,255]);
+ assert.deepEqual(pixel(710,214),[6,70,50,255]);
+ assert.ok(out.toBuffer('image/png').length>4000);
+ assert.deepEqual(fixedPixels(210),{width:2480,height:1396});
+});

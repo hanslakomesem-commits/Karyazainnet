@@ -15,6 +15,7 @@ import { SewaTogaView } from './SewaTogaView';
 import { ArtikelGeminiView } from './ArtikelGeminiView';
 import JournalConverterApp from '../journalConverter/App';
 import PisahSkripsiApp from '../pisahSkripsi/App';
+const YasinCoverView=lazy(()=>import('../yasin/YasinCoverView'));
 const PlagiarismV2App = lazy(() => import('../plagiarismV2/App'));
 
 interface ToolViewerModalProps {
@@ -59,6 +60,7 @@ export const ToolViewerModal: React.FC<ToolViewerModalProps> = ({tool,userRole='
   const addLog = (_type: string,_message: string) => {};
   useEffect(() => {
     if (!tool) return;
+    if(tool.id==='cover-3'){setStatus('Editor Cover Yasin · Gratis untuk admin');return;}
     done.current=false; setCompleted(false);
     const previous = getSessionForTool(tool.id, effectiveUserId);
     if (tool.id==='art-6') {
@@ -307,6 +309,8 @@ export const ToolViewerModal: React.FC<ToolViewerModalProps> = ({tool,userRole='
               }}
             />
           </div>
+        ) : tool.id === 'cover-3' ? (
+          <Suspense fallback={<div className="p-5 text-white">Memuat editor cover Yasin...</div>}><YasinCoverView/></Suspense>
         ) : tool.id === 'cover-1' || tool.url === 'https://hanslakomesem-commits.github.io/Edit-Hard-Cover/' || tool.url === '/edit-hard-cover' || tool.url === 'internal://edit-hard-cover' ? (
           <iframe
             key={iframeKey}

@@ -199,7 +199,7 @@ export async function applyJournalMasterToWord(word: Blob, templateId: string, m
   const rule = rules[templateId];
   if (!rule) throw new Error('Aturan jurnal terpilih tidak ditemukan.');
   assertTemplateAbstractPolicy(selected.abstractLanguage||'bilingual',rule);
-  const fields=templateOnly?{...metadata,...(!metadata.abstractEn?.trim()?{omitEnglishAbstract:'1'}:{})}:abstractExportFields(selected.abstractLanguage||'bilingual',metadata);
+  const fields:Record<string,string>=templateOnly?{...metadata,...(!metadata.abstractEn?.trim()?{omitEnglishAbstract:'1'}:{})}:abstractExportFields(selected.abstractLanguage||'bilingual',metadata);
   const missingEnglish=selected.abstractLanguage!=='id-only'&&(fields.omitEnglishAbstract==='1'||fields.abstractEnglishFallback==='1'||!fields.keywordsEn?.trim());
   const interim = await engine.build(await word.arrayBuffer(), master, {...rule,...(metadata.qcLink7==='1'?{qcLink7:true}:{})}, {...fields, phone:'', doi:'', volume:'', issue:'', publicationDate:'', received:'', revised:'', accepted:'', published:''});
   if (!interim.blob || interim.blob.size < 1000) throw new Error('Mesin template menghasilkan file kosong.');

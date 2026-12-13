@@ -25,6 +25,7 @@ export async function requireTemplateOnlyAdmin(){
  const client=database();
  const {data,error}=await client.auth.getUser();
  if(error||!data.user)throw Error('Sesi admin tidak aktif. Masuk kembali.');
+ if(data.user.app_metadata?.academic_role!=='admin')throw Error('Fitur ini hanya tersedia untuk admin.');
  const access=await client.rpc('academic_is_admin');
  if(access.error||access.data!==true)throw Error('Pakai Template Artikel Saja hanya tersedia untuk admin terverifikasi.');
  return data.user.id;

@@ -34,3 +34,15 @@ test('template-only menu, processing and download are admin-gated; original gene
  assert.match(view,/await requireTemplateOnlyAdmin\(\)/);
  assert.doesNotMatch(view,/onArticleComplete|onGenerationStarted|academic_wallet_purchase/);
 });
+
+test('template-only export must use Office-resaved bytes, never return the raw browser draft',()=>{
+ const service=readFileSync('src/journalConverter/utils/journalTemplateService.ts','utf8');
+ const formatter=readFileSync('src/journalConverter/utils/templateOnly.ts','utf8');
+ const branch=service.slice(service.indexOf('    if(templateOnly){'),service.indexOf('    const normalized=await normalizeWithLibreOffice(interim.blob,templateId);'));
+ assert.match(branch,/normalizeWithLibreOffice\(cleaned\.blob,templateId\)/);
+ assert.match(branch,/await assertUsableWord\(normalized\)/);
+ assert.match(branch,/return \{blob:normalized,warnings,templateApplied:true\}/);
+ assert.doesNotMatch(branch,/return \{blob:cleaned\.blob/);
+ assert.match(service,/if\(templateOnly\)throw new Error\('Penyimpanan Word kompatibel belum berhasil/);
+ assert.match(formatter,/const out=await inspect\(result\.blob\)/);
+});

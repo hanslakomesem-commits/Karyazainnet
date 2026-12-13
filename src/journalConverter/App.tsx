@@ -11,6 +11,7 @@ import {recoverZip,waitForBackendRecovery} from './utils/zipRecovery';
 import {buildLink7LocalFallback,missingArticleSections} from './utils/link7LocalFallback';
 import React, { useState, useRef, useEffect } from 'react';
 import { Header } from './components/Header';
+import TemplateOnlyView from './TemplateOnlyView';
 import { SkripsiUploader } from './components/SkripsiUploader';
 import { JournalPreview } from './components/JournalPreview';
 import { SectionEditorModal } from './components/SectionEditorModal';
@@ -39,6 +40,8 @@ interface JournalConverterAppProps {
 
 // ZAINNET_LINK7_DOWNLOAD_SYNC_FIX_20261112
 export default function App({ onGenerationStarted, onArticleComplete, onDownloadsConfirmed, reservationId, isAdmin=false }: JournalConverterAppProps) {
+  const [templateOnlyMode,setTemplateOnlyMode]=useState(false);
+  useEffect(()=>{if(!isAdmin)setTemplateOnlyMode(false);},[isAdmin]);
   const [activeTab, setActiveTab] = useState<'upload' | 'preview' | 'footnotes'>('upload');
   const [article, setArticle] = useState<JournalArticle | null>(null);
   const mountedRef=useRef(true);
@@ -722,6 +725,7 @@ export default function App({ onGenerationStarted, onArticleComplete, onDownload
     return()=>window.clearTimeout(timer);
   },[autoReturnReady,onDownloadsConfirmed]);
 
+  if(isAdmin&&templateOnlyMode)return <TemplateOnlyView onBack={()=>setTemplateOnlyMode(false)}/>;
   const warningSummary=summarizeArticleWarnings([referenceWarnings,templateWarnings,zipLayoutWarnings]);
   // During automatic ZIP preparation, show a dedicated, mobile-friendly workspace.
   // No article editor or individual download controls can interrupt this phase.
@@ -766,6 +770,7 @@ export default function App({ onGenerationStarted, onArticleComplete, onDownload
         isDownloading={isDownloadingDocx || isDownloadingCoverCd}
       />
 
+      {isAdmin&&activeTab==='upload'&&!article&&!isLoading&&<section className="mx-auto mt-4 w-full max-w-5xl px-3"><button type="button" onClick={()=>setTemplateOnlyMode(true)} className="w-full rounded-xl border-2 border-emerald-500 bg-emerald-50 p-4 text-left text-emerald-950"><span className="block text-lg font-black">Pakai Template Artikel Saja</span><span className="block text-xs font-bold mt-1">KHUSUS ADMIN · Upload artikel yang sudah jadi, pilih jurnal, unduh Word tanpa menyusun ulang isi.</span></button></section>}
       {/* ZAINNET_LINK7_MOBILE_AUTORETURN_V1: compact, mobile-first ZIP status. */}
       {article && (
         <section role="status" aria-live="polite" className="w-full max-w-5xl mx-auto px-3 sm:px-5 pt-3 pb-2">

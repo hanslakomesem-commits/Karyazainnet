@@ -43,7 +43,7 @@ export function bibliographyFromFootnote(raw:string):{entry:string; incomplete:b
   return {entry,incomplete:true,key:norm(entry)};
  }
  // Also accept bibliographic-style books with an explicit city, publisher and year outside parentheses.
- const plainBook=s.match(/^(.+?)[.,]\s+([^,:()]{2,70}):\s*([^,()]{2,120}),\s*((?:18|19|20)\d{2}[a-z]?)(?:\s*[,;:]\s*(?:(?:hlm\.?|hal(?:aman)?\.?|p{1,2}\.?)\s*)?\d{1,4}(?:\s*[-–—]\s*\d{1,4})?)?\s*\.?$/iu);
+ const plainBook=s.match(/^(.+?)[.,]\s+([^,:()]{2,70}):\s*([^,()]{2,120}),\s*((?:18|19|20)\d{2}[a-z]?)(?:(?:\s*[,;:]\s*|\s+)(?:(?:hlm\.?|hal(?:aman)?\.?|p{1,2}\.?)\s*)?\d{1,4}(?:\s*[-–—]\s*\d{1,4})?)?\s*\.?$/iu);
  if(plainBook&&!/\b(?:jurnal|journal|vol\.?|prosiding)\b/i.test(s)&&!s.includes('://')){const [,head,city,publisher,y]=plainBook;const entry=finish(authorTitle(head).replace(/[.,;]+$/,'')+'. '+city.trim()+': '+publisher.trim()+', '+y);return {entry,incomplete:!head.includes(','),key:norm(entry)};}
  const doi=s.match(/\b10\.\d{4,9}\/[^\s<>“”"]+/i)?.[0].replace(/[.,;)]+$/,'').toLowerCase();
  const journal=/\b(?:jurnal|journal|prosiding|proceedings|vol(?:ume)?\.?|no\.?\s*\d)\b/i.test(s)||/\b\d+\s*\(\d+\)\s*\((?:18|19|20)\d{2}\)/.test(s);
@@ -52,11 +52,17 @@ export function bibliographyFromFootnote(raw:string):{entry:string; incomplete:b
   // after a range, or a single explicitly labelled cited page.
   s=s.replace(/(\d+\s*[-–—]\s*\d+)\s*[,;]\s*(?:hlm\.?|hal(?:aman)?\.?|p{1,2}\.?)\s*\d+(?:\s*[-–—]\s*\d+)?\s*\.?$/i,'$1');
   s=s.replace(/[,;]\s*(?:hlm\.?|hal(?:aman)?\.?|p{1,2}\.?)\s*\d+\s*\.?$/i,'');
-  // A single page after a journal's year is a locator, not a publication range.
-  s=s.replace(/(\((?:18|19|20)\d{2}[a-z]?\))\s*[:,]\s*\d+\s*\.?$/i,'$1');
+  // A bare single page after a journal's year is an unverified locator.
+  // Explicit article IDs and full attested ranges are retained.
+  s=s.replace(/(\((?:18|19|20)\d{2}[a-z]?\))(?:(?:\s*[:,;]\s*)|\s+)\d+\s*\.?$/i,'$1');
   const entry=finish(authorTitle(s));
-  const identity=entry.replace(/\s*[,;:]\s*\d+\s*\.?$/,'').replace(/\s*[:,;]\s*\d+\s*[-–—]\s*\d+\s*\.?$/,'');
+  const identity=entry.replace(/(\((?:18|19|20)\d{2}[a-z]?\))(?:(?:\s*[:,;]\s*)|\s+)\d+\s*[-–—]\s*\d+\s*\.?$/i,'$1');
   return {entry,incomplete:!year.test(s)||!s.includes(','),key:doi?'doi:'+doi:norm(identity)};
+ }
+ // Thesis/dissertation: remove trailing quoted-page locators only when an
+ // explicitly identified thesis has a publication year immediately before it.
+ if(/\b(?:skripsi|tesis|disertasi|thesis|dissertation)\b/i.test(s)&&!s.includes('://')){
+  s=s.replace(/(\b(?:18|19|20)\d{2}\)?)(?:(?:\s*[,;:]\s*)|\s+)(?:(?:hlm\.?|hal(?:aman)?\.?|p{1,2}\.?)\s*)?\d{1,4}(?:\s*[-–—]\s*\d{1,4})?\s*\.?$/i,'$1');
  }
  // Other publications: web, legislation, thesis, already punctuated references.
  // Strip explicitly labelled pinpoint only, not dates, legal article numbers or URLs.

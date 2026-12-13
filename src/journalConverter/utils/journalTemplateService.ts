@@ -210,11 +210,17 @@ export async function applyJournalMasterToWord(word: Blob, templateId: string, m
   // already-composed master DOCX instead of silently replacing it with standard Word.
   let saved=interim.blob;
   try{
-    if(templateOnly)return {blob:interim.blob,warnings,templateApplied:true};
+    if(templateOnly){
+      const cleaned=await cleanPublicationMetadata(interim.blob,templateId,!!metadata.email?.trim());
+      await assertUsableWord(cleaned.blob);
+      if(cleaned.count)warnings.push('Metadata contoh penerbitan dibersihkan; DOI dan edisi ditetapkan editor jurnal.');
+      return {blob:cleaned.blob,warnings,templateApplied:true};
+    }
     const normalized=await normalizeWithLibreOffice(interim.blob,templateId);
     await assertUsableWord(normalized);
     saved=normalized;
   }catch(error:any){
+    if(templateOnly)throw error;
     const reason=String(error?.message||error).slice(0,260);
     console.warn('[Link7 template] LibreOffice normalization unavailable; retaining original master DOCX:',reason);
     warnings.push('Master '+selected.name+' berhasil diterapkan. Normalisasi tambahan server tidak tersedia ('+reason+'); file tetap menggunakan DOCX yang disusun langsung dari master jurnal.');

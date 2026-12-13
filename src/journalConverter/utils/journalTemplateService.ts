@@ -189,7 +189,7 @@ export async function applyJournalMasterToWord(word: Blob, templateId: string, m
   const selected = findJournalMaster(templateId);
   if (!selected) throw new Error('Pilih jurnal yang tersedia terlebih dahulu.');
   const templateOnly=metadata.templateOnly==='1';
-  if(selected.bundleEntry&&!templateOnly)await verifyAdditionalJournalsReady();
+  if(selected.bundleEntry)await verifyAdditionalJournalsReady();
   const [master, rulesResp, engine] = await Promise.all([
     selected.bundleEntry ? loadAdditionalJournalMasters().then(zip=>zip.file(selected.bundleEntry!)!.async('arraybuffer')) : loadFile(assetUrl(selected.docx+'?v='+TEMPLATE_ENGINE_VERSION)),
     fetch(assetUrl('rules.json?v='+TEMPLATE_ENGINE_VERSION),{cache:'no-store'}), loadEngine(),
@@ -214,13 +214,18 @@ export async function applyJournalMasterToWord(word: Blob, templateId: string, m
       const cleaned=await cleanPublicationMetadata(interim.blob,templateId,!!metadata.email?.trim());
       await assertUsableWord(cleaned.blob);
       if(cleaned.count)warnings.push('Metadata contoh penerbitan dibersihkan; DOI dan edisi ditetapkan editor jurnal.');
-      return {blob:cleaned.blob,warnings,templateApplied:true};
+      // Template-only files must be opened and re-saved by a real office engine.
+      // Never dispatch the browser-composed OOXML draft to older Microsoft Word.
+      const normalized=await normalizeWithLibreOffice(cleaned.blob,templateId);
+      await assertUsableWord(normalized);
+      warnings.push('Dokumen dibuka dan disimpan ulang oleh LibreOffice sebelum unduhan. Kompatibilitas Word tetap diperiksa pada perangkat.');
+      return {blob:normalized,warnings,templateApplied:true};
     }
     const normalized=await normalizeWithLibreOffice(interim.blob,templateId);
     await assertUsableWord(normalized);
     saved=normalized;
   }catch(error:any){
-    if(templateOnly)throw error;
+    if(templateOnly)throw new Error('Penyimpanan Word kompatibel belum berhasil. File sementara tidak diunduh. Coba kembali tanpa mengunggah ulang artikel. '+String(error?.message||error));
     const reason=String(error?.message||error).slice(0,260);
     console.warn('[Link7 template] LibreOffice normalization unavailable; retaining original master DOCX:',reason);
     warnings.push('Master '+selected.name+' berhasil diterapkan. Normalisasi tambahan server tidak tersedia ('+reason+'); file tetap menggunakan DOCX yang disusun langsung dari master jurnal.');

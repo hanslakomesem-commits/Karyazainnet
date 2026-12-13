@@ -17,7 +17,7 @@ const TEMPLATE_ENGINE_VERSION='20261208-auto-title-v3';
 interface BrowserTemplateEngine {
   build: (articleBytes: ArrayBuffer, templateBytes: ArrayBuffer,
     rule: Record<string, unknown>, metadata: Record<string, string>) =>
-    Promise<{ blob: Blob; details?: { warnings?: string[] } }>;
+    Promise<{ blob: Blob; details?: { warnings?: string[]; templateBased?:boolean; journal?:string } }>;
 }
 let enginePromise: Promise<BrowserTemplateEngine> | undefined;
 
@@ -188,7 +188,8 @@ export async function buildTemplateArticleWord(
 export async function applyJournalMasterToWord(word: Blob, templateId: string, metadata: Record<string,string>): Promise<TemplateBuildResult> {
   const selected = findJournalMaster(templateId);
   if (!selected) throw new Error('Pilih jurnal yang tersedia terlebih dahulu.');
-  if(selected.bundleEntry)await verifyAdditionalJournalsReady();
+  const templateOnly=metadata.templateOnly==='1';
+  if(selected.bundleEntry&&!templateOnly)await verifyAdditionalJournalsReady();
   const [master, rulesResp, engine] = await Promise.all([
     selected.bundleEntry ? loadAdditionalJournalMasters().then(zip=>zip.file(selected.bundleEntry!)!.async('arraybuffer')) : loadFile(assetUrl(selected.docx+'?v='+TEMPLATE_ENGINE_VERSION)),
     fetch(assetUrl('rules.json?v='+TEMPLATE_ENGINE_VERSION),{cache:'no-store'}), loadEngine(),
@@ -198,7 +199,7 @@ export async function applyJournalMasterToWord(word: Blob, templateId: string, m
   const rule = rules[templateId];
   if (!rule) throw new Error('Aturan jurnal terpilih tidak ditemukan.');
   assertTemplateAbstractPolicy(selected.abstractLanguage||'bilingual',rule);
-  const fields=abstractExportFields(selected.abstractLanguage||'bilingual',metadata);
+  const fields=templateOnly?{...metadata,...(!metadata.abstractEn?.trim()?{omitEnglishAbstract:'1'}:{})}:abstractExportFields(selected.abstractLanguage||'bilingual',metadata);
   const missingEnglish=selected.abstractLanguage!=='id-only'&&(fields.omitEnglishAbstract==='1'||fields.abstractEnglishFallback==='1'||!fields.keywordsEn?.trim());
   const interim = await engine.build(await word.arrayBuffer(), master, {...rule,...(metadata.qcLink7==='1'?{qcLink7:true}:{})}, {...fields, phone:'', doi:'', volume:'', issue:'', publicationDate:'', received:'', revised:'', accepted:'', published:''});
   if (!interim.blob || interim.blob.size < 1000) throw new Error('Mesin template menghasilkan file kosong.');
@@ -209,6 +210,7 @@ export async function applyJournalMasterToWord(word: Blob, templateId: string, m
   // already-composed master DOCX instead of silently replacing it with standard Word.
   let saved=interim.blob;
   try{
+    if(templateOnly)return {blob:interim.blob,warnings,templateApplied:true};
     const normalized=await normalizeWithLibreOffice(interim.blob,templateId);
     await assertUsableWord(normalized);
     saved=normalized;

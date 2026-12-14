@@ -28,13 +28,14 @@ test('duplicate refresh requests cannot overlap',async()=>{
  const s=createVisibleRefresh({read:async()=>{calls++;concurrent++;max=Math.max(max,concurrent);await wait(80);concurrent--;return calls;},next:()=>{},interval:()=>20,visible:()=>true,listen:()=>()=>{}});
  try{for(let i=0;i<5;i++)s.wake();await wait(200);assert.equal(max,1);assert.equal(calls,1);}finally{s.stop();}
 });
-test('financial explicit reads stay separate and notification realtime remains enabled',()=>{
- const docs=readFileSync('src/storage/documents.ts','utf8'),app=readFileSync('src/App.tsx','utf8'),notices=readFileSync('src/components/AdminResellerPurchaseNotifications.tsx','utf8');
+test('financial explicit reads stay separate and reseller purchase notification is removed',()=>{
+ const docs=readFileSync('src/storage/documents.ts','utf8'),app=readFileSync('src/App.tsx','utf8'),migration=readFileSync('supabase/disable_reseller_purchase_notifications.sql','utf8');
  assert.doesNotMatch(docs,/setTimeout\(poll, 2500\)/);
  assert.match(docs,/read: signal => readCurrent\(r,signal\)/);
  assert.match(docs,/export async function getDoc\(r: Ref\)/);
  assert.match(app,/Global transactions are loaded only by the verified-admin subscription/);
- assert.match(notices,/postgres_changes/);
- assert.match(notices,/is\('read_at',null\)\.limit\(1\)/);
- assert.doesNotMatch(notices,/setInterval/);
+ assert.doesNotMatch(app,/AdminResellerPurchaseNotifications/);
+ assert.match(migration,/begin return; end/);
+ assert.match(migration,/drop table public\.academic_reseller_purchase_notifications/);
+ assert.match(migration,/revoke all on public\.academic_reseller_purchase_notifications/);
 });

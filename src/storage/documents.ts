@@ -1,4 +1,5 @@
 import { database } from './client';
+import { academicRefreshMs, browserVisibility, createVisibleRefresh, listenVisibility } from './visibleRefresh';
 // Compatibility API for the document paths used across the application.
 // Connects to server-side persistent engine on /api/academic/* with Supabase backup.
 export const db: any = {};
@@ -60,7 +61,41 @@ export async function getDoc(r: Ref) {
   return snapshot(r.path, undefined);
 }
 
+// Supabase is authoritative for subscriptions. Do not merge stale server copies
+// or turn an unsuccessful read into an empty snapshot.
+async function readCurrent(r: Ref, signal: AbortSignal) {
+  if (r.kind === 'doc') {
+    const result = await database().from('academic_documents').select('payload').eq('path', r.path).maybeSingle().abortSignal(signal);
+    if (result.error) throw Object.assign(new Error(result.error.message), {status:result.status,code:result.error.code});
+    return snapshot(r.path, result.data?.payload);
+  }
+  const rows: {path:string;payload:any}[]=[];
+  for(let offset=0;;offset+=500) {
+    const result = await database().from('academic_documents').select('path,payload').eq('parent_path',r.path).order('path').range(offset,offset+499).abortSignal(signal);
+    if(result.error)throw Object.assign(new Error(result.error.message),{status:result.status,code:result.error.code});
+    rows.push(...(result.data||[]));
+    if(!result.data||result.data.length<500)break;
+  }
+  return collectionSnapshot(r,rows);
+}
+function collectionSnapshot(r:Ref, rows:{path:string;payload:any}[]) {
+  for(const c of r.constraints||[]) {
+    if(c.field) rows.sort((a,b)=>{
+      const x=a.payload?.[c.field],y=b.payload?.[c.field];
+      return (x<y?-1:x>y?1:0)*(c.direction==='desc'?-1:1);
+    });
+    if(c.count!==undefined)rows=rows.slice(0,c.count);
+  }
+  const docs=rows.map(row=>snapshot(row.path,row.payload));
+  return {docs,empty:!docs.length,size:docs.length,forEach:(fn:(d:any)=>void)=>docs.forEach(fn)};
+}
 export async function getDocs(r: Ref) {
+  // One authoritative fetch for explicit global transaction reads as well.
+  if(r.path==='transactions'){
+    const controller=new AbortController(),timeout=setTimeout(()=>controller.abort(),12000);
+    try{return await readCurrent(r,controller.signal) as ReturnType<typeof collectionSnapshot>;}
+    finally{clearTimeout(timeout);}
+  }
   let docMap = new Map<string, any>();
 
   // 1. Fetch from server endpoint (bounded, so admin notifications do not freeze).
@@ -229,23 +264,21 @@ export async function deleteDoc(r: Ref) {
   } catch (_err) {}
 }
 
-// Poll serially every 2.5s for real-time order notifications
+// Background reads are visible-tab only; individual payment verification remains immediate.
 export function onSnapshot(r: Ref, next: (snapshot: any) => void, fail?: (error: any) => void) {
-  let stopped = false; 
-  let timer: ReturnType<typeof setTimeout>;
-  const poll = async () => {
-    try { 
-      const value = r.kind === 'doc' ? await getDoc(r) : await getDocs(r); 
-      if (!stopped) next(value); 
-    }
-    catch (error) { 
-      if (!stopped) fail?.(error); 
-    }
-    finally { 
-      if (!stopped) timer = setTimeout(poll, 2500); 
-    }
-  };
-  void poll();
-  return () => { stopped = true; clearTimeout(timer); };
+  let previous: string | undefined;
+  const subscription = createVisibleRefresh({
+    read: signal => readCurrent(r,signal),
+    next: value => {
+      const signature=JSON.stringify('docs' in value?value.docs.map(d=>[d.ref.path,d.data()]):value.data());
+      if(previous!==undefined&&signature===previous)return;
+      previous=signature;
+      next(value);
+    },
+    fail,
+    interval:()=>academicRefreshMs(r.path),
+    visible:browserVisibility,
+    listen:listenVisibility
+  });
+  return subscription.stop;
 }
-

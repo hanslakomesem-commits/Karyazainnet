@@ -76,9 +76,11 @@ export interface ArtikelGeminiViewProps {
   onExportComplete?: (fileName: string) => boolean | Promise<boolean>;
   onGenerationFailed?: () => Promise<void>;
   isStandalone?: boolean;
+  recoveryLocalOnly?: boolean;
+  verifyRecoveryAccess?: () => Promise<unknown>;
 }
 
-export function ArtikelGeminiView({ onBackToHome, onExportComplete, onGenerationFailed, isStandalone }: ArtikelGeminiViewProps = {}) {
+export function ArtikelGeminiView({ onBackToHome, onExportComplete, onGenerationFailed, isStandalone, recoveryLocalOnly=false, verifyRecoveryAccess }: ArtikelGeminiViewProps = {}) {
   const [file, setFile] = useState<File | null>(null);
   const [doc, setDoc] = useState<ParsedDoc | null>(null);
   const [analysis, setAnalysis] = useState<any>(null);
@@ -230,6 +232,7 @@ export function ArtikelGeminiView({ onBackToHome, onExportComplete, onGeneration
   };
 
   const measureFinalPages=async (word:Blob)=>{
+    if(recoveryLocalOnly){setPageReport('Mode cadangan lokal: jumlah halaman belum diukur. Periksa Word sebelum dicetak.');return;}
     setPageReport('Mengukur halaman Word...');
     const controller=new AbortController(), timer=setTimeout(()=>controller.abort(),55000);
     try {const body=new FormData();body.append('article',word,'artikel.docx');const res=await fetch('/api/journal7/count-pages',{method:'POST',body,signal:controller.signal});const data=await res.json();if(!res.ok||data.measured!==true||!Number.isInteger(data.pageCount)||data.pageCount<1)throw Error('Pengukuran tidak tersedia');setPageReport('Hasil render: '+data.pageCount+' halaman'+(data.pageCount<15||data.pageCount>17?' (di luar target 15–17; periksa ketentuan jurnal).':'.'));}
@@ -240,7 +243,7 @@ export function ArtikelGeminiView({ onBackToHome, onExportComplete, onGeneration
     validateLink6Plan(p);
     for(const sec of p.sections)if(sec.id!=='abstract'&&sec.id!=='biblio')assertNoMisplacedAbstract(sec.items.map(it=>itemText(d,it)).join('\n'),sec.title);
     setEnglishParagraphCount(0);setTranslationModel(undefined);
-    if (!journal) return { word, templateId: '', warnings: [] };
+    if (recoveryLocalOnly || !journal) return { word, templateId: '', warnings: [] };
     const abs = extractAbstractSource(d, p);
     let english: TranslateAbstractResult | undefined;
     if (journal.abstractLanguage !== 'id-only') {
@@ -326,6 +329,7 @@ export function ArtikelGeminiView({ onBackToHome, onExportComplete, onGeneration
     setMsg({ text: 'Membaca seluruh struktur XML DOCX skripsi & memetakan footnote...', type: 'info' });
 
     try {
+      if(recoveryLocalOnly){if(!verifyRecoveryAccess)throw Error('Sesi admin cadangan diperlukan.');await verifyRecoveryAccess();}
       const parsed = await readDocx(file);
       setDoc(parsed);
       setProgress(45);
@@ -581,7 +585,7 @@ export function ArtikelGeminiView({ onBackToHome, onExportComplete, onGeneration
               </small>
             </div>
 
-            <div className="mt-4">
+            {recoveryLocalOnly?<p className="mt-4 text-xs text-amber-200">Mode cadangan lokal: artikel Word standar, tanpa template jurnal atau pengukuran halaman server.</p>:<div className="mt-4">
               <label className="block text-xs font-bold text-slate-300 mb-1.5">Format artikel / template jurnal per fakultas</label>
               <JournalFacultyPicker faculty={journalFaculty} journalId={journalId} dark allowNormal
                 disabled={isAnalyzing || templateBusy || isTidying || isTidyingAll}
@@ -590,6 +594,7 @@ export function ArtikelGeminiView({ onBackToHome, onExportComplete, onGeneration
               {needsEnglishTitle&&<label className="mt-3 block text-sm text-slate-200 font-bold">Judul artikel Bahasa Inggris (wajib)<input value={journalTitleEn} onChange={e=>(setJournalTitleEn(e.target.value),setRequestedDownload(''))} disabled={isAnalyzing||templateBusy} className="mt-1 w-full rounded-lg border border-slate-600 bg-slate-900 p-3 font-normal" placeholder="Terjemahan judul yang sudah diperiksa"/></label>}
               <p className="mt-2 text-xs text-slate-400">{JOURNAL_MASTER_CATALOG.find(t=>t.id===journalId)?.note || (journalFaculty?'Pilih template jurnal terlebih dahulu.':'Format artikel standar tetap tersedia.')}</p>
             </div>
+            }
             {/* Mode Artikel */}
             <div className="mt-4">
               <label className="block text-xs font-bold text-slate-300 mb-1.5">Mode Panjang Artikel</label>

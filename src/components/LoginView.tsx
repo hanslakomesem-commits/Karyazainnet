@@ -224,6 +224,13 @@ export const LoginView: React.FC<LoginViewProps> = ({
             </div>
           )}
 
+          {activeTab === 'login' && (
+            <div className="mb-4 rounded-xl border border-teal-500/30 bg-teal-500/10 p-3">
+              <a href="https://zainnet-nota-recovery.onrender.com/?mode=academic" className="block text-center text-sm font-bold text-teal-200 hover:text-white">Masuk Cadangan Neon (OTP)</a>
+              <p className="mt-1 text-center text-[11px] text-slate-300">Pemeriksaan akun &amp; saldo salinan. Belum untuk membeli modul, top up, atau transaksi.</p>
+            </div>
+          )}
+
           {successMsg && (
             <div className="mb-5 p-3.5 rounded-2xl bg-emerald-500/15 border border-emerald-500/30 text-emerald-300 text-xs sm:text-sm flex items-start gap-2.5 animate-in fade-in">
               <CheckCircle2 className="w-4 h-4 text-emerald-400 shrink-0 mt-0.5" />

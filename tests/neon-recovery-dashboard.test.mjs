@@ -13,3 +13,34 @@ test('rejects session email mismatch and unverified identity',async()=>{await as
 test('rejects invalid JWT and rejected RPC',async()=>{await assert.rejects(createNeonRecovery(async u=>reply(u.endsWith('/get-session')?session:{token:'bad'})).account());await assert.rejects(createNeonRecovery(async u=>u.endsWith('/get-session')?reply(session):u.endsWith('/token')?reply({token:'a.b.c'}):reply({},403)).account());});
 test('never promotes transaction capability, unknown balance is null',()=>{assert.throws(()=>parseAccount({...a,transactions_enabled:true}));assert.throws(()=>parseAccount({...a,account_role:'owner'}));assert.throws(()=>parseAccount({...a,wallet_status:'REVIEW'}));assert.equal(parseAccount({...a,wallet_status:'REVIEW',snapshot_balance:null}).snapshot_balance,null);});
 test('OTP send and logout use cookie auth and no cached tokens',async()=>{const calls=[];const api=createNeonRecovery(async(u,o)=>{calls.push([u,o]);return reply({});});await api.sendOtp(' TEST@example.com ');await api.signOut();assert.deepEqual(JSON.parse(calls[0][1].body),{email:'test@example.com',type:'sign-in'});assert.ok(calls.every(c=>c[1].credentials==='include'&&c[1].cache==='no-store'));});
+
+test('temporary database failure retries fresh verified session, no cached identity',async()=>{
+ let rpc=0,tokens=0,sessions=0;
+ const api=createNeonRecovery(async(u)=>{
+  if(u.endsWith('/get-session')){sessions++;return reply(session);}
+  if(u.endsWith('/token')){tokens++;return reply({token:'aaa.bbb.ccc'});}
+  rpc++;return rpc===1?reply({},503):reply(a);
+ },async()=>{});
+ assert.equal((await api.account('test@example.com')).account_role,'admin');
+ assert.deepEqual([sessions,tokens,rpc],[2,2,2]);
+});
+test('401 refresh is bounded; 403 stays denied and never returns cached identity',async()=>{
+ for(const status of [401,403]){
+  let rpc=0;const api=createNeonRecovery(async(u)=>u.endsWith('/get-session')?reply(session):u.endsWith('/token')?reply({token:'aaa.bbb.ccc'}):(rpc++,reply({},status)),async()=>{});
+  await assert.rejects(api.account(),new RegExp('HTTP '+status));
+  assert.equal(rpc,status===401?2:1);
+ }
+});
+test('network errors retry once, OTP sending never automatically retried',async()=>{
+ let calls=0;const api=createNeonRecovery(async()=>{calls++;throw Error('network');},async()=>{});
+ await assert.rejects(api.account(),/Koneksi Neon/);assert.equal(calls,2);
+ await assert.rejects(api.sendOtp('test@example.com'));assert.equal(calls,3);
+});
+test('retry never accepts an account switched in another tab',async()=>{
+ let count=0;const api=createNeonRecovery(async(u)=>{
+ if(u.endsWith('/get-session'))return reply(++count===1?session:{user:{email:'other@example.com',emailVerified:true}});
+ if(u.endsWith('/token'))return reply({token:'aaa.bbb.ccc'});
+ return reply({},503);
+ },async()=>{});
+ await assert.rejects(api.account('test@example.com'),/Email sesi berbeda/);
+});

@@ -6,22 +6,43 @@ export function parseAccount(v){
  !(v.wallet_status==='MATCHED'?Number.isSafeInteger(v.snapshot_balance)&&v.snapshot_balance>=0:v.snapshot_balance===null))throw Error('Status cadangan tidak valid.');
  return {account_role:v.account_role,wallet_status:v.wallet_status,snapshot_balance:v.snapshot_balance,captured_at:typeof v.captured_at==='string'?v.captured_at:null,transactions_enabled:false};
 }
-export function createNeonRecovery(request=fetch){
+class RecoveryError extends Error {
+ constructor(message,status=0,retry=false){super(message);this.status=status;this.retry=retry;}
+}
+const transient=status=>status===408||status===425||status===429||status>=500;
+export function createNeonRecovery(request=fetch,delay=ms=>new Promise(resolve=>setTimeout(resolve,ms))){
+ const call=async(url,options)=>{
+  try{return await request(url,options);}
+  catch{throw new RecoveryError('Koneksi Neon terputus atau izin domain ditolak. Periksa jaringan.',0,true);}
+ };
+
  const auth=async(path,body)=>{
-  const res=await request(AUTH+path,{method:body===undefined?'GET':'POST',credentials:'include',cache:'no-store',redirect:'error',headers:body===undefined?{Accept:'application/json'}:{Accept:'application/json','Content-Type':'application/json'},...(body===undefined?{}:{body:JSON.stringify(body)}),signal:AbortSignal.timeout(15000)});
-  if(!res.ok)throw Error('Neon Auth tidak tersedia atau sesi ditolak. HTTP '+res.status);
+  const res=await call(AUTH+path,{method:body===undefined?'GET':'POST',credentials:'include',cache:'no-store',redirect:'error',headers:body===undefined?{Accept:'application/json'}:{Accept:'application/json','Content-Type':'application/json'},...(body===undefined?{}:{body:JSON.stringify(body)}),signal:AbortSignal.timeout(15000)});
+  if(!res.ok)throw new RecoveryError('Neon Auth: '+(res.status===401||res.status===403?'Sesi ditolak; masuk ulang jika diperlukan.':'Layanan belum tersedia.')+' (HTTP '+res.status+')',res.status,transient(res.status));
   return res.json();
  };
- const account=async(expectedEmail)=>{
+ const readAccount=async(expectedEmail)=>{
   const session=await auth('/get-session');
   if(!session?.user?.email||session.user.emailVerified!==true)throw Error('Sesi Neon belum terverifikasi.');
   const email=String(session.user.email).trim().toLowerCase();
   if(expectedEmail&&email!==expectedEmail.trim().toLowerCase())throw Error('Email sesi berbeda. Keluar terlebih dahulu.');
   const jwt=(await auth('/token'))?.token;
   if(typeof jwt!=='string'||jwt.length>8192||!/^[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+$/.test(jwt))throw Error('Token Neon tidak tersedia.');
-  const res=await request(DATA+'/rpc/academic_account_status',{method:'POST',headers:{Authorization:'Bearer '+jwt,'Content-Profile':'nota_recovery','Content-Type':'application/json',Accept:'application/json'},body:'{}',credentials:'omit',cache:'no-store',redirect:'error',signal:AbortSignal.timeout(15000)});
-  if(!res.ok)throw Error('Akun belum terverifikasi pada database cadangan.');
+  const res=await call(DATA+'/rpc/academic_account_status',{method:'POST',headers:{Authorization:'Bearer '+jwt,'Content-Profile':'nota_recovery','Content-Type':'application/json',Accept:'application/json'},body:'{}',credentials:'omit',cache:'no-store',redirect:'error',signal:AbortSignal.timeout(15000)});
+  if(!res.ok){
+   const status=res.status;
+   if(status===403)throw new RecoveryError('Akses akun ditolak oleh database Neon (HTTP 403). Hubungi admin.',status,false);
+   if(status===401)throw new RecoveryError('Token Neon ditolak (HTTP 401). Jika tetap gagal, masuk ulang melalui OTP.',status,true);
+   if(transient(status))throw new RecoveryError('Database Neon sementara belum merespons (HTTP '+status+'). Coba lagi tanpa mengunggah ulang.',status,true);
+   throw new RecoveryError('Verifikasi database Neon gagal (HTTP '+status+'). Hubungi admin.',status,false);
+  }
   return {...parseAccount(await res.json()),email};
+ };
+ const account=async(expectedEmail)=>{
+  for(let attempt=0;attempt<2;attempt++){
+   try{return await readAccount(expectedEmail);}
+   catch(e){if(!e?.retry||attempt===1)throw e;await delay(750);}
+  }
  };
  return {
   sendOtp:email=>auth('/email-otp/send-verification-otp',{email:email.trim().toLowerCase(),type:'sign-in'}),

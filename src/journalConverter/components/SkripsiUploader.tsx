@@ -19,6 +19,7 @@ import { detectResearchMethodology, MethodologyDetectionResult } from '../utils/
 
 interface SkripsiUploaderProps {
   outputMode:ArticleOutputMode;
+  recoveryLocalOnly?: boolean;
   onProgramChange?:(value:{prodi:string;coverProdi:string;hasSource:boolean;confirmed:boolean;articleCover:boolean})=>void;
   templateBlock?:string;
   templateSummary?:string;
@@ -335,6 +336,7 @@ function cleanAndFormatAuthorName(str: string): string {
 export const SkripsiUploader: React.FC<SkripsiUploaderProps> = ({
   onSubmit,
   outputMode,
+  recoveryLocalOnly=false,
   onProgramChange,templateBlock,templateSummary,
   isLoading,
   generationStatus,
@@ -415,6 +417,7 @@ export const SkripsiUploader: React.FC<SkripsiUploaderProps> = ({
 
   // Extraction is read-only: retry only transient network/server failures.
   const extractViaServer=async(fileToUpload:File):Promise<{extractedText:string;detectedMetadata?:any}>=>{
+    if(recoveryLocalOnly)throw Error('Dokumen tidak dapat dibaca secara lokal. Pilih Word DOCX asli yang valid.');
     let lastError:Error=new Error('Server belum merespons.');
     for(let attempt=1;attempt<=3;attempt++){
       setUploadStageMessage('Membaca skripsi di server'+(attempt>1?' — percobaan '+attempt+'/3':'')+'...');
@@ -447,6 +450,7 @@ export const SkripsiUploader: React.FC<SkripsiUploaderProps> = ({
     const file = e.target.files?.[0];
     if (!file || uploadingFile || pdfChecking || isLoading || signedBusy) return;
     e.target.value='';
+    if(recoveryLocalOnly&&!/\.docx$/i.test(file.name)){setUploadError('Mode Neon lokal hanya menerima Word .docx asli.');return;}
     if(showOriginalPdf&&!/\.docx$/i.test(file.name)){setUploadError('Pilih Word skripsi asli (.docx) pada kolom Word.');return;}
     if(selectedFile){setOriginalPdf(null);setOriginalPdfPages(0);setPdfUploadError('');resetSignedPages();}
     setProgramConfirmed(false);setRawText('');setSourceFootnotes({});
@@ -717,7 +721,7 @@ export const SkripsiUploader: React.FC<SkripsiUploaderProps> = ({
             <div className="border-2 border-dashed border-slate-200 hover:border-blue-500 rounded-2xl p-8 sm:p-10 text-center bg-slate-50/50 hover:bg-blue-50/30 transition-all duration-200 cursor-pointer relative group">
               <input
                 type="file"
-                accept={showOriginalPdf?'.docx,application/vnd.openxmlformats-officedocument.wordprocessingml.document':'.pdf,.docx,.txt'}
+                accept={recoveryLocalOnly?'.docx':showOriginalPdf?'.docx,application/vnd.openxmlformats-officedocument.wordprocessingml.document':'.pdf,.docx,.txt'}
                 onChange={handleFileChange}
                 disabled={uploadingFile||pdfChecking||isLoading||signedBusy}
                 className="absolute inset-0 w-full h-full opacity-0 cursor-pointer z-10"

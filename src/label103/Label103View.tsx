@@ -21,10 +21,11 @@ import {
 import { FileText, Printer, HelpCircle } from 'lucide-react';
 
 interface Label103ViewProps {
+  recoveryManualOnly?: boolean;
   onExportComplete?: (fileName: string) => void | Promise<void>;
 }
 
-export const Label103View: React.FC<Label103ViewProps> = ({ onExportComplete }) => {
+export const Label103View: React.FC<Label103ViewProps> = ({ onExportComplete,recoveryManualOnly=false }) => {
   const [rawInput, setRawInput] = useState<string>(SAMPLE_GUEST_NAMES);
   const [settings, setSettings] = useState<FormatSettings>(DEFAULT_SETTINGS);
   const [activeTab, setActiveTab] = useState<'markdown' | 'preview'>('markdown');
@@ -151,6 +152,7 @@ export const Label103View: React.FC<Label103ViewProps> = ({ onExportComplete }) 
 
         {/* Input Panel */}
         <InputPanel
+          recoveryManualOnly={recoveryManualOnly}
           rawInput={rawInput}
           onInputChange={setRawInput}
           settings={settings}
@@ -160,8 +162,8 @@ export const Label103View: React.FC<Label103ViewProps> = ({ onExportComplete }) 
           totalDuplicates={totalDuplicates}
           duplicateNames={duplicateNames}
           emptySlotsLastSheet={emptySlotsLastSheet}
-          onOpenPhotoModal={() => setIsPhotoModalOpen(true)}
-          onOpenWordFilterModal={() => setIsWordFilterOpen(true)}
+          onOpenPhotoModal={() => {if(!recoveryManualOnly)setIsPhotoModalOpen(true);}}
+          onOpenWordFilterModal={() => {if(!recoveryManualOnly)setIsWordFilterOpen(true);}}
           onPhotoNamesDetected={handleApplyImportedNames}
         />
 
@@ -244,14 +246,14 @@ export const Label103View: React.FC<Label103ViewProps> = ({ onExportComplete }) 
 
       {/* Photo OCR Modal (Pen Handwritten Notebook) */}
       <PhotoUploadModal
-        isOpen={isPhotoModalOpen}
+        isOpen={!recoveryManualOnly&&isPhotoModalOpen}
         onClose={() => setIsPhotoModalOpen(false)}
         onApplyNames={handleApplyImportedNames}
       />
 
       {/* Word Document / Raw Text Filter Modal */}
       <WordFilterModal
-        isOpen={isWordFilterOpen}
+        isOpen={!recoveryManualOnly&&isWordFilterOpen}
         onClose={() => setIsWordFilterOpen(false)}
         onApplyNames={handleApplyImportedNames}
       />

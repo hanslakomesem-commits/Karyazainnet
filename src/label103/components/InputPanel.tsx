@@ -6,6 +6,7 @@ import { IntegratedPhotoDropzone } from './IntegratedPhotoDropzone';
 
 interface InputPanelProps {
   rawInput: string;
+  recoveryManualOnly?: boolean;
   onInputChange: (val: string) => void;
   settings: FormatSettings;
   onSettingsChange: (newSettings: FormatSettings) => void;
@@ -21,6 +22,7 @@ interface InputPanelProps {
 
 export const InputPanel: React.FC<InputPanelProps> = ({
   rawInput,
+  recoveryManualOnly=false,
   onInputChange,
   settings,
   onSettingsChange,
@@ -68,7 +70,7 @@ export const InputPanel: React.FC<InputPanelProps> = ({
 
         <div className="flex flex-wrap items-center gap-2">
           {/* Scan Photo Button */}
-          <button
+          {!recoveryManualOnly&&<><button
             type="button"
             onClick={onOpenPhotoModal}
             title="Foto buku catatan tulisan tangan pulpen tanpa koma"
@@ -87,7 +89,7 @@ export const InputPanel: React.FC<InputPanelProps> = ({
           >
             <FileText className="w-3.5 h-3.5 text-slate-600" />
             <span>Saring dari Word</span>
-          </button>
+          </button></>}
 
           <button
             type="button"
@@ -112,10 +114,10 @@ export const InputPanel: React.FC<InputPanelProps> = ({
       </div>
 
       {/* Area Upload & Scan Foto Buku Catatan Pulpen */}
-      <IntegratedPhotoDropzone
+      {!recoveryManualOnly&&<IntegratedPhotoDropzone
         onNamesDetected={onPhotoNamesDetected}
         currentNameCount={totalGuests}
-      />
+      />}
 
       {/* Textarea Kotak Nama */}
       <div className="relative">

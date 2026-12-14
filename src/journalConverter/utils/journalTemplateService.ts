@@ -128,7 +128,7 @@ async function cleanPublicationMetadata(blob:Blob,journalId:string,hasEmail:bool
 }
 /** Output is saved by LibreOffice, not a browser-only OOXML draft. */
 export async function buildTemplateArticleWord(
-  article: JournalArticle, templateId: string, titleEn = '',
+  article: JournalArticle, templateId: string, titleEn = '', options: {localOnly?:boolean} = {},
 ): Promise<TemplateBuildResult> {
   const journal=findJournalMaster(templateId);
   if(!journal)throw Error('Jurnal tidak dikenal.');
@@ -139,7 +139,7 @@ export async function buildTemplateArticleWord(
     abstractEn: article.abstract.abstrakEnglish || '', keywordsId: (article.abstract.keywordsIndo || []).join(', '),
     keywordsEn: (article.abstract.keywordsEnglish || []).join(', '),
     qcLink7:'1',abstractEnglishFallback:article.abstractEnglishFallback?'1':'0',
-  });
+  }, options);
   const quality:string[]=[];
   if(journal.requiresEnglishTitle&&!titleEn.trim())quality.push('Judul Bahasa Inggris belum tersedia. Draf menggunakan judul asli; lengkapi terjemahan sebelum publikasi.');
   try{const clean=await cleanPublicationMetadata(result.blob,templateId,!!article.metadata.email?.trim());result.blob=clean.blob;if(clean.count)result.warnings.push(clean.count+' metadata contoh penerbitan dihapus; DOI dan edisi ditetapkan editor jurnal.');}catch(error){collectQualityIssue(quality,()=>{throw error;},'Metadata template: ');}
@@ -185,11 +185,12 @@ export async function buildTemplateArticleWord(
   return result;
 }
 
-export async function applyJournalMasterToWord(word: Blob, templateId: string, metadata: Record<string,string>): Promise<TemplateBuildResult> {
+export async function applyJournalMasterToWord(word: Blob, templateId: string, metadata: Record<string,string>, options: {localOnly?:boolean} = {}): Promise<TemplateBuildResult> {
   const selected = findJournalMaster(templateId);
   if (!selected) throw new Error('Pilih jurnal yang tersedia terlebih dahulu.');
   const templateOnly=metadata.templateOnly==='1';
-  if(selected.bundleEntry)await verifyAdditionalJournalsReady();
+  if(options.localOnly&&templateOnly)throw Error('Mode penyuntingan template saja memerlukan server normalisasi.');
+  if(selected.bundleEntry&&!options.localOnly)await verifyAdditionalJournalsReady();
   const [master, rulesResp, engine] = await Promise.all([
     selected.bundleEntry ? loadAdditionalJournalMasters().then(zip=>zip.file(selected.bundleEntry!)!.async('arraybuffer')) : loadFile(assetUrl(selected.docx+'?v='+TEMPLATE_ENGINE_VERSION)),
     fetch(assetUrl('rules.json?v='+TEMPLATE_ENGINE_VERSION),{cache:'no-store'}), loadEngine(),
@@ -200,6 +201,7 @@ export async function applyJournalMasterToWord(word: Blob, templateId: string, m
   if (!rule) throw new Error('Aturan jurnal terpilih tidak ditemukan.');
   assertTemplateAbstractPolicy(selected.abstractLanguage||'bilingual',rule);
   const fields:Record<string,string>=templateOnly?{...metadata,...(!metadata.abstractEn?.trim()?{omitEnglishAbstract:'1'}:{})}:abstractExportFields(selected.abstractLanguage||'bilingual',metadata);
+  if(options.localOnly&&(!metadata.abstractEn?.trim()||metadata.abstractEnglishFallback==='1')){fields.abstractEn='';fields.keywordsEn='';fields.omitEnglishAbstract='1';}
   const missingEnglish=selected.abstractLanguage!=='id-only'&&(fields.omitEnglishAbstract==='1'||fields.abstractEnglishFallback==='1'||!fields.keywordsEn?.trim());
   const interim = await engine.build(await word.arrayBuffer(), master, {...rule,...(metadata.qcLink7==='1'?{qcLink7:true}:{})}, {...fields, phone:'', doi:'', volume:'', issue:'', publicationDate:'', received:'', revised:'', accepted:'', published:''});
   if (!interim.blob || interim.blob.size < 1000) throw new Error('Mesin template menghasilkan file kosong.');
@@ -209,6 +211,7 @@ export async function applyJournalMasterToWord(word: Blob, templateId: string, m
   // LibreOffice is a secondary normalizer. If it is unavailable, preserve the
   // already-composed master DOCX instead of silently replacing it with standard Word.
   let saved=interim.blob;
+  if(options.localOnly){warnings.push('Master jurnal diterapkan secara lokal; normalisasi LibreOffice dan jumlah halaman belum diverifikasi.');if(missingEnglish)warnings.push('Abstract Inggris belum tersedia; tidak diisi dengan terjemahan rekaan.');return {blob:saved,warnings,templateApplied:true};}
   try{
     if(templateOnly){
       const cleaned=await cleanPublicationMetadata(interim.blob,templateId,!!metadata.email?.trim());

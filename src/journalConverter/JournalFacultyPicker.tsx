@@ -1,5 +1,5 @@
 import React, {useState} from 'react';
-import {verifyAdditionalJournalsReady} from './utils/journalTemplateService';
+import {verifyAdditionalJournalsReady,loadAdditionalJournalMasters} from './utils/journalTemplateService';
 import { JOURNAL_FACULTY_GROUPS, findJournalMaster } from './data/journalTemplatesCatalog';
 
 interface Props {
@@ -10,10 +10,11 @@ interface Props {
   disabled?: boolean;
   dark?: boolean;
   allowNormal?: boolean;
+  localOnly?: boolean;
 }
 
 /** Two-stage selection: no program or journal is displayed before a faculty is chosen. */
-export function JournalFacultyPicker({faculty,journalId,onFaculty,onJournal,disabled=false,dark=false,allowNormal=false}:Props) {
+export function JournalFacultyPicker({faculty,journalId,onFaculty,onJournal,disabled=false,dark=false,allowNormal=false,localOnly=false}:Props) {
   const [checking,setChecking]=useState(false);
   const [readyError,setReadyError]=useState('');
   const chooseJournal=async(id:string)=>{
@@ -22,7 +23,7 @@ export function JournalFacultyPicker({faculty,journalId,onFaculty,onJournal,disa
     setReadyError('');
     if(!master.bundleEntry){onJournal(id);return;}
     setChecking(true);
-    try{await verifyAdditionalJournalsReady();onJournal(id);}
+    try{if(localOnly)await loadAdditionalJournalMasters();else await verifyAdditionalJournalsReady();onJournal(id);}
     catch(e:any){setReadyError(e?.message||'Master belum siap. Silakan coba lagi.');}
     finally{setChecking(false);}
   };
@@ -43,7 +44,7 @@ export function JournalFacultyPicker({faculty,journalId,onFaculty,onJournal,disa
         <button type="button" disabled={disabled||checking} onClick={()=>onFaculty('')} className={'text-sm font-semibold underline '+(dark?'text-sky-300':'text-blue-700')}>← Kembali ke pilihan fakultas</button>
         <h3 className={'font-bold text-base '+(dark?'text-white':'text-slate-900')}>{group.label}</h3>
         <p className={'text-xs '+muted}>Pilih template sesuai program studi Anda.</p>
-        {checking&&<p role="status" className={'text-sm '+muted}>Memeriksa paket master dan server...</p>}
+        {checking&&<p role="status" className={'text-sm '+muted}>{localOnly?'Memeriksa paket master lokal...':'Memeriksa paket master dan server...'}</p>}
         {readyError&&<p role="alert" className="rounded-lg border border-amber-400 bg-amber-50 p-3 text-sm text-amber-900">{readyError} Pembuatan artikel belum dimulai.</p>}
         <div className="space-y-2">
           {group.entries.map(entry=>{

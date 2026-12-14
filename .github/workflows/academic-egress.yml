@@ -1,0 +1,30 @@
+name: Academic egress regression
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'src/storage/**'
+      - 'src/components/AdminResellerPurchaseNotifications.tsx'
+      - 'src/App.tsx'
+      - 'tests/academic-egress.test.ts'
+      - '.github/workflows/academic-egress.yml'
+  pull_request:
+    paths:
+      - 'src/storage/**'
+      - 'src/components/AdminResellerPurchaseNotifications.tsx'
+      - 'src/App.tsx'
+      - 'tests/academic-egress.test.ts'
+      - '.github/workflows/academic-egress.yml'
+permissions:
+  contents: read
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: npm ci --no-audit --no-fund
+      - run: node --import tsx --test tests/academic-egress.test.ts

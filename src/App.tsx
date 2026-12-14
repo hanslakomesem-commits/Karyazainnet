@@ -448,7 +448,7 @@ function AcademicHubMainApp({ onNavigateToPath, initialToolId }: { onNavigateToP
 
   // Realtime subscription for global transactions (for Admin verification & real-time badge count)
   useEffect(() => {
-    if (userRole !== 'admin') return;
+    if (userRole !== 'admin' || !user?.uid || user.uid!==verifiedAdminUid) {setAllPurchasesForAdmin([]);return;}
     try {
       const trxCol = collection(db, 'transactions');
       const unsubscribeTrx = onSnapshot(trxCol, (snapshot) => {
@@ -466,7 +466,7 @@ function AcademicHubMainApp({ onNavigateToPath, initialToolId }: { onNavigateToP
     } catch (e) {
       console.warn('Error establishing transactions snapshot:', e);
     }
-  }, [userRole]);
+  }, [userRole,user?.uid,verifiedAdminUid]);
 
   // Web Traffic Tracking & Live Today's Traffic Listener (Page Views & User Views per Day)
   useEffect(() => {
@@ -759,7 +759,12 @@ function AcademicHubMainApp({ onNavigateToPath, initialToolId }: { onNavigateToP
 
     window.addEventListener('popstate', handlePopState);
 
+    let lastHydratedIdentity: string|undefined;
     const unsubscribe = onAuthStateChanged(auth, async (currentUser) => {
+      // Token refresh / repeated SIGNED_IN events for the same identity must not reload all data.
+      const identity=currentUser?JSON.stringify([currentUser.uid,currentUser.email,currentUser.displayName,currentUser.photoURL,(currentUser as any).role]):'signed-out';
+      if(identity===lastHydratedIdentity)return;
+      lastHydratedIdentity=identity;
       // ZAINNET_SUPABASE_ADMIN_AUTH_V1: trust only Supabase Auth's app_metadata claim.
       const validAdmin = !!currentUser && !!currentUser.uid &&
         currentUser.email?.trim().toLowerCase() === 'hanslakomesem@gmail.com' &&
@@ -929,21 +934,7 @@ function AcademicHubMainApp({ onNavigateToPath, initialToolId }: { onNavigateToP
           purchList.sort((a, b) => b.purchasedAt - a.purchasedAt);
           setPurchases(purchList);
 
-          // Load all global transactions if admin
-          try {
-            const allTrxCol = collection(db, 'transactions');
-            const allTrxSnap = await getDocs(allTrxCol);
-            const globalPurchList: UserPurchase[] = [];
-            allTrxSnap.forEach((d) => {
-              globalPurchList.push(d.data() as UserPurchase);
-            });
-            if (globalPurchList.length > 0) {
-              globalPurchList.sort((a, b) => b.purchasedAt - a.purchasedAt);
-              setAllPurchasesForAdmin(globalPurchList);
-            }
-          } catch (e) {
-            console.warn('Could not load global transactions:', e);
-          }
+          // Global transactions are loaded only by the verified-admin subscription above.
         } catch (err) {
           console.warn('Could not sync data from Firestore:', err);
           // Fallback to local storage
@@ -1782,6 +1773,7 @@ function AcademicHubMainApp({ onNavigateToPath, initialToolId }: { onNavigateToP
 
   // Re-fetch all global transactions for admin analytics
   const handleRefreshAdminAnalytics = async () => {
+    if(userRole!=='admin'||!user?.uid||user.uid!==verifiedAdminUid)return;
     try {
       const allTrxCol = collection(db, 'transactions');
       const allTrxSnap = await getDocs(allTrxCol);
@@ -1789,10 +1781,8 @@ function AcademicHubMainApp({ onNavigateToPath, initialToolId }: { onNavigateToP
       allTrxSnap.forEach((d) => {
         globalPurchList.push(d.data() as UserPurchase);
       });
-      if (globalPurchList.length > 0) {
-        globalPurchList.sort((a, b) => b.purchasedAt - a.purchasedAt);
-        setAllPurchasesForAdmin(globalPurchList);
-      }
+      globalPurchList.sort((a, b) => b.purchasedAt - a.purchasedAt);
+      setAllPurchasesForAdmin(globalPurchList);
     } catch (e) {
       console.warn('Could not refresh global transactions:', e);
     }

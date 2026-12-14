@@ -165,7 +165,7 @@ export function makeGeminiKeyManager({mode='managed',keys=()=>configuredGeminiKe
 const manager=makeGeminiKeyManager({mode:geminiConnectionMode(),keys:()=>selectedGeminiKeys()});
 // Production uses one Oregon connection for every managed caller. Diagnostics
 // still test original Singapore slots; never rotate regions/keys after a quota rejection.
-export const createManagedGemini=options=>({models:{generateContent:params=>generateThroughOregon({...params,config:{...params.config,httpOptions:{...options?.httpOptions,...params.config?.httpOptions}}})}});
+export const createManagedGemini=options=>process.env.ZAIN_LINK7_TEST_ONLY==='1'?manager.create(options):({models:{generateContent:params=>generateThroughOregon({...params,config:{...params.config,httpOptions:{...options?.httpOptions,...params.config?.httpOptions}}})}});
 export const getGeminiManagerStatus=()=>manager.status();
 
 export const getGeminiHealth=()=>manager.health();

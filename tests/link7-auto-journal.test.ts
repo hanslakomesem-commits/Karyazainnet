@@ -27,7 +27,7 @@ test('UI selects before generation and blocks missing masters, preserving manual
  const uploader=readFileSync(new URL('../src/journalConverter/components/SkripsiUploader.tsx',import.meta.url),'utf8');
  assert.match(app,/setSelectedJournalId\(autoJournalId\)/);assert.match(app,/if\(templateBlock\)\{setErrorMsg/);assert.match(app,/verifyAdditionalJournalsReady\(\)/);
  assert.match(app,/Pilih manual/);assert.match(app,/onProgramChange=\{setProgramEvidence\}/);
- assert.match(uploader,/readCoverProgram\(extractedText\)/);assert.match(uploader,/disabled=\{isLoading \|\| uploadingFile \|\| !!templateBlock\}/);
+ assert.match(uploader,/readCoverProgram\(extractedText\)/);assert.match(uploader,/disabled=\{isLoading \|\| uploadingFile \|\| pdfChecking \|\| !!templateBlock \|\| \(showOriginalPdf/);assert.match(uploader,/if\(templateBlock\)\{setUploadError\(templateBlock\);return;\}/);
  assert.match(app,/articleOutputPlan\(outputMode,includeCover\)/);
 });
 

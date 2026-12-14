@@ -220,7 +220,7 @@ export const LoginView: React.FC<LoginViewProps> = ({
           {error && (
             <div className="mb-5 p-3.5 rounded-2xl bg-red-500/15 border border-red-500/30 text-red-300 text-xs sm:text-sm flex items-start gap-2.5 animate-in fade-in">
               <AlertCircle className="w-4 h-4 text-red-400 shrink-0 mt-0.5" />
-              <div className="flex-1 font-medium">{error}</div>
+              <div className="flex-1 font-medium">{/exceed_egress_quota/i.test(error)?<><p>Login ZAIN.NET sementara tidak tersedia karena kuota transfer Supabase habis. Ini bukan kesalahan email atau kata sandi Anda.</p><p className="mt-2">Saldo dan transaksi akademik belum dialihkan ke Neon. Jangan melakukan pembayaran ulang.</p><a href="https://zainnet-nota-recovery.onrender.com/" target="_blank" rel="noopener noreferrer" className="block mt-3 rounded-lg border border-teal-400/40 bg-teal-500/10 px-3 py-2 text-teal-200 font-bold">Buka Nota Jilid Cadangan (khusus admin)</a><p className="mt-1 text-xs">Hanya salinan nota dan pencatatan pesanan darurat; bukan login utama.</p></>:error}</div>
             </div>
           )}
 

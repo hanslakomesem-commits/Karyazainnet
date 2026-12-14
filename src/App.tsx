@@ -2720,6 +2720,7 @@ export default function App() {
       return (
         <IframeLockedPageView 
           title="Nota Jilid & Kasir Digital"
+          notaRecovery={true}
           onBackToHome={() => {
             window.history.pushState(null, '', '/');
             setCurrentPath('');

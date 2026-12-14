@@ -15,6 +15,7 @@ if (!process.env.VITE_SUPABASE_URL || process.env.VITE_SUPABASE_URL.includes('ku
 if (!process.env.SUPABASE_ANON_KEY) process.env.SUPABASE_ANON_KEY = CANONICAL_SUPABASE_KEY;
 if (!process.env.VITE_SUPABASE_ANON_KEY) process.env.VITE_SUPABASE_ANON_KEY = CANONICAL_SUPABASE_KEY;
 import express from 'express';
+import {verifyRecoveryIdentity, RecoveryIdentityError} from './server/neon/academicIdentity';
 import path from 'path';
 import fs from 'fs';
 import crypto from 'crypto';
@@ -147,6 +148,21 @@ app.use((req, res, next) => {
 });
 
 app.use('/api/admin/gemini-health',geminiHealthRouter);
+
+// V4.2 staging only: this endpoint never establishes a production session.
+app.post('/api/neon/recovery/identity', async (req,res) => {
+  res.setHeader('Cache-Control','no-store');
+  if (process.env.NEON_ACADEMIC_IDENTITY_ENABLED !== 'true')
+    return res.status(503).json({error:'NEON_RECOVERY_DISABLED'});
+  const match = /^Bearer ([A-Za-z0-9_.-]+)$/.exec(req.get('Authorization') || '');
+  if (!match) return res.status(401).json({error:'NEON_RECOVERY_UNAUTHORIZED'});
+  try {
+    return res.json(await verifyRecoveryIdentity(match[1], process.env.NEON_ACADEMIC_DATA_API_URL || ''));
+  } catch(e) {
+    const status = e instanceof RecoveryIdentityError ? e.status : 503;
+    return res.status(status).json({error:status===401?'NEON_RECOVERY_UNAUTHORIZED':'NEON_RECOVERY_UNAVAILABLE'});
+  }
+});
 
 app.get('/api/health', (_req, res) => {
   res.status(200).json({ status: 'ok', time: Date.now() });

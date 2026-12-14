@@ -226,7 +226,7 @@ export const LoginView: React.FC<LoginViewProps> = ({
 
           {activeTab === 'login' && (
             <div className="mb-4 rounded-xl border border-teal-500/30 bg-teal-500/10 p-3">
-              <a href="https://zainnet-nota-recovery.onrender.com/?mode=academic" className="block text-center text-sm font-bold text-teal-200 hover:text-white">Masuk Cadangan Neon (OTP)</a>
+              <a href={`${import.meta.env.BASE_URL}?neon_recovery=1`} className="block text-center text-sm font-bold text-teal-200 hover:text-white">Masuk Cadangan Neon (OTP)</a>
               <p className="mt-1 text-center text-[11px] text-slate-300">Pemeriksaan akun &amp; saldo salinan. Belum untuk membeli modul, top up, atau transaksi.</p>
             </div>
           )}

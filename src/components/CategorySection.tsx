@@ -24,6 +24,7 @@ import { calculateEffectivePrice } from '../data/toolsData';
 
 interface CategorySectionProps {
   category: ToolCategory;
+  recoveryReadOnly?: boolean;
   isOpen: boolean;
   onToggle: (id: number) => void;
   favorites: Set<string>;
@@ -78,6 +79,7 @@ const getCategoryIcon = (id: number) => {
 
 export const CategorySection: React.FC<CategorySectionProps> = ({
   category,
+  recoveryReadOnly = false,
   isOpen,
   onToggle,
   favorites,
@@ -100,7 +102,7 @@ export const CategorySection: React.FC<CategorySectionProps> = ({
 }) => {
   const isAdmin = userRole === 'admin';
   const isReseller = userRole === 'reseller';
-  const directArticle = isReseller && category.id === 1;
+  const directArticle = !recoveryReadOnly && isReseller && category.id === 1;
   const effectivePackagePrice = calculateEffectivePrice(category.packagePriceRp, userRole, discountPercentage);
   const totalCategoryTrials = isReseller && getResellerTrialRemaining
     ? category.tools.reduce((sum, t) => sum + getResellerTrialRemaining(t.id), 0)
@@ -187,7 +189,7 @@ export const CategorySection: React.FC<CategorySectionProps> = ({
       >
         {/* List of tools in this category */}
         <div className="flex flex-col gap-2.5">
-          {category.tools.map((tool) => {
+          {recoveryReadOnly ? category.tools.map(tool => <div key={tool.id} className="rounded-xl border border-slate-200 bg-white p-3 text-slate-800"><strong className="text-sm">{tool.title}</strong><p className="text-xs text-slate-500 mt-1">Belum aktif melalui Neon</p></div>) : category.tools.map((tool) => {
             const quota = getToolQuota(tool);
             const resellerTrialRemaining = getResellerTrialRemaining ? getResellerTrialRemaining(tool.id) : 0;
             const isUnlocked = isAdmin || quota > 0 || (isReseller && resellerTrialRemaining > 0);

@@ -1,0 +1,19 @@
+name: Neon V4.2 dashboard safety checks
+on:
+  push:
+    branches: [neon-v42-dashboard]
+  pull_request:
+    branches: [main]
+permissions:
+  contents: read
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: node --test tests/neon-recovery-dashboard.test.mjs
+      - run: npm install --no-audit --no-fund
+      - run: npm run build

@@ -1204,6 +1204,10 @@ Kembalikan JSON hanya {"kesimpulan":"..."}.
 // This server check cannot be bypassed by editing localStorage or the Buka Lagi button.
 const authorizeJournal7 = async (req: express.Request, res: express.Response, next: express.NextFunction) => {
   const token = (req.get('Authorization') || '').match(/^Bearer\s+(.+)$/i)?.[1];
+  // Export branch only. Never deploy this test server as production.
+  if(process.env.ZAIN_LINK7_TEST_ONLY==='1'){
+    return token&&token===process.env.ZAIN_LINK7_TEST_TOKEN?next():res.status(401).json({error:'Sesi uji tidak valid.'});
+  }
   if (!token) return res.status(401).json({ error: 'Login Supabase diperlukan untuk menggunakan Generator Artikel Link 7.' });
   const url = process.env.SUPABASE_URL || process.env.VITE_SUPABASE_URL || 'https://pxseiytikiulxincoolh.supabase.co';
   const key = process.env.SUPABASE_ANON_KEY || process.env.VITE_SUPABASE_ANON_KEY || 'sb_publishable_KA2AwEzwuepbHm2yu95IkA_eUBb2sXK';

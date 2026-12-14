@@ -6,7 +6,8 @@ import {
   RotateCw, 
   Maximize2, 
   Minimize2, 
-  Home
+  Home,
+  DatabaseBackup
 } from 'lucide-react';
 
 interface NotaJilidViewProps {
@@ -69,6 +70,13 @@ export const NotaJilidView: React.FC<NotaJilidViewProps> = ({ onBackToHome }) =>
     >
       {/* Discreet floating action controls without revealing external domain/iframe branding */}
       <div className="absolute top-3 right-3 z-30 flex items-center gap-1.5 pointer-events-auto">
+        <a href="https://zainnet-nota-recovery.onrender.com/" target="_blank" rel="noopener noreferrer"
+          title="Cadangan admin Neon — hanya baca, bukan transaksi"
+          aria-label="Buka cadangan admin Neon hanya baca"
+          className="h-8 px-2 rounded-full bg-slate-900/90 hover:bg-slate-800 text-teal-200 border border-white/10 shadow-lg flex items-center gap-1 text-xs font-semibold">
+          <DatabaseBackup className="w-3.5 h-3.5" />
+          <span>Cadangan admin</span>
+        </a>
         <button
           onClick={handleReload}
           title="Segarkan halaman"

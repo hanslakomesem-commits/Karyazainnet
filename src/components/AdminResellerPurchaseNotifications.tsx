@@ -1,6 +1,7 @@
 import React,{useEffect,useRef,useState} from 'react';
 import {Bell,Check,ChevronDown,ChevronUp,RefreshCw} from 'lucide-react';
 import {database} from '../storage/client';
+import {browserVisibility,createVisibleRefresh,listenVisibility} from '../storage/visibleRefresh';
 
 type Notice={transaction_id:string;reseller_name:string;reseller_email:string|null;item_id:string;item_title:string;quantity:number;amount:number;created_at:string;read_at:string|null};
 const table='academic_reseller_purchase_notifications';
@@ -14,28 +15,33 @@ export function AdminResellerPurchaseNotifications({adminId}:{adminId:string}){
  const [error,setError]=useState('');
  const [busy,setBusy]=useState(false);
  const refreshRef=useRef<()=>void>(()=>{});
+ const openRef=useRef(false);
+ useEffect(()=>{openRef.current=open;if(open)refreshRef.current();},[open]);
  useEffect(()=>{
-  let active=true,version=0;
-  const client=database();
-  const refresh=async()=>{
-   const request=++version;
-   try{
+  const client=database();let connected=false,active=true;
+  const refresh=createVisibleRefresh({
+   read:async(signal)=>{
+    let listQuery=client.from(table).select('transaction_id,reseller_name,reseller_email,item_id,item_title,quantity,amount,created_at,read_at').order('created_at',{ascending:false});
+    // Collapsed panel needs only the newest unread purchase and the exact unread count.
+    listQuery=openRef.current?listQuery.limit(50):listQuery.is('read_at',null).limit(1);
     const [list,count]=await Promise.all([
-     client.from(table).select('*').order('created_at',{ascending:false}).limit(50),
-     client.from(table).select('transaction_id',{count:'exact',head:true}).is('read_at',null)
+      listQuery.abortSignal(signal),
+      client.from(table).select('transaction_id',{count:'exact',head:true}).is('read_at',null).abortSignal(signal)
     ]);
-    if(!active||request!==version)return;
-    if(list.error||count.error)throw list.error||count.error;
-    setNotices((list.data||[]) as Notice[]);setUnread(count.count||0);setError('');
-   }catch(e:any){if(active&&request===version)setError(e?.message||'Notifikasi belum dapat dimuat.');}
-  };
-  refreshRef.current=()=>void refresh();
-  void refresh();
-  const channel=client.channel('admin-reseller-purchases-'+adminId).on('postgres_changes',{event:'*',schema:'public',table},()=>void refresh()).subscribe();
-  const timer=window.setInterval(()=>void refresh(),15000);
-  const visible=()=>{if(document.visibilityState==='visible')void refresh();};
-  document.addEventListener('visibilitychange',visible);
-  return()=>{active=false;window.clearInterval(timer);document.removeEventListener('visibilitychange',visible);void client.removeChannel(channel);refreshRef.current=()=>{};};
+    if(list.error||count.error){const err=list.error||count.error;throw Object.assign(new Error(err!.message),{status:list.error?list.status:count.status,code:err!.code});}
+    return {notices:(list.data||[]) as Notice[],unread:count.count||0};
+   },
+   next:value=>{setNotices(value.notices);setUnread(value.unread);setError('');},
+   fail:(e:any)=>setError(e?.message||'Notifikasi belum dapat dimuat.'),
+   interval:()=>connected?120_000:60_000,
+   visible:browserVisibility,listen:listenVisibility
+  });
+  refreshRef.current=refresh.wake;
+  const channel=client.channel('admin-reseller-purchases-'+adminId).on('postgres_changes',{event:'*',schema:'public',table},()=>refresh.wake()).subscribe(status=>{
+   if(!active)return;const wasConnected=connected;connected=status==='SUBSCRIBED';
+   if(connected&&!wasConnected)refresh.wake();
+  });
+  return()=>{active=false;refresh.stop();void client.removeChannel(channel);refreshRef.current=()=>{};};
  },[adminId]);
  const markRead=async(id?:string)=>{
   if(busy)return;setBusy(true);

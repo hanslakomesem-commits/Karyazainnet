@@ -78,3 +78,37 @@ test('flow guard removes forced page breaks but retains inline breaks, footnotes
  assert.equal(height.parentNode,null);assert.equal(br.parentNode,null);assert.equal(draw.parentNode?.localName,'r');assert.equal(logoBreak.parentNode?.localName,'r');
  assert.equal(text.getElementsByTagNameNS(W,'t')[0].textContent,'Abstract intact.');
 });
+
+
+test('actual IQTISHADIA DOCX master: missing English clears student content but preserves table headers and compaction',async()=>{
+ // Parse the actual shipped Word master, not a hand-built table. xmldom is
+ // already locked as a transitive dependency; supply the standard DOM remove().
+ const {DOMParser}=await import('@xmldom/xmldom');
+ const zip=await JSZip.loadAsync(readFileSync(new URL('../public/articleTemplates/templates/iqtishadia/original.docx',import.meta.url)));
+ const xml=await zip.file('word/document.xml')!.async('string');
+ const rule=JSON.parse(readFileSync(new URL('../public/articleTemplates/rules.json',import.meta.url),'utf8')).iqtishadia;
+ const win:any={};
+ runInNewContext(engine.replace('global.ZainDocxEngine={build};','global.ZainDocxEngine={build,findIqtishadiaAbstractTable,resolveIqtishadiaMasterRule,clearMissingEnglishAbstract,compactIqtishadiaAbstract,locateCellP,replaceText,textOf};'),{window:win});
+ const f=win.ZainDocxEngine;
+ for(const missing of [true,false]){
+  const doc=new DOMParser().parseFromString(xml,'application/xml');
+  const proto=Object.getPrototypeOf(doc.documentElement);
+  if(!proto.remove)proto.remove=function(){if(this.parentNode)this.parentNode.removeChild(this);};
+  const resolved=f.resolveIqtishadiaMasterRule(doc,rule);
+  const before=f.findIqtishadiaAbstractTable(doc);
+  const header=f.textOf(before.rows[0]);
+  assert.match(header,/ARTICLE\s*INFO/i);assert.match(header,/ABSTRACT/i);
+  const row=before.rows[1];
+  const slots=resolved.table.map(([bi,ri,ci,pi,slot]:any[])=>({slot,p:f.locateCellP(doc,bi,ri,ci,pi)}));
+  for(const {slot,p} of slots)f.replaceText(p,missing?'':slot==='abstractEn'?'The original English abstract.':'banking, research');
+  if(missing)f.clearMissingEnglishAbstract(doc,resolved);
+  assert.equal(f.findIqtishadiaAbstractTable(doc).table,before.table);
+  assert.equal(f.textOf(before.rows[0]),header);
+  const result=f.compactIqtishadiaAbstract(doc,resolved,[]);
+  assert.ok(result.heights>=1);
+  assert.equal(before.rows[1],row);
+  const text=f.textOf(row);
+  if(missing){assert.doesNotMatch(text,/The abstract explains|Provide 3-5 relevant keywords|The original English abstract/);}
+  else{assert.match(text,/The original English abstract/);assert.match(text,/banking, research/);}
+ }
+});

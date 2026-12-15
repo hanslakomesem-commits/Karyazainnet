@@ -17,9 +17,9 @@ test('IQTISHADIA intro boundary is resolved after the detected abstract table',(
  assert.match(engine,/introIndex=elements\.findIndex\(\(el,i\)=>i>found\.index/);
  assert.match(engine,/return \{\.\.\.rule,table,cut:introIndex\}/);
 });
-test('new template engine version bypasses cached V3 browser engine and dashboard shows V4.8',()=>{
- assert.match(service,/TEMPLATE_ENGINE_VERSION='20261215-iqtishadia-table-v4'/);
- assert.match(engine,/ZainDocxEngineVersion='20261215-iqtishadia-table-v4'/);
- assert.match(dashboard,/Neon V4\.8/);
+test('new template engine version bypasses cached V3 browser engine and dashboard shows V4.9',()=>{
+ assert.match(service,/TEMPLATE_ENGINE_VERSION='20261215-iqtishadia-header-v5'/);
+ assert.match(engine,/ZainDocxEngineVersion='20261215-iqtishadia-header-v5'/);
+ assert.match(dashboard,/Neon V4\.9/);
  assert.doesNotMatch(dashboard,/Neon V4\.7/);
 });

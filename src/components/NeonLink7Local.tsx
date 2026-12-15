@@ -49,7 +49,7 @@ export function NeonLink7Local({verify}:{verify:()=>Promise<unknown>}){
    await assertUsableWord(blob);
    const name='Draf_Artikel_'+(chosen?chosen.id.toUpperCase()+'_':'Standar_')+(input.metadata.nama||'Mahasiswa').replace(/[^a-zA-Z0-9_-]+/g,'_')+'.docx';
    const output={blob,name};setFile(output);setWarnings([...new Set(notes)]);await download(output);
-  }catch(e){setError(e instanceof Error?e.message:'Pembuatan lokal gagal.');}finally{lock.current=false;setBusy(false);}
+  }catch(e){setMessage('');setError(e instanceof Error?e.message:'Pembuatan lokal gagal.');}finally{lock.current=false;setBusy(false);}
  };
  return <section className="max-w-5xl mx-auto px-4 py-5 space-y-3"><h1 className="text-2xl font-black">Generator Artikel (Link 7) — Cadangan Lokal</h1><p className="rounded-lg bg-amber-50 p-3 text-amber-900">Khusus admin • Word dengan master jurnal asli, tanpa transaksi. ZIP, PDF, cover CD dan pengukuran halaman server belum aktif.</p>
  <section className="bg-white rounded-2xl p-4 border border-emerald-200 space-y-3"><h2 className="font-bold text-lg">Template jurnal</h2><div className="flex gap-2 flex-wrap">{([['auto','Otomatis dari cover'],['manual','Pilih manual'],['normal','Artikel biasa tanpa template']] as const).map(([id,label])=><button key={id} type="button" disabled={busy} aria-pressed={mode===id} onClick={()=>{clearOutput();setMode(id);setFaculty('');setManualId('');setTitleEn('');}} className={'rounded-lg border p-2 font-bold '+(mode===id?'bg-emerald-100 border-emerald-600':'bg-white border-slate-300')}>{label}</button>)}</div>

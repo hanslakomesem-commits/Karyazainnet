@@ -72,3 +72,26 @@ test('server and browser use same transport guard and blocked read is not an emp
  assert.match(client,/global:\{fetch:createEgressFetch\(url\)\}/);
  assert.match(docs,/assertEgressAvailable\(\);\s*return snapshot\(r.path, undefined\)/);
 });
+
+test('AI Studio and Cloud Run preview cannot connect to production Supabase; production and test database remain allowed',async()=>{
+ const {productionPreviewBlocked,isPreviewOrigin,isPreviewRuntime,PRODUCTION_SUPABASE_HOST}=await import('../src/storage/previewPolicy');
+ const url='https://'+PRODUCTION_SUPABASE_HOST;
+ for(const host of ['remix-zain-net-academic-hub-3089.ai.studio','aistudio.google.com','ais-dev-example.asia-southeast1.run.app'])assert.equal(productionPreviewBlocked(url,host),true);
+ for(const host of ['www.zainnet.store','zainnet.store','zainnet-api.onrender.com'])assert.equal(productionPreviewBlocked(url,host),false);
+ assert.equal(productionPreviewBlocked(url,'',isPreviewRuntime({K_SERVICE:'ais-dev-example'})),true);
+ assert.equal(productionPreviewBlocked(url,'',isPreviewRuntime({ZAINNET_PREVIEW_MODE:'1'})),true);
+ assert.equal(productionPreviewBlocked('https://test-project.supabase.co','example.ai.studio'),false);
+ assert.equal(isPreviewOrigin('https://example.ai.studio/'),true);
+ assert.equal(isPreviewOrigin('https://www.zainnet.store/'),false);
+});
+test('preview mode stops actual SDK transport before network',async()=>{
+ const {createEgressFetch}=await import('../src/storage/egressGuard');
+ const {PRODUCTION_SUPABASE_HOST}=await import('../src/storage/previewPolicy');
+ const previous=process.env.ZAINNET_PREVIEW_MODE;process.env.ZAINNET_PREVIEW_MODE='1';
+ try{
+  let calls=0;const url='https://'+PRODUCTION_SUPABASE_HOST;
+  const request=createEgressFetch(url,async()=>{calls++;return new Response('{}',{status:200});});
+  for(const path of ['/rest/v1/academic_documents','/auth/v1/token?grant_type=password','/storage/v1/object'])assert.equal((await request(url+path)).status,403);
+  assert.equal(calls,0);
+ }finally{if(previous===undefined)delete process.env.ZAINNET_PREVIEW_MODE;else process.env.ZAINNET_PREVIEW_MODE=previous;}
+});

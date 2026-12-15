@@ -90,6 +90,40 @@ function bodyEls(doc){return Array.from(getBody(doc).childNodes).filter(x=>x.nod
 function locateP(doc,i){const n=bodyEls(doc)[Number(i)];return n&&n.namespaceURI===NS.w&&n.localName==='p'?n:null;}
 function locateCellP(doc,bi,ri,ci,pi){const tbl=bodyEls(doc)[Number(bi)];if(!tbl||tbl.localName!=='tbl')return null;
  const row=children(tbl,'tr')[Number(ri)],cell=row&&children(row,'tc')[Number(ci)];return cell?children(cell,'p')[Number(pi)]||null:null;}
+
+// IQTISHADIA masters can gain or lose blank paragraphs during Word/LibreOffice
+// saves. Resolve the abstract table by its own header, never by a fragile body index.
+function findIqtishadiaAbstractTable(doc){
+ const elements=bodyEls(doc),matches=[];
+ for(let i=0;i<elements.length;i++){
+  const table=elements[i];
+  if(table.localName!=='tbl')continue;
+  const rows=children(table,'tr');
+  if(rows.length<2)continue;
+  const heading=textOf(rows[0]);
+  if(/ARTICLE\s*INFO/i.test(heading)&&/ABSTRACT/i.test(heading))matches.push({index:i,table,rows});
+ }
+ if(!matches.length)throw Error('Tabel abstrak IQTISHADIA tidak ditemukan pada master. Periksa file master jurnal.');
+ if(matches.length>1)throw Error('Ditemukan lebih dari satu tabel abstrak IQTISHADIA. Master perlu diperiksa.');
+ const found=matches[0],cells=children(found.rows[1],'tc');
+ if(cells.length!==3)throw Error('Kolom tabel abstrak IQTISHADIA berubah. Master memiliki '+cells.length+' kolom; dibutuhkan 3.');
+ return found;
+}
+function resolveIqtishadiaMasterRule(doc,rule){
+ if(rule.id!=='iqtishadia')return rule;
+ const found=findIqtishadiaAbstractTable(doc);
+ const table=(rule.table||[]).map(entry=>{
+  const [bi,ri,ci,pi,slot]=entry;
+  if(slot!=='abstractEn'&&slot!=='keywordsEn')return entry;
+  const row=found.rows[Number(ri)],cell=row&&children(row,'tc')[Number(ci)],paragraph=cell&&children(cell,'p')[Number(pi)];
+  if(!paragraph)throw Error('Pemetaan '+slot+' pada tabel abstrak IQTISHADIA berubah. Master perlu diperiksa.');
+  return [String(found.index),ri,ci,pi,slot];
+ });
+ const elements=bodyEls(doc);
+ const introIndex=elements.findIndex((el,i)=>i>found.index&&el.localName==='p'&&/^(?:(?:[A-H]|\d{1,2})[.)]\s*)?(?:PENDAHULUAN|INTRODUCTION)(?:\b|\s|\W)/i.test(textOf(el)));
+ if(introIndex<0)throw Error('Bagian PENDAHULUAN setelah tabel abstrak IQTISHADIA tidak ditemukan pada master.');
+ return {...rule,table,cut:introIndex};
+}
 function sliceCount(str){return (str||'').trim().split(/\s+/).filter(Boolean).length;}
 function fromSource(srcDoc){
  const nodes=bodyEls(srcDoc),lines=nodes.map(n=>n.localName==='p'?textOf(n):'');
@@ -375,12 +409,8 @@ function normalizeArticleNode(node,rule,prototypes){
 // Remove it on the generated copy only; preserve table geometry and text.
 function compactIqtishadiaAbstract(tDoc,rule,warnings){
  if(rule.id!=='iqtishadia')return {heights:0,blankParagraphs:0};
- const table=bodyEls(tDoc)[10];
- if(!table||table.localName!=='tbl')throw Error('Tabel abstrak IQTISHADIA tidak ditemukan pada master.');
- const rows=children(table,'tr');
- if(rows.length<2||!(/ARTICLE\s*INFO/i.test(textOf(rows[0]))&&/ABSTRACT/i.test(textOf(rows[0]))))throw Error('Struktur tabel abstrak IQTISHADIA berubah.');
- const row=rows[1],cells=children(row,'tc');
- if(cells.length!==3)throw Error('Kolom tabel abstrak IQTISHADIA berubah.');
+ const found=findIqtishadiaAbstractTable(tDoc);
+ const rows=found.rows,row=rows[1],cells=children(row,'tc');
  let heights=0,blankParagraphs=0;
  const rp=first(row,'trPr')||make(tDoc,'trPr');
  if(!rp.parentNode)row.insertBefore(rp,row.firstChild);
@@ -1073,6 +1103,7 @@ async function build(articleBuffer,templateBuffer,rule,metadata={}){
  if(!srcZip.file('word/document.xml')||!tplZip.file('word/document.xml'))throw Error('File Word (.docx) tidak valid.');
  const [srcXml,tplXml]=await Promise.all([srcZip.file('word/document.xml').async('string'),tplZip.file('word/document.xml').async('string')]);
  const srcDoc=parse(srcXml),tplDoc=parse(tplXml),warnings=[];
+ if(rule.id==='iqtishadia')rule=resolveIqtishadiaMasterRule(tplDoc,rule);
  const extracted=fromSource(srcDoc),info=unifyMeta(extracted,metadata);
  if(metadata.omitEnglishAbstract==='1'){info.abstractEn='';info.keywordsEn='';}
  // Custom ZAIN.NET RABBANI variant only: the student's English abstract and
@@ -1171,5 +1202,5 @@ async function build(articleBuffer,templateBuffer,rule,metadata={}){
  return {blob,details:{journal:rule.id,templateBased:true,frontFields:frontCount,contentBlocks:imported,sourceTables:extracted.tables,sourceFootnotes:extracted.hasNotes,sourceAssets:deps.assets,sourceRelationships:deps.relationships,packageErrors:guard.errors.length,packageWarnings:guard.warnings.length,headersModified:headers,footerFixes,propertyOrderFixes,otherPartOrderFixes,compatFixes,boundaryFixes,abstractFlowFixes,journalFlowFixes,warnings:[...new Set(warnings)],extracted:{title:info.title,author:info.author,affiliation:info.affiliation,email:info.email,abstractEnWords:absEnWords,abstractIdWords:absIdWords}}};
 }
 global.ZainDocxEngine={build};
-global.ZainDocxEngineVersion='20261208-auto-title-v3';
+global.ZainDocxEngineVersion='20261215-iqtishadia-table-v4';
 })(typeof window!=='undefined'?window:globalThis);

@@ -240,7 +240,7 @@ test('local recovery respects journal language and never erases an English-only 
  const id=recoveryAbstractExportFields('id-only',source);assert.equal(id.abstractId,source.abstractId);assert.equal(id.abstractEn,'');
  const translated=recoveryAbstractExportFields('en-only',{...source,abstractEn:'Actual English translation.',keywordsEn:'banking, members'});
  assert.equal(translated.abstractEn,'Actual English translation.');
- const svc=readFileSync('src/journalConverter/utils/journalTemplateService.ts','utf8');
+ const svc=readPolicyFile('src/journalConverter/utils/journalTemplateService.ts','utf8');
  assert.match(svc,/\(options.localOnly\?recoveryAbstractExportFields:abstractExportFields\)/);
  assert.doesNotMatch(svc,/if\(options.localOnly&&\(!metadata.abstractEn/);
 });

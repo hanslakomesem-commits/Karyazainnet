@@ -11,7 +11,7 @@ export function recoveryTitleCandidate(title:string){
 }
 
 const ADMIN_LINE=/^(?:kementerian\b|departemen\b|universitas\b|universltas\b|uin\b|iain\b|institut\b|sekolah tinggi\b|politeknik\b|akademi\b|fakultas\b|jurusan\b|program studi\b|prodi\b|konsentrasi\b|diajukan\b|disusun\b|oleh\b|nama\b|nim\b|npm\b|nip\b|nrm\b|lembar\b|nota dinas\b|persetujuan\b|pengesahan\b|pembimbing\b|karya tulis\b|sebagai salah satu syarat\b|untuk memenuhi\b|gelar\b|abstrak\b|abstract\b|kata pengantar\b|daftar isi\b|daftar tabel\b|daftar gambar\b|motto\b|persembahan\b|tahun\s*[:.]?\s*\d{4}\b|\d{4}\s*$)/i;
-const END_LINE=/^(?:diajukan\b|disusun\b|oleh\b|nama\b|nim\b|npm\b|nip\b|nrm\b|program studi\b|fakultas\b|universitas\b|abstrak\b|abstract\b|lembar\b|kata pengantar\b|daftar isi\b)/i;
+const END_LINE=/^(?:(?:yang\s+)?disusun\b|diajukan\b|oleh\b|nama\b|nim\b|npm\b|nip\b|nrm\b|program studi\b|fakultas\b|universitas\b|abstrak\b|abstract\b|lembar\b|kata pengantar\b|daftar isi\b)/i;
 const TITLE_MARKER=/^(?:skripsi|tesis|disertasi|tugas\s+akhir|proposal\s+penelitian)\s*[:.]?$/i;
 
 function normalizedLines(raw:string){
@@ -55,8 +55,9 @@ export function extractRecoveryThesisTitle(raw:string){
   }
   const berjudul=line.match(/(?:skripsi\s+(?:yang\s+)?berjudul|dengan\s+judul|berjudul)\s*[:：]?\s*(.{15,300})$/i);
   if(berjudul){
+   const hasTerminator=/(?:yang\s+disusun|disusun\s+oleh|telah\s+(?:diuji|disetujui|disahkan)|oleh\s*:)/i.test(berjudul[1]);
    const same=berjudul[1].split(/\s+(?:yang\s+disusun|disusun\s+oleh|telah\s+(?:diuji|disetujui|disahkan)|oleh\s*:)/i)[0];
-   add(cleanBlock([same,...collect(lines,i+1,1,4)]));
+   add(cleanBlock(hasTerminator?[same]:[same,...collect(lines,i+1,1,4)]));
   }
  }
 

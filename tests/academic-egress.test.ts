@@ -39,3 +39,36 @@ test('financial explicit reads stay separate and reseller purchase notification 
  assert.match(migration,/drop table public\.academic_reseller_purchase_notifications/);
  assert.match(migration,/revoke all on public\.academic_reseller_purchase_notifications/);
 });
+
+test('all SDK instances for same project stop network on 402; allow bounded explicit login and recover',async()=>{
+ const {createEgressFetch,EGRESS_COOLDOWN_MS}=await import('../src/storage/egressGuard');
+ let now=1000000,calls=0,status=402;const clock=()=>now;
+ const network=async()=>{calls++;return new Response('{}',{status});};
+ const origin='https://egress-test-one.supabase.co';
+ const a=createEgressFetch(origin,network,clock),b=createEgressFetch(origin,network,clock);
+ const rest=origin+'/rest/v1/academic_documents',login=origin+'/auth/v1/token?grant_type=password';
+ assert.equal((await a(rest)).status,402);
+ for(let i=0;i<200;i++)assert.equal((await b(rest)).status,402);
+ assert.equal((await a(login)).status,402);assert.equal(calls,1);
+ now+=60001;status=200;assert.equal((await a(login)).status,200);
+ assert.equal((await b(rest)).status,200);assert.equal(calls,3);
+ status=402;await a(rest);now+=EGRESS_COOLDOWN_MS+1;status=200;
+ assert.equal((await b(rest)).status,200);assert.equal(calls,5);
+});
+test('guard is isolated by project; a failed probe never indicates recovery',async()=>{
+ const {createEgressFetch}=await import('../src/storage/egressGuard');
+ let now=2000000,n=0;const clock=()=>now;
+ const a='https://egress-test-two.supabase.co',b='https://egress-test-three.supabase.co';
+ const fa=createEgressFetch(a,async()=>{n++;return new Response('{}',{status:n===1?402:401});},clock);
+ const fb=createEgressFetch(b,async()=>new Response('{}',{status:200}),clock);
+ await fa(a+'/rest/v1/x');now+=60001;
+ assert.equal((await fa(a+'/auth/v1/token?grant_type=password')).status,401);
+ assert.equal((await fa(a+'/rest/v1/x')).status,402);assert.equal(n,2);
+ assert.equal((await fb(b+'/rest/v1/x')).status,200);
+});
+test('server and browser use same transport guard and blocked read is not an empty document',()=>{
+ const server=readFileSync('server.ts','utf8'),client=readFileSync('src/storage/client.ts','utf8'),docs=readFileSync('src/storage/documents.ts','utf8');
+ assert.equal((server.match(/createClient\(/g)||[]).length,(server.match(/fetch:createEgressFetch/g)||[]).length);
+ assert.match(client,/global:\{fetch:createEgressFetch\(url\)\}/);
+ assert.match(docs,/assertEgressAvailable\(\);\s*return snapshot\(r.path, undefined\)/);
+});

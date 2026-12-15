@@ -1,4 +1,4 @@
-import { database } from './client';
+import { database,storageEgressBlocked } from './client';
 import { academicRefreshMs, browserVisibility, createVisibleRefresh, listenVisibility } from './visibleRefresh';
 // Compatibility API for the document paths used across the application.
 // Connects to server-side persistent engine on /api/academic/* with Supabase backup.
@@ -21,7 +21,9 @@ const snapshot = (path: string, data?: any) => ({
   data: () => data 
 });
 
+function assertEgressAvailable(){if(storageEgressBlocked())throw Object.assign(Error('Supabase exceed_egress_quota; data belum terverifikasi.'),{status:402});}
 export async function getDoc(r: Ref) {
+  assertEgressAvailable();
   // For payment status and wallet, Supabase is authoritative. Render's
   // in-memory cache may still show an old pending transaction.
   if (r.path.startsWith('transactions/') || /\/data\/wallet$/.test(r.path)) {
@@ -37,6 +39,7 @@ export async function getDoc(r: Ref) {
       if (!error && data?.payload !== undefined) return snapshot(r.path, data.payload);
     } catch (_e) {} finally { clearTimeout(timeout); }
   }
+  assertEgressAvailable();
   // Render remains a fallback, but a cold start must not block the UI.
   const controller = new AbortController();
   const timeout = setTimeout(() => controller.abort(), 6000);
@@ -50,6 +53,7 @@ export async function getDoc(r: Ref) {
     }
   } catch (_e) {} finally { clearTimeout(timeout); }
 
+  assertEgressAvailable();
   // 2. Query Supabase directly
   try {
     const { data, error } = await database().from('academic_documents').select('payload').eq('path', r.path).maybeSingle();
@@ -58,6 +62,7 @@ export async function getDoc(r: Ref) {
     }
   } catch (_err) {}
 
+  assertEgressAvailable();
   return snapshot(r.path, undefined);
 }
 
@@ -90,6 +95,7 @@ function collectionSnapshot(r:Ref, rows:{path:string;payload:any}[]) {
   return {docs,empty:!docs.length,size:docs.length,forEach:(fn:(d:any)=>void)=>docs.forEach(fn)};
 }
 export async function getDocs(r: Ref) {
+  assertEgressAvailable();
   // One authoritative fetch for explicit global transaction reads as well.
   if(r.path==='transactions'){
     const controller=new AbortController(),timeout=setTimeout(()=>controller.abort(),12000);
@@ -113,6 +119,7 @@ export async function getDocs(r: Ref) {
     }
   } catch (_e) {} finally { clearTimeout(timeout); }
 
+  assertEgressAvailable();
   // 2. Fetch from Supabase directly to ensure no multi-device misses
   try {
     for (let offset = 0; ; offset += 500) {
@@ -130,6 +137,7 @@ export async function getDocs(r: Ref) {
     }
   } catch (_err) {}
 
+  assertEgressAvailable();
   let rows: any[] = [];
   for (const [path, payload] of docMap.entries()) {
     rows.push({ path, payload });

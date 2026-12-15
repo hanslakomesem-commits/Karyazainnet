@@ -148,7 +148,7 @@ test('Link 7 template mode keeps the composed master DOCX when LibreOffice norma
  assert.match(app,/Master jurnal tidak berhasil diterapkan/);
  const engineVersion=engine.match(/ZainDocxEngineVersion='([^']+)'/)?.[1];
  const serviceVersion=service.match(/TEMPLATE_ENGINE_VERSION='([^']+)'/)?.[1];
- assert.equal(engineVersion,'20261208-auto-title-v3');
+ assert.equal(engineVersion,'20261215-iqtishadia-table-v4');
  assert.equal(serviceVersion,engineVersion,'Template loader must match the deployed DOCX engine');
 });
 test('V15.5 quality errors are warnings; valid template bytes are returned, no fallback',async()=>{

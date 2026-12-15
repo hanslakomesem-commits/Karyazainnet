@@ -13,7 +13,7 @@ import { buildJournalDocx } from './docxExport';
 import { findJournalMaster } from '../data/journalTemplatesCatalog';
 
 interface TemplateBuildResult { blob: Blob; warnings: string[]; draft?:boolean; fallback?:boolean; templateApplied?:boolean }
-const TEMPLATE_ENGINE_VERSION='20261208-auto-title-v3';
+const TEMPLATE_ENGINE_VERSION='20261215-iqtishadia-table-v4';
 interface BrowserTemplateEngine {
   build: (articleBytes: ArrayBuffer, templateBytes: ArrayBuffer,
     rule: Record<string, unknown>, metadata: Record<string, string>) =>

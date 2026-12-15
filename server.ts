@@ -1,3 +1,4 @@
+import {runtimePreviewBlocked,isPreviewOrigin,PREVIEW_DB_MESSAGE} from './src/storage/previewPolicy';
 import {createEgressFetch,egressBlocked} from './src/storage/egressGuard';
 import {tryAcquire} from './server/journal7/resourceGate';
 import {validateAbstractTranslation} from './src/journalConverter/utils/localAbstractTranslation';
@@ -159,7 +160,7 @@ function getServerDb() {
   if (firestoreDb) return firestoreDb;
   const url = process.env.SUPABASE_URL || process.env.VITE_SUPABASE_URL || 'https://pxseiytikiulxincoolh.supabase.co';
   const key = process.env.SUPABASE_ANON_KEY || process.env.VITE_SUPABASE_ANON_KEY || 'sb_publishable_KA2AwEzwuepbHm2yu95IkA_eUBb2sXK';
-  if (!url || !key) return null;
+  if (!url || !key || runtimePreviewBlocked(url)) return null;
   // Existing public server routes must never receive a service-role bypass.
   configureStorageClient(createClient(url, key, {global:{fetch:createEgressFetch(url)},auth:{persistSession:false,autoRefreshToken:false}}));
   firestoreDb = academicDb;
@@ -176,6 +177,11 @@ if (!fs.existsSync(GENERAL_UPLOADS_DIR)) {
   fs.mkdirSync(GENERAL_UPLOADS_DIR, { recursive: true });
 }
 
+// Disallow development previews from using the production academic proxy.
+app.use((req,res,next)=>{
+ if(req.path.startsWith('/api/academic/')&&(isPreviewOrigin(req.headers.origin)||isPreviewOrigin(req.headers.referer)||runtimePreviewBlocked(process.env.SUPABASE_URL||CANONICAL_SUPABASE_URL)))return res.status(403).json({code:'preview_database_disabled',error:PREVIEW_DB_MESSAGE});
+ return next();
+});
 app.use(express.json({ limit: '50mb' }));
 app.use(express.urlencoded({ extended: true, limit: '50mb' }));
 
@@ -289,7 +295,7 @@ async function syncFromSupabaseInitial(map: Map<string, AcademicDocRow>): Promis
     console.warn('[SUPABASE SYNC] Initial sync warning:', err);
   }
 }
-void syncFromSupabaseInitial(academicDocsMap);
+if(!runtimePreviewBlocked(process.env.SUPABASE_URL||CANONICAL_SUPABASE_URL))void syncFromSupabaseInitial(academicDocsMap);
 
 // API 1: Get single document (checks memory/disk then Supabase)
 app.get('/api/academic/document', async (req, res) => {

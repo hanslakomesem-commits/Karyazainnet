@@ -1,3 +1,4 @@
+import {runtimePreviewBlocked,PREVIEW_DB_MESSAGE} from './previewPolicy';
 // Shared transport circuit breaker. No credentials or response payloads are persisted.
 export const EGRESS_COOLDOWN_MS=30*60_000;
 const LOGIN_PROBE_MS=60_000;
@@ -15,6 +16,7 @@ export function createEgressFetch(projectUrl:string,network:Fetcher=(input,init)
  return async(input,init)=>{
   const url=new URL(typeof input==='string'?input:input instanceof URL?input.href:input.url,origin);
   if(url.origin!==origin||!/^\/(?:rest|auth|storage)\/v1(?:\/|$)/.test(url.pathname))return network(input,init);
+  if(runtimePreviewBlocked(projectUrl))return new Response(JSON.stringify({code:'preview_database_disabled',message:PREVIEW_DB_MESSAGE}),{status:403,headers:{'Content-Type':'application/json'}});
   persisted(s,key,storage);
   const isLogin=url.pathname==='/auth/v1/token'&&url.searchParams.get('grant_type')==='password';
   const now=clock();

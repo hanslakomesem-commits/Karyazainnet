@@ -63,6 +63,14 @@ export async function buildLink7LocalFallback(input:SkripsiInput,options:{simple
    const originalEnglish=nativeEnglish.body?nativeEnglish:recoverLocalAbstract(input.rawText||'',input.metadata.nama,'abstrakEnglish');
    if(originalEnglish.body&&!/\[\^\d+\]/.test(originalEnglish.body)){candidate.article.abstract.abstrakEnglish=originalEnglish.body;candidate.article.abstract.keywordsEnglish=originalEnglish.keywords;}
   }
+  // Recover source keywords independently of abstract recovery.
+  for(const [lang,key] of [['abstrakIndo','keywordsIndo'],['abstrakEnglish','keywordsEnglish']] as const){
+   if(!candidate.article.abstract[key]?.length){
+    const native=recoverLocalAbstract(source.rawText||'',input.metadata.nama,lang);
+    const recovered=native.keywords.length?native:recoverLocalAbstract(input.rawText||'',input.metadata.nama,lang);
+    if(recovered.keywords.length)candidate.article.abstract[key]=recovered.keywords;
+   }
+  }
   if(options.academicQuality&&options.abstractWords){
    for(const lang of ['abstrakIndo','abstrakEnglish'] as const){
     const compact=compactAbstract(candidate.article.abstract[lang],options.abstractWords);candidate.article.abstract[lang]=compact.text;

@@ -161,7 +161,17 @@ function unifyMeta(info,meta){const out={...info};
  for(const k of ['title','author','affiliation','email','abstractId','abstractEn','keywordsId','keywordsEn'])if((meta||{})[k]?.trim())out[k]=meta[k].trim();
  return out;
 }
+// Some bilingual masters have just one keyword slot, not an English-only slot.
+function sharedKeywordSlot(rule,slot){
+ if(rule.abstractLanguage!=='bilingual'||!/^keywordsEn(?:Label)?$/.test(slot))return false;
+ const slots=[...Object.values(rule.fields||{}),...(rule.table||[]).map(a=>a.at(-1)),...(rule.textboxes||[]).map(a=>a.at(-1))];
+ return !slots.some(s=>/^keywordsId(?:Label)?$/.test(s));
+}
 function valueOf(slot,info,meta,warnings,rule){
+ if(sharedKeywordSlot(rule,slot)){
+  const id=String(info.keywordsId||'').trim(),en=meta.omitEnglishAbstract==='1'?'':String(info.keywordsEn||'').trim();
+  return [id?'Kata kunci: '+id:'',en&&en!==id?'Keywords: '+en:''].filter(Boolean).join('; ');
+ }
  const en=info.abstractEn||'',id=info.abstractId||'';
  if(meta.omitEnglishAbstract==='1'&&(/^(?:abstractEn(?:Label|Prefix)?|keywordsEn(?:Label)?)$/.test(slot)||/^literal:(?:abstract|keywords)\s*:?$/i.test(slot)))return '';
  const ke=info.keywordsEn||info.keywordsId||'',ki=info.keywordsId||info.keywordsEn||'';
@@ -417,7 +427,7 @@ function clearMissingEnglishAbstract(tplDoc,rule){
    const {rows}=findIqtishadiaAbstractTable(tplDoc);
    for(const p of get(rows[0],'p'))protectedHeaders.add(p);
   }
-  const isEnglish=slot=>/^(?:abstractEn(?:Label|Prefix)?|keywordsEn(?:Label)?)$/.test(slot)||/^literal:(?:abstract|keywords)\s*:?$/i.test(slot);
+  const isEnglish=slot=>!sharedKeywordSlot(rule,slot)&&(/^(?:abstractEn(?:Label|Prefix)?|keywordsEn(?:Label)?)$/.test(slot)||/^literal:(?:abstract|keywords)\s*:?$/i.test(slot));
   for(const [idx,slot] of Object.entries(rule.fields||{}))if(isEnglish(slot))emptyEnglish.add(locateP(tplDoc,idx));
   for(const [bi,ri,ci,pi,slot] of rule.table||[])if(isEnglish(slot))emptyEnglish.add(locateCellP(tplDoc,bi,ri,ci,pi));
   for(const [bi,pi,slot] of rule.textboxes||[])if(isEnglish(slot))emptyEnglish.add(locateNestedP(tplDoc,bi,pi));
@@ -1213,5 +1223,5 @@ async function build(articleBuffer,templateBuffer,rule,metadata={}){
  return {blob,details:{journal:rule.id,templateBased:true,frontFields:frontCount,contentBlocks:imported,sourceTables:extracted.tables,sourceFootnotes:extracted.hasNotes,sourceAssets:deps.assets,sourceRelationships:deps.relationships,packageErrors:guard.errors.length,packageWarnings:guard.warnings.length,headersModified:headers,footerFixes,propertyOrderFixes,otherPartOrderFixes,compatFixes,boundaryFixes,abstractFlowFixes,journalFlowFixes,warnings:[...new Set(warnings)],extracted:{title:info.title,author:info.author,affiliation:info.affiliation,email:info.email,abstractEnWords:absEnWords,abstractIdWords:absIdWords}}};
 }
 global.ZainDocxEngine={build};
-global.ZainDocxEngineVersion='20261215-iqtishadia-header-v5';
+global.ZainDocxEngineVersion='20261215-shared-keywords-v6';
 })(typeof window!=='undefined'?window:globalThis);

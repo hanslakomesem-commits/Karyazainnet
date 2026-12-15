@@ -143,3 +143,33 @@ test('IQTISHADIA recovery export writes actual Indonesian abstract and keywords 
   assert.doesNotMatch(rendered,/The abstract explains|Provide 3-5 relevant keywords/);
  }
 });
+
+
+test('SOCIALE and KARSA shared keyword slots preserve source Indonesian even without English abstract',async()=>{
+ const {DOMParser}=await import('@xmldom/xmldom');
+ const rules=JSON.parse(readFileSync(new URL('../public/articleTemplates/rules.json',import.meta.url),'utf8'));
+ const win:any={};
+ runInNewContext(engine.replace('global.ZainDocxEngine={build};','global.ZainDocxEngine={build,sharedKeywordSlot,valueOf,replaceFront,clearMissingEnglishAbstract,locateCellP,locateP,textOf};'),{window:win});
+ const f=win.ZainDocxEngine;
+ for(const id of ['sociale','karsa']){
+  const rule=rules[id];
+  const zip=await JSZip.loadAsync(readFileSync(new URL('../public/articleTemplates/templates/'+id+'/original.docx',import.meta.url)));
+  const xml=await zip.file('word/document.xml')!.async('string');
+  for(const missing of [true,false]){
+   const doc=new DOMParser().parseFromString(xml,'application/xml');
+   const proto=Object.getPrototypeOf(doc.documentElement);
+   if(!proto.remove)proto.remove=function(){if(this.parentNode)this.parentNode.removeChild(this);};
+   const source={title:'Judul penelitian contoh',author:'Penulis',affiliation:'Universitas',abstractId:'Isi abstrak sumber.',keywordsId:'solidaritas sosial, pendidikan',abstractEn:missing?'':'Original English abstract.',keywordsEn:missing?'':'social solidarity, education'};
+   const fields=recoveryAbstractExportFields('bilingual',source);
+   f.replaceFront(doc,rule,fields,fields,[]);
+   if(missing)f.clearMissingEnglishAbstract(doc,rule);
+   const slots=[...Object.entries(rule.fields||{}).filter(([,s])=>f.sharedKeywordSlot(rule,s)).map(([idx])=>f.locateP(doc,idx)),...(rule.table||[]).filter((x:any[])=>f.sharedKeywordSlot(rule,x.at(-1))).map(([bi,ri,ci,pi]:any[])=>f.locateCellP(doc,bi,ri,ci,pi))];
+   assert.equal(slots.length,1);
+   assert.match(f.textOf(slots[0]),/Kata kunci: solidaritas sosial, pendidikan/);
+   if(!missing)assert.match(f.textOf(slots[0]),/Keywords: social solidarity, education/);
+   else assert.doesNotMatch(f.textOf(slots[0]),/Keywords:/);
+  }
+ }
+ assert.equal(f.sharedKeywordSlot(rules.mubtadi,'keywordsEnLabel'),false);
+ assert.equal(f.sharedKeywordSlot(rules.iqtishadia,'keywordsEn'),false);
+});

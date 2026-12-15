@@ -44,3 +44,17 @@ export function abstractExportFields(language:AbstractLanguage,metadata:Record<s
  if(/^\[?Lengkapi kata kunci bahasa Inggris\]?$/i.test((fields.keywordsEn||'').trim()))fields.keywordsEn='';
  return fields;
 }
+
+
+// A local recovery draft must never discard the only available source abstract.
+// An English-only journal still needs the original Indonesian content if there
+// is no translation. Label the language honestly inside the native master slot.
+export function recoveryAbstractExportFields(language:AbstractLanguage,metadata:Record<string,string>){
+ const fields=abstractExportFields(language,metadata);
+ if(language==='en-only'&&fields.abstractEnglishFallback==='1'&&fields.abstractId?.trim()){
+  fields.abstractEn='Abstrak (Bahasa Indonesia): '+fields.abstractId.trim();
+  fields.keywordsEn=fields.keywordsId?.trim()?'Kata kunci: '+fields.keywordsId.trim():'';
+  delete fields.omitEnglishAbstract;
+ }
+ return fields;
+}

@@ -48,7 +48,8 @@ export async function buildLink7LocalFallback(input:SkripsiInput,options:{simple
  let scale=1;
  const restoreUploadedAbstract=(candidate:ReturnType<typeof buildExtractiveArticle>)=>{
   if(!candidate.article.abstract.abstrakIndo.trim()||candidate.warnings.some(w=>w.startsWith('DRAF ABSTRAK INDONESIA'))){
-   const recovered=recoverLocalAbstract(source.rawText||'',input.metadata.nama,'abstrakIndo');
+   const nativeRecovered=recoverLocalAbstract(source.rawText||'',input.metadata.nama,'abstrakIndo');
+   const recovered=nativeRecovered.body?nativeRecovered:recoverLocalAbstract(input.rawText||'',input.metadata.nama,'abstrakIndo');
    // Only use raw upload extraction for abstract, never to overwrite native note anchors.
    if(recovered.body&&!/\[\^\d+\]/.test(recovered.body)){
     candidate.article.abstract.abstrakIndo=recovered.body;
@@ -56,6 +57,11 @@ export async function buildLink7LocalFallback(input:SkripsiInput,options:{simple
     candidate.warnings=candidate.warnings.filter(w=>!w.startsWith('DRAF ABSTRAK INDONESIA'));
     candidate.warnings.push('Abstrak Indonesia dipulihkan dari hasil pembacaan awal berkas.');
    }
+  }
+  if(!candidate.article.abstract.abstrakEnglish?.trim()){
+   const nativeEnglish=recoverLocalAbstract(source.rawText||'',input.metadata.nama,'abstrakEnglish');
+   const originalEnglish=nativeEnglish.body?nativeEnglish:recoverLocalAbstract(input.rawText||'',input.metadata.nama,'abstrakEnglish');
+   if(originalEnglish.body&&!/\[\^\d+\]/.test(originalEnglish.body)){candidate.article.abstract.abstrakEnglish=originalEnglish.body;candidate.article.abstract.keywordsEnglish=originalEnglish.keywords;}
   }
   if(options.academicQuality&&options.abstractWords){
    for(const lang of ['abstrakIndo','abstrakEnglish'] as const){

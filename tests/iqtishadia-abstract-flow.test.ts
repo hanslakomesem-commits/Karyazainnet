@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {runInNewContext} from 'node:vm';
 import JSZip from 'jszip';
+import {recoveryAbstractExportFields} from '../src/journalConverter/utils/templateAbstractPolicy';
 
 const engine=readFileSync(new URL('../public/articleTemplates/js/docx-engine.js',import.meta.url),'utf8');
 const W='http://schemas.openxmlformats.org/wordprocessingml/2006/main';
@@ -110,5 +111,35 @@ test('actual IQTISHADIA DOCX master: missing English clears student content but 
   const text=f.textOf(row);
   if(missing){assert.doesNotMatch(text,/The abstract explains|Provide 3-5 relevant keywords|The original English abstract/);}
   else{assert.match(text,/The original English abstract/);assert.match(text,/banking, research/);}
+ }
+});
+
+
+test('IQTISHADIA recovery export writes actual Indonesian abstract and keywords into original master when translation unavailable',async()=>{
+ const {DOMParser}=await import('@xmldom/xmldom');
+ const zip=await JSZip.loadAsync(readFileSync(new URL('../public/articleTemplates/templates/iqtishadia/original.docx',import.meta.url)));
+ const xml=await zip.file('word/document.xml')!.async('string');
+ const rule=JSON.parse(readFileSync(new URL('../public/articleTemplates/rules.json',import.meta.url),'utf8')).iqtishadia;
+ const win:any={};
+ runInNewContext(engine.replace('global.ZainDocxEngine={build};','global.ZainDocxEngine={build,findIqtishadiaAbstractTable,resolveIqtishadiaMasterRule,replaceFront,compactIqtishadiaAbstract,locateCellP,textOf};'),{window:win});
+ const f=win.ZainDocxEngine;
+ const original='Penelitian ini menggunakan metode kuantitatif dengan 75 responden. Hasil pengujian menunjukkan hubungan antara kualitas layanan dan kepuasan anggota.';
+ const source={title:'Judul penelitian contoh',author:'Penulis',affiliation:'Universitas',email:'',abstractId:original,keywordsId:'kualitas layanan, kepuasan anggota',abstractEn:'',keywordsEn:''};
+ for(const hasTranslation of [false,true]){
+  const doc=new DOMParser().parseFromString(xml,'application/xml');
+  const proto=Object.getPrototypeOf(doc.documentElement);
+  if(!proto.remove)proto.remove=function(){if(this.parentNode)this.parentNode.removeChild(this);};
+  const metadata=hasTranslation?{...source,abstractEn:'This research uses a quantitative method with 75 respondents.',keywordsEn:'service quality, member satisfaction'}:source;
+  const fields=recoveryAbstractExportFields('en-only',metadata);
+  assert.notEqual(fields.omitEnglishAbstract,'1');
+  const mapped=f.resolveIqtishadiaMasterRule(doc,rule);
+  f.replaceFront(doc,mapped,fields,fields,[]);
+  f.compactIqtishadiaAbstract(doc,mapped,[]);
+  const row=f.findIqtishadiaAbstractTable(doc).rows[1];
+  const rendered=f.textOf(row);
+  assert.ok(rendered.includes(hasTranslation?metadata.abstractEn:original));
+  assert.ok(rendered.includes(hasTranslation?metadata.keywordsEn:source.keywordsId));
+  if(!hasTranslation)assert.match(rendered,/Abstrak \(Bahasa Indonesia\)/);
+  assert.doesNotMatch(rendered,/The abstract explains|Provide 3-5 relevant keywords/);
  }
 });

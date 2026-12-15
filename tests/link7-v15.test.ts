@@ -229,3 +229,18 @@ test('V16 native Word TOC style and PAGEREF field do not leak into source text',
  const result=await extractDocxSource(new File([await zip.generateAsync({type:'uint8array'})],'contoh.docx'));
  assert.doesNotMatch(result.rawText,/Kesimpulan 70|Judul palsu 55/);assert.match(result.rawText,/Isi asli penelitian/);
 });
+
+
+test('local recovery respects journal language and never erases an English-only journal source abstract',async()=>{
+ const {recoveryAbstractExportFields}=await import('../src/journalConverter/utils/templateAbstractPolicy');
+ const source={abstractId:'Abstrak Indonesia asli penelitian.',keywordsId:'perbankan, anggota',abstractEn:'',keywordsEn:''};
+ const fields=recoveryAbstractExportFields('en-only',source);
+ assert.ok(fields.abstractEn.includes(source.abstractId));assert.ok(fields.keywordsEn.includes(source.keywordsId));assert.equal(fields.omitEnglishAbstract,undefined);
+ const bilingual=recoveryAbstractExportFields('bilingual',source);assert.equal(bilingual.abstractId,source.abstractId);assert.equal(bilingual.omitEnglishAbstract,'1');
+ const id=recoveryAbstractExportFields('id-only',source);assert.equal(id.abstractId,source.abstractId);assert.equal(id.abstractEn,'');
+ const translated=recoveryAbstractExportFields('en-only',{...source,abstractEn:'Actual English translation.',keywordsEn:'banking, members'});
+ assert.equal(translated.abstractEn,'Actual English translation.');
+ const svc=readPolicyFile('src/journalConverter/utils/journalTemplateService.ts','utf8');
+ assert.match(svc,/\(options.localOnly\?recoveryAbstractExportFields:abstractExportFields\)/);
+ assert.doesNotMatch(svc,/if\(options.localOnly&&\(!metadata.abstractEn/);
+});

@@ -2,6 +2,7 @@ import {ArticleProcessingBanner} from './ArticleProcessingBanner';
 import {coverInstitution,cleanInstitution} from '../utils/documentReconstruction';
 import {readCoverProgram,requiresArticleCover} from '../utils/autoJournal';
 import { readThesisCoverTitle } from '../../lib/thesisCoverTitle';
+import {recoveryArticleCoverRequired,resolveRecoveryArticleTitle,recoveryFileRead} from '../../utils/neonArticleInput';
 import type {ArticleOutputMode} from '../utils/outputMode';
 import {SignedLibraryPagePicker} from './SignedLibraryPagePicker';
 import {hasSignedPages,validSignedPage,type SignedPageUploads} from '../utils/signedLibraryPages';
@@ -392,8 +393,9 @@ export const SkripsiUploader: React.FC<SkripsiUploaderProps> = ({
   });
 
   const [programConfirmed,setProgramConfirmed]=useState(false);
-  const articleCover=useMemo(()=>requiresArticleCover(rawText,metadata.prodi||''),[rawText,metadata.prodi]);
-  const needsCover=outputMode!=='word'||articleCover;
+  const [titleEdited,setTitleEdited]=useState(false);
+  const articleCover=useMemo(()=>recoveryArticleCoverRequired(recoveryLocalOnly,requiresArticleCover(rawText,metadata.prodi||'')),[recoveryLocalOnly,rawText,metadata.prodi]);
+  const needsCover=recoveryArticleCoverRequired(recoveryLocalOnly,outputMode!=='word'||articleCover);
   const coverProdi=useMemo(()=>readCoverProgram(rawText),[rawText]);
   useEffect(()=>{onProgramChange?.({prodi:metadata.prodi||'',coverProdi,hasSource:!!rawText.trim()&&!uploadingFile,confirmed:programConfirmed,articleCover});},[onProgramChange,metadata.prodi,coverProdi,rawText,uploadingFile,programConfirmed,articleCover]);
   const [footnoteStyle, setFootnoteStyle] = useState<'custom_footnote' | 'chicago' | 'apa'>('custom_footnote');
@@ -453,7 +455,7 @@ export const SkripsiUploader: React.FC<SkripsiUploaderProps> = ({
     if(recoveryLocalOnly&&!/\.docx$/i.test(file.name)){setUploadError('Mode Neon lokal hanya menerima Word .docx asli.');return;}
     if(showOriginalPdf&&!/\.docx$/i.test(file.name)){setUploadError('Pilih Word skripsi asli (.docx) pada kolom Word.');return;}
     if(selectedFile){setOriginalPdf(null);setOriginalPdfPages(0);setPdfUploadError('');resetSignedPages();}
-    setProgramConfirmed(false);setRawText('');setSourceFootnotes({});
+    setProgramConfirmed(false);setTitleEdited(false);setRawText('');setSourceFootnotes({});
     setDetectedMethod(null);
     setIsAutoExtractedName(false);
     setMetadata(prev=>({...prev,judul:'',judulEnglish:'',nama:'',nim:'',email:'',prodi:'',instansi:'',bulanTahun:''}));
@@ -576,7 +578,7 @@ export const SkripsiUploader: React.FC<SkripsiUploaderProps> = ({
         prodi: readCoverProgram(extractedText) || extracted.prodi || prev.prodi,
         instansi: extracted.instansi || prev.instansi,
         email: extracted.email || prev.email,
-        judul: validDetectedJudul || (isValidThesisTitle(prev.judul) ? prev.judul : ''),
+        judul: recoveryLocalOnly?resolveRecoveryArticleTitle(extractedText,validDetectedJudul,false,!!validDetectedJudul):validDetectedJudul || (isValidThesisTitle(prev.judul) ? prev.judul : ''),
       }));
     } catch (err: any) {
       setRawText('');
@@ -589,6 +591,7 @@ export const SkripsiUploader: React.FC<SkripsiUploaderProps> = ({
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
+    setUploadError(null);
     if(templateBlock){setUploadError(templateBlock);return;}
 
     if (!rawText || rawText.trim().length < 50) {
@@ -598,6 +601,7 @@ export const SkripsiUploader: React.FC<SkripsiUploaderProps> = ({
 
     const finalNama=metadata.nama?.trim()||'',finalNim=metadata.nim?.trim()||'',finalProdi=metadata.prodi?.trim()||'',finalInstansi=metadata.instansi?.trim()||'';
     if(!finalNama||!finalProdi||!finalInstansi||(needsCover&&!/^\d{7,15}$/.test(finalNim))){setUploadError('Periksa nama, prodi, universitas dan NIM (wajib untuk Cover CD).');return;}
+    if(recoveryLocalOnly&&!selectedFile?.name.toLowerCase().endsWith('.docx')){setUploadError('Unggah Word DOCX asli.');return;}
     if(outputMode!=='word'&&!selectedFile?.name.toLowerCase().endsWith('.docx')){setUploadError('Paket lengkap memerlukan skripsi Word (.docx) asli.');return;}
     if(pdfChecking){setUploadError('Pemeriksaan PDF masih berjalan.');return;}
     if(showOriginalPdf&&!originalPdf){setUploadError('Wajib unggah PDF skripsi asli yang valid sebelum melanjutkan paket lengkap.');return;}
@@ -605,10 +609,11 @@ export const SkripsiUploader: React.FC<SkripsiUploaderProps> = ({
     if(metadata.email.trim()&&!generateStudentEmail(undefined,metadata.email)){setUploadError('Email tidak valid. Isi email asli atau kosongkan.');return;}
     
     // Only pass finalJudul if it is a valid, real thesis title (NOT a filename or draft string)
-    const finalJudul = (metadata.judul && isValidThesisTitle(metadata.judul))
+    const finalJudul = recoveryLocalOnly?resolveRecoveryArticleTitle(rawText,metadata.judul||'',titleEdited,isValidThesisTitle(metadata.judul||'')):(metadata.judul && isValidThesisTitle(metadata.judul))
       ? metadata.judul.trim()
       : '';
 
+    if(recoveryLocalOnly&&!finalJudul){setUploadError('File sudah terbaca. Periksa dan isi judul skripsi asli pada bagian Metadata Penulis. Tidak perlu unggah ulang.');document.getElementById('neon-thesis-title')?.focus();return;}
     if(needsCover&&!finalJudul){setUploadError('Periksa judul asli untuk Cover CD.');return;}
     // Format email mahasiswa: nama + 4 digit acak + @gmail.com
     const formattedEmail = generateStudentEmail(finalNama, metadata.email);
@@ -662,6 +667,7 @@ export const SkripsiUploader: React.FC<SkripsiUploaderProps> = ({
           <div className="flex flex-col sm:flex-row md:flex-col gap-3 w-full md:w-auto">
             <button
               type="button"
+              disabled={recoveryLocalOnly||isLoading}
               onClick={handleLoadSample}
               className="bg-blue-600 hover:bg-blue-500 text-white font-semibold px-4 py-2.5 rounded-xl text-xs sm:text-sm shadow-sm hover:shadow-md transition-all duration-200 flex items-center justify-center space-x-2 border border-blue-400/30 transform hover:-translate-y-0.5"
             >
@@ -681,13 +687,13 @@ export const SkripsiUploader: React.FC<SkripsiUploaderProps> = ({
             <div className="flex items-center space-x-3">
               <span className="w-8 h-8 rounded-xl bg-blue-50 text-blue-700 font-bold text-sm flex items-center justify-center border border-blue-100">1</span>
               <div>
-                <h3 className="text-lg font-bold text-slate-900">{showOriginalPdf?'Unggah Word dan PDF Skripsi':'Unggah File Skripsi atau Tempel Teks'}</h3>
-                <p className="text-xs text-slate-500">{showOriginalPdf?'Word dan PDF skripsi asli wajib diunggah. Gunakan kedua file dari revisi skripsi yang sama.':'Pilih dokumen skripsi berformat PDF, Word (.docx), atau teks'}</p>
+                <h3 className="text-lg font-bold text-slate-900">{recoveryLocalOnly?'Unggah Skripsi Word Asli (.docx)':showOriginalPdf?'Unggah Word dan PDF Skripsi':'Unggah File Skripsi atau Tempel Teks'}</h3>
+                <p className="text-xs text-slate-500">{recoveryLocalOnly?'Dokumen dibaca di perangkat Anda.':showOriginalPdf?'Word dan PDF skripsi asli wajib diunggah. Gunakan kedua file dari revisi skripsi yang sama.':'Pilih dokumen skripsi berformat PDF, Word (.docx), atau teks'}</p>
               </div>
             </div>
 
             {/* Input Mode Toggle */}
-            {!showOriginalPdf&&<div className="flex items-center bg-slate-100/80 p-1 rounded-xl border border-slate-200/60 text-xs font-medium self-stretch sm:self-auto">
+            {!showOriginalPdf&&!recoveryLocalOnly&&<div className="flex items-center bg-slate-100/80 p-1 rounded-xl border border-slate-200/60 text-xs font-medium self-stretch sm:self-auto">
               <button
                 type="button"
                 onClick={() => setActiveInputMode('upload')}
@@ -735,7 +741,7 @@ export const SkripsiUploader: React.FC<SkripsiUploaderProps> = ({
                     {showOriginalPdf?'1. Unggah Skripsi Word (.docx) — Wajib':'Klik atau seret file Skripsi ke sini'}
                   </p>
                   <p className="text-xs text-slate-500 mt-1 max-w-md mx-auto">
-                    {showOriginalPdf?'Sumber isi artikel, identitas mahasiswa dan footnote.':'Mendukung file PDF, Microsoft Word (.docx), atau Plain Text (.txt) hingga 130+ halaman skripsi'}
+                    {recoveryLocalOnly?'Gunakan file Word DOCX asli.':showOriginalPdf?'Sumber isi artikel, identitas mahasiswa dan footnote.':'Mendukung file PDF, Microsoft Word (.docx), atau Plain Text (.txt) hingga 130+ halaman skripsi'}
                   </p>
                 </div>
 
@@ -764,13 +770,13 @@ export const SkripsiUploader: React.FC<SkripsiUploaderProps> = ({
                       </div>
                     )}
                     <p className="text-[11px] text-blue-700/80 text-left">
-                      💡 Tip: Skripsi tebal (&gt;50 halaman) otomatis diproses di server agar ponsel tidak terbebani.
+                      {recoveryLocalOnly?'Dokumen diproses lokal di browser.':'Skripsi tebal (>50 halaman) dapat diproses di server.'}
                     </p>
                   </div>
                 )}
 
-                {selectedFile && !uploadingFile && uploadError && <p className="text-xs font-semibold text-rose-700">File belum berhasil dibaca. Klik area ini untuk memilih ulang file yang sama.</p>}
-                {selectedFile && !uploadingFile && !uploadError && rawText.trim().length>=30 && (
+                {selectedFile && !uploadingFile && uploadError && !recoveryFileRead(rawText) && <p className="text-xs font-semibold text-rose-700">File belum berhasil dibaca. Klik area ini untuk memilih ulang file yang sama.</p>}
+                {selectedFile && !uploadingFile && recoveryFileRead(rawText) && (
                   <div className="mt-2 inline-flex items-center space-x-2 bg-emerald-50 border border-emerald-200/80 text-emerald-800 px-3.5 py-2 rounded-xl text-xs font-semibold shadow-sm">
                     <CheckCircle2 className="w-4 h-4 text-emerald-600" />
                     <span>File berhasil dibaca: {selectedFile.name} ({(selectedFile.size / 1024 / 1024).toFixed(2)} MB)</span>
@@ -916,10 +922,10 @@ export const SkripsiUploader: React.FC<SkripsiUploaderProps> = ({
                   <FileText className="w-3.5 h-3.5 text-blue-600" />
                   <span>Judul Skripsi Asli (Disamakan Persis ke Judul Artikel Jurnal)</span>
                 </div>
-                {metadata.judul && isValidThesisTitle(metadata.judul) ? (
+                {metadata.judul && (recoveryLocalOnly?!!resolveRecoveryArticleTitle(rawText,metadata.judul,titleEdited,isValidThesisTitle(metadata.judul)):isValidThesisTitle(metadata.judul)) ? (
                   <span className="text-[10px] bg-emerald-50 text-emerald-800 font-semibold px-2 py-0.5 rounded-full border border-emerald-200 flex items-center space-x-1">
                     <CheckCircle2 className="w-3 h-3 text-emerald-600" />
-                    <span>Terdeteksi dari Naskah</span>
+                    <span>{titleEdited?'Diperiksa manual':'Terdeteksi dari Naskah'}</span>
                   </span>
                 ) : (
                   <span className="text-[10px] bg-indigo-50 text-indigo-700 font-semibold px-2 py-0.5 rounded-full border border-indigo-200 flex items-center space-x-1">
@@ -931,7 +937,8 @@ export const SkripsiUploader: React.FC<SkripsiUploaderProps> = ({
               <input
                 type="text"
                 value={metadata.judul}
-                onChange={(e) => setMetadata({ ...metadata, judul: e.target.value })}
+                id={recoveryLocalOnly?'neon-thesis-title':undefined}
+                onChange={(e) => {setTitleEdited(true);setUploadError(null);setMetadata({ ...metadata, judul: e.target.value });}}
                 placeholder="Dibaca otomatis dari halaman judul skripsi (atau ketik/edit langsung judul skripsi asli di sini)..."
                 className="w-full text-sm px-4 py-2.5 border border-slate-200 rounded-xl focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500 text-slate-900 bg-white transition-all shadow-sm"
               />
@@ -1012,7 +1019,7 @@ export const SkripsiUploader: React.FC<SkripsiUploaderProps> = ({
               <label className="block text-xs font-semibold text-slate-700 mb-1.5 flex items-center justify-between">
                 <div className="flex items-center space-x-1.5">
                   <Calendar className="w-3.5 h-3.5 text-blue-600" />
-                  <span>Bulan & Tahun Cover CD{!needsCover?' (opsional)':''}</span>
+                  <span>{recoveryLocalOnly?'Bulan & Tahun (opsional)':'Bulan & Tahun Cover CD'+(!needsCover?' (opsional)':'')}</span>
                 </div>
                 <span className="text-[10px] text-slate-500">Contoh: OKTOBER 2026</span>
               </label>

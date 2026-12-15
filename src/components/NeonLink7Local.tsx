@@ -28,6 +28,7 @@ export function NeonLink7Local({verify}:{verify:()=>Promise<unknown>}){
   if(lock.current)return;lock.current=true;setBusy(true);setError('');setFile(null);setWarnings([]);
   try{
    if(!input.originalFile?.name.toLowerCase().endsWith('.docx'))throw Error('Unggah skripsi Word DOCX asli.');
+   if(!input.metadata.judul?.trim())throw Error('Judul skripsi asli belum tersedia. Periksa metadata.');
    const chosen=validateRecoveryJournal(mode,evidence,manualId,input.rawText,input.metadata.prodi||'');
    if(mode!=='normal'&&(!chosen||chosen.id!==journal?.id))throw Error('Prodi atau template berubah. Periksa pilihan sebelum membuat artikel.');
    await verify();

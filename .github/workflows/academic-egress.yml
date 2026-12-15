@@ -4,6 +4,7 @@ on:
     branches: [main]
     paths:
       - 'src/storage/**'
+      - 'server.ts'
       - 'src/components/AdminResellerPurchaseNotifications.tsx'
       - 'src/App.tsx'
       - 'tests/academic-egress.test.ts'
@@ -11,6 +12,7 @@ on:
   pull_request:
     paths:
       - 'src/storage/**'
+      - 'server.ts'
       - 'src/components/AdminResellerPurchaseNotifications.tsx'
       - 'src/App.tsx'
       - 'tests/academic-egress.test.ts'

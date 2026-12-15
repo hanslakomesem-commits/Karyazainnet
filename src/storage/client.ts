@@ -1,9 +1,12 @@
 import { createClient, type SupabaseClient } from '@supabase/supabase-js';
+import {createEgressFetch,egressBlocked} from './egressGuard';
 
 const DEFAULT_SUPABASE_URL = 'https://pxseiytikiulxincoolh.supabase.co';
 const DEFAULT_SUPABASE_ANON_KEY = 'sb_publishable_KA2AwEzwuepbHm2yu95IkA_eUBb2sXK';
 
 let instance: SupabaseClient;
+let projectUrl=DEFAULT_SUPABASE_URL;
+export const storageEgressBlocked=()=>egressBlocked(projectUrl);
 export function configureStorageClient(client: SupabaseClient) { instance = client; }
 export function database(): SupabaseClient {
   if (instance) return instance;
@@ -15,7 +18,8 @@ export function database(): SupabaseClient {
   if (key.startsWith('sb_secret_') || (() => { try { return JSON.parse(atob((key.split('.')[1] || ''))).role === 'service_role'; } catch { return false; } })()) {
     throw new Error('Gunakan publishable/anon key, bukan secret/service_role key.');
   }
-  instance = createClient(url, key, { auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: true } });
+  projectUrl=url;
+  instance = createClient(url, key, { global:{fetch:createEgressFetch(url)}, auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: true } });
   return instance;
 }
 

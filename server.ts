@@ -1,3 +1,4 @@
+import {createEgressFetch,egressBlocked} from './src/storage/egressGuard';
 import {tryAcquire} from './server/journal7/resourceGate';
 import {validateAbstractTranslation} from './src/journalConverter/utils/localAbstractTranslation';
 process.env.DISABLE_HMR = 'true';
@@ -160,7 +161,7 @@ function getServerDb() {
   const key = process.env.SUPABASE_ANON_KEY || process.env.VITE_SUPABASE_ANON_KEY || 'sb_publishable_KA2AwEzwuepbHm2yu95IkA_eUBb2sXK';
   if (!url || !key) return null;
   // Existing public server routes must never receive a service-role bypass.
-  configureStorageClient(createClient(url, key, {auth:{persistSession:false,autoRefreshToken:false}}));
+  configureStorageClient(createClient(url, key, {global:{fetch:createEgressFetch(url)},auth:{persistSession:false,autoRefreshToken:false}}));
   firestoreDb = academicDb;
   return firestoreDb;
 }
@@ -186,6 +187,7 @@ app.use(express.static(path.join(process.cwd(), 'public')));
 // ACADEMIC DOCUMENTS & TRANSACTIONS PERSISTENCE ENGINE (DISK STORE)
 // Enables real-time, shared storage between all guests, resellers, and admins
 // =========================================================================
+const primaryEgressBlocked=()=>egressBlocked(process.env.SUPABASE_URL||CANONICAL_SUPABASE_URL);
 const ACADEMIC_DOCS_FILE = path.join(process.cwd(), 'academic_documents.json');
 
 interface AcademicDocRow {
@@ -263,7 +265,7 @@ async function syncFromSupabaseInitial(map: Map<string, AcademicDocRow>): Promis
   try {
     const url = process.env.SUPABASE_URL || process.env.VITE_SUPABASE_URL || 'https://pxseiytikiulxincoolh.supabase.co';
     const key = process.env.SUPABASE_ANON_KEY || process.env.VITE_SUPABASE_ANON_KEY || 'sb_publishable_KA2AwEzwuepbHm2yu95IkA_eUBb2sXK';
-    const sb = createClient(url, key);
+    const sb = createClient(url, key,{global:{fetch:createEgressFetch(url)},auth:{persistSession:false,autoRefreshToken:false}});
     const { data, error } = await sb.from('academic_documents').select('path,parent_path,payload,updated_at');
     if (!error && Array.isArray(data) && data.length > 0) {
       let added = 0;
@@ -291,6 +293,7 @@ void syncFromSupabaseInitial(academicDocsMap);
 
 // API 1: Get single document (checks memory/disk then Supabase)
 app.get('/api/academic/document', async (req, res) => {
+  if(primaryEgressBlocked())return res.status(402).json({code:'exceed_egress_quota',error:'Supabase exceed_egress_quota; data belum terverifikasi.'});
   const p = (req.query.path as string || '').trim();
   if (!p) return res.status(400).json({ error: 'path is required' });
   let found = academicDocsMap.get(p);
@@ -298,7 +301,7 @@ app.get('/api/academic/document', async (req, res) => {
     try {
       const sbUrl = process.env.SUPABASE_URL || process.env.VITE_SUPABASE_URL || 'https://pxseiytikiulxincoolh.supabase.co';
       const sbKey = process.env.SUPABASE_ANON_KEY || process.env.VITE_SUPABASE_ANON_KEY || 'sb_publishable_KA2AwEzwuepbHm2yu95IkA_eUBb2sXK';
-      const sb = createClient(sbUrl, sbKey);
+      const sb = createClient(sbUrl, sbKey,{global:{fetch:createEgressFetch(sbUrl)},auth:{persistSession:false,autoRefreshToken:false}});
       const { data, error } = await sb.from('academic_documents').select('path,parent_path,payload,updated_at').eq('path', p).maybeSingle();
       if (!error && data && data.payload !== undefined) {
         found = {
@@ -312,16 +315,18 @@ app.get('/api/academic/document', async (req, res) => {
       }
     } catch (_sbErr) {}
   }
+  if(primaryEgressBlocked())return res.status(402).json({code:'exceed_egress_quota',error:'Supabase exceed_egress_quota; data belum terverifikasi.'});
   return res.json({ data: found ? { path: p, payload: found.payload } : null });
 });
 
 // API 2: Query documents by parent_path (e.g. parent_path='transactions' or 'auth_accounts')
 app.get('/api/academic/documents', async (req, res) => {
+  if(primaryEgressBlocked())return res.status(402).json({code:'exceed_egress_quota',error:'Supabase exceed_egress_quota; data belum terverifikasi.'});
   const parentPath = (req.query.parent_path as string || '').trim();
   try {
     const sbUrl = process.env.SUPABASE_URL || process.env.VITE_SUPABASE_URL || 'https://pxseiytikiulxincoolh.supabase.co';
     const sbKey = process.env.SUPABASE_ANON_KEY || process.env.VITE_SUPABASE_ANON_KEY || 'sb_publishable_KA2AwEzwuepbHm2yu95IkA_eUBb2sXK';
-    const sb = createClient(sbUrl, sbKey);
+    const sb = createClient(sbUrl, sbKey,{global:{fetch:createEgressFetch(sbUrl)},auth:{persistSession:false,autoRefreshToken:false}});
     const { data, error } = await sb.from('academic_documents').select('path,parent_path,payload,updated_at').eq('parent_path', parentPath);
     if (!error && Array.isArray(data)) {
       data.forEach((row: any) => {
@@ -338,6 +343,7 @@ app.get('/api/academic/documents', async (req, res) => {
     }
   } catch (_sbErr) {}
 
+  if(primaryEgressBlocked())return res.status(402).json({code:'exceed_egress_quota',error:'Supabase exceed_egress_quota; data belum terverifikasi.'});
   const results: any[] = [];
   for (const [docPath, docObj] of academicDocsMap.entries()) {
     if (docObj.parent_path === parentPath || (!parentPath && !docObj.parent_path)) {
@@ -349,6 +355,7 @@ app.get('/api/academic/documents', async (req, res) => {
 
 // API 3: Write or update document (with merge & atomic increment support and Supabase persistence)
 app.post('/api/academic/write-document', async (req, res) => {
+  if(primaryEgressBlocked())return res.status(402).json({code:'exceed_egress_quota',error:'Supabase exceed_egress_quota; data belum terverifikasi.'});
   const { path: docPath, payload, merge, update_only } = req.body;
   if (!docPath || typeof docPath !== 'string') {
     return res.status(400).json({ error: 'path is required' });
@@ -383,7 +390,7 @@ app.post('/api/academic/write-document', async (req, res) => {
   try {
     const sbUrl = process.env.SUPABASE_URL || process.env.VITE_SUPABASE_URL || 'https://pxseiytikiulxincoolh.supabase.co';
     const sbKey = process.env.SUPABASE_ANON_KEY || process.env.VITE_SUPABASE_ANON_KEY || 'sb_publishable_KA2AwEzwuepbHm2yu95IkA_eUBb2sXK';
-    const sb = createClient(sbUrl, sbKey);
+    const sb = createClient(sbUrl, sbKey,{global:{fetch:createEgressFetch(sbUrl)},auth:{persistSession:false,autoRefreshToken:false}});
     const rpcRes = await sb.rpc('academic_write_document', {
       p_path: cleanPath,
       p_payload: finalPayload,
@@ -423,6 +430,7 @@ app.post('/api/academic/write-document', async (req, res) => {
 
 // API 4: Delete document
 app.delete('/api/academic/document', (req, res) => {
+  if(primaryEgressBlocked())return res.status(402).json({code:'exceed_egress_quota',error:'Supabase exceed_egress_quota; data belum terverifikasi.'});
   const p = (req.query.path as string || '').trim();
   if (!p) return res.status(400).json({ error: 'path is required' });
   academicDocsMap.delete(p);
@@ -431,7 +439,7 @@ app.delete('/api/academic/document', (req, res) => {
   try {
     const sbUrl = process.env.SUPABASE_URL || process.env.VITE_SUPABASE_URL || 'https://pxseiytikiulxincoolh.supabase.co';
     const sbKey = process.env.SUPABASE_ANON_KEY || process.env.VITE_SUPABASE_ANON_KEY || 'sb_publishable_KA2AwEzwuepbHm2yu95IkA_eUBb2sXK';
-    Promise.resolve(createClient(sbUrl, sbKey).from('academic_documents').delete().eq('path', p)).catch(() => {});
+    Promise.resolve(createClient(sbUrl, sbKey,{global:{fetch:createEgressFetch(sbUrl)},auth:{persistSession:false,autoRefreshToken:false}}).from('academic_documents').delete().eq('path', p)).catch(() => {});
   } catch (_e) {}
 
   return res.json({ success: true });

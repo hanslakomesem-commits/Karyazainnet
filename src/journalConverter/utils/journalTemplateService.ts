@@ -72,7 +72,7 @@ export async function verifyAdditionalJournalsReady():Promise<void>{
   if(!resp.ok||(await resp.json()).version!=='six-20261130')throw Error('Backend template terbaru belum aktif.');
  })()]);
 }
-async function normalizeWithLibreOffice(draft: Blob, templateId: string): Promise<Blob> {
+export async function normalizeWithLibreOffice(draft: Blob, templateId: string): Promise<Blob> {
   const form = new FormData();
   form.append('file', draft, `artikel_${templateId}.docx`);
   form.append('template_id', templateId);

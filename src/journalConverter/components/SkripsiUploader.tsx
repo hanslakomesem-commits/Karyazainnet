@@ -928,9 +928,9 @@ export const SkripsiUploader: React.FC<SkripsiUploaderProps> = ({
                     <span>{titleEdited?'Diperiksa manual':'Terdeteksi dari Naskah'}</span>
                   </span>
                 ) : (
-                  <span className="text-[10px] bg-indigo-50 text-indigo-700 font-semibold px-2 py-0.5 rounded-full border border-indigo-200 flex items-center space-x-1">
+                  <span className={rawText.trim().length>=50?"text-[10px] bg-amber-50 text-amber-800 font-semibold px-2 py-0.5 rounded-full border border-amber-200 flex items-center space-x-1":"text-[10px] bg-indigo-50 text-indigo-700 font-semibold px-2 py-0.5 rounded-full border border-indigo-200 flex items-center space-x-1"}>
                     <Sparkles className="w-3 h-3 text-indigo-500" />
-                    <span>Judul Dibaca Otomatis dari Naskah</span>
+                    <span>{rawText.trim().length>=50?'Judul belum terdeteksi':'Menunggu pembacaan judul'}</span>
                   </span>
                 )}
               </label>
@@ -943,8 +943,9 @@ export const SkripsiUploader: React.FC<SkripsiUploaderProps> = ({
                 className="w-full text-sm px-4 py-2.5 border border-slate-200 rounded-xl focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500 text-slate-900 bg-white transition-all shadow-sm"
               />
               <p className="text-[11px] text-slate-500 mt-1">
-                💡 Judul artikel jurnal wajib disamakan persis dengan judul skripsi asli tanpa parafrase. Jika dikosongkan, sistem akan membaca judul asli dari halaman depan skripsi.
+                💡 Judul artikel jurnal wajib sama persis dengan judul skripsi asli tanpa parafrase. {recoveryLocalOnly?'Jika judul belum terisi otomatis setelah file terbaca, periksa halaman sampul dan masukkan judul aslinya.':'Jika dikosongkan, sistem akan membaca judul asli dari halaman depan skripsi.'}
               </p>
+              {recoveryLocalOnly&&rawText.trim().length>=50&&!metadata.judul.trim()&&<p className="text-[11px] text-amber-700 mt-1">File berhasil dibaca, tetapi judul belum ditemukan otomatis. Isi judul persis seperti yang tercetak pada sampul skripsi.</p>}
             </div>
 
             {/* Nama Penulis */}

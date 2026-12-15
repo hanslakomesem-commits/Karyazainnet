@@ -56,6 +56,7 @@ on:
       - 'tests/link7-native-chapters.test.ts'
       - 'tests/link7-library-package.test.ts'
       - 'tests/link7-footnote-bibliography.test.ts'
+      - 'tests/iqtishadia-template-locator.test.ts'
       - 'src/lib/**'
       - 'src/components/ArtikelGeminiView.tsx'
       - 'public/hardcover-link2/**'

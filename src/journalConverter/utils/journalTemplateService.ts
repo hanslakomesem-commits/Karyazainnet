@@ -1,6 +1,6 @@
 import {reviseJournalLayout} from './revisedJournalLayout';
 import {collectQualityIssue,assertUsableWord} from './draftDownload';
-import {renderedAbstractWarnings,assertTemplateAbstractPolicy,requiredAbstracts,normalizeTemplateText,abstractExportFields} from './templateAbstractPolicy';
+import {renderedAbstractWarnings,assertTemplateAbstractPolicy,requiredAbstracts,normalizeTemplateText,abstractExportFields,recoveryAbstractExportFields} from './templateAbstractPolicy';
 import {samplePublicationMetadata} from './documentReconstruction';
 import {formatProgramName} from './academicV14';
 import {publicationPlaceholder} from './academicQuality';
@@ -155,6 +155,9 @@ export async function buildTemplateArticleWord(
     const textOf=(el:Element)=>Array.from(el.getElementsByTagNameNS(ns,'t')).map(n=>n.textContent||'').join('');
     const allText=normalize(textOf(doc.documentElement));
     quality.push(...renderedAbstractWarnings(textOf(doc.documentElement),article.abstract,journal.abstractLanguage||'bilingual'));
+    if(options.localOnly&&journal.abstractLanguage==='en-only'&&article.abstract.abstrakIndo?.trim()&&(!article.abstract.abstrakEnglish?.trim()||article.abstractEnglishFallback)){
+      if(!allText.includes(normalize(article.abstract.abstrakIndo)))throw Error('Abstrak Indonesia asli hilang saat menerapkan master jurnal. Dokumen tidak diunduh.');
+    }
     const sections=[article.pendahuluan,article.metode,article.hasil,article.pembahasan,article.kesimpulan];
     let missingParagraphs=0;
     for(const block of sections.flatMap(s=>s.split(/\n+/))){
@@ -200,8 +203,7 @@ export async function applyJournalMasterToWord(word: Blob, templateId: string, m
   const rule = rules[templateId];
   if (!rule) throw new Error('Aturan jurnal terpilih tidak ditemukan.');
   assertTemplateAbstractPolicy(selected.abstractLanguage||'bilingual',rule);
-  const fields:Record<string,string>=templateOnly?{...metadata,...(!metadata.abstractEn?.trim()?{omitEnglishAbstract:'1'}:{})}:abstractExportFields(selected.abstractLanguage||'bilingual',metadata);
-  if(options.localOnly&&(!metadata.abstractEn?.trim()||metadata.abstractEnglishFallback==='1')){fields.abstractEn='';fields.keywordsEn='';fields.omitEnglishAbstract='1';}
+  const fields:Record<string,string>=templateOnly?{...metadata,...(!metadata.abstractEn?.trim()?{omitEnglishAbstract:'1'}:{})}:(options.localOnly?recoveryAbstractExportFields:abstractExportFields)(selected.abstractLanguage||'bilingual',metadata);
   const missingEnglish=selected.abstractLanguage!=='id-only'&&(fields.omitEnglishAbstract==='1'||fields.abstractEnglishFallback==='1'||!fields.keywordsEn?.trim());
   const interim = await engine.build(await word.arrayBuffer(), master, {...rule,...(metadata.qcLink7==='1'?{qcLink7:true}:{})}, {...fields, phone:'', doi:'', volume:'', issue:'', publicationDate:'', received:'', revised:'', accepted:'', published:''});
   if (!interim.blob || interim.blob.size < 1000) throw new Error('Mesin template menghasilkan file kosong.');
@@ -211,7 +213,7 @@ export async function applyJournalMasterToWord(word: Blob, templateId: string, m
   // LibreOffice is a secondary normalizer. If it is unavailable, preserve the
   // already-composed master DOCX instead of silently replacing it with standard Word.
   let saved=interim.blob;
-  if(options.localOnly){warnings.push('Master jurnal diterapkan secara lokal; normalisasi LibreOffice dan jumlah halaman belum diverifikasi.');if(missingEnglish)warnings.push('Abstract Inggris belum tersedia; tidak diisi dengan terjemahan rekaan.');return {blob:saved,warnings,templateApplied:true};}
+  if(options.localOnly){warnings.push('Master jurnal diterapkan secara lokal; normalisasi LibreOffice dan jumlah halaman belum diverifikasi.');if(missingEnglish)warnings.push(fields.abstractEnglishFallback==='1'&&fields.abstractId?.trim()?'Terjemahan Inggris belum tersedia. Abstrak Indonesia asli dipertahankan dalam kolom abstrak jurnal dan ditandai bahasanya.':'Abstract atau Keywords Inggris belum tersedia; tidak diisi dengan terjemahan rekaan.');return {blob:saved,warnings,templateApplied:true};}
   try{
     if(templateOnly){
       const cleaned=await cleanPublicationMetadata(interim.blob,templateId,!!metadata.email?.trim());

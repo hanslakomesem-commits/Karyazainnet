@@ -25,10 +25,7 @@ function collect(lines:string[],start:number,direction:-1|1,max=6){
  const out:string[]=[];let i=start;
  while(i>=0&&i<lines.length&&out.length<max){
   const line=lines[i];
-  if(END_LINE.test(line)||TITLE_MARKER.test(line)||ADMIN_LINE.test(line)){
-   if(out.length)break;
-   i+=direction;continue;
-  }
+  if(END_LINE.test(line)||TITLE_MARKER.test(line)||ADMIN_LINE.test(line))break;
   out.push(line);i+=direction;
  }
  if(direction===-1)out.reverse();

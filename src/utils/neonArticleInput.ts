@@ -56,7 +56,7 @@ export function extractRecoveryThesisTitle(raw:string){
   const berjudul=line.match(/(?:skripsi\s+(?:yang\s+)?berjudul|dengan\s+judul|berjudul)\s*[:：]?\s*(.{15,300})$/i);
   if(berjudul){
    const hasTerminator=/(?:yang\s+disusun|disusun\s+oleh|telah\s+(?:diuji|disetujui|disahkan)|oleh\s*:)/i.test(berjudul[1]);
-   const same=berjudul[1].split(/\s+(?:yang\s+disusun|disusun\s+oleh|telah\s+(?:diuji|disetujui|disahkan)|oleh\s*:)/i)[0];
+   const same=berjudul[1].replace(/\s+(?:yang\s+disusun|disusun\s+oleh|telah\s+(?:diuji|disetujui|disahkan)|oleh\s*:)[\s\S]*$/i,'').trim();
    add(cleanBlock(hasTerminator?[same]:[same,...collect(lines,i+1,1,4)]));
   }
  }

@@ -407,6 +407,27 @@ function normalizeArticleNode(node,rule,prototypes){
 // Never edit body prose, tables, drawings, notes, or section definitions.
 // IQTISHADIA master row 1 has a 7715-twip minimum height (~13.6 cm).
 // Remove it on the generated copy only; preserve table geometry and text.
+function clearMissingEnglishAbstract(tplDoc,rule){
+ if(rule.abstractLanguage==='id-only')return;
+ {
+  const emptyEnglish=new Set();
+  // A table header is part of the original master, not a student abstract.
+  const protectedHeaders=new Set();
+  if(rule.id==='iqtishadia'){
+   const {rows}=findIqtishadiaAbstractTable(tplDoc);
+   for(const p of get(rows[0],'p'))protectedHeaders.add(p);
+  }
+  const isEnglish=slot=>/^(?:abstractEn(?:Label|Prefix)?|keywordsEn(?:Label)?)$/.test(slot)||/^literal:(?:abstract|keywords)\s*:?$/i.test(slot);
+  for(const [idx,slot] of Object.entries(rule.fields||{}))if(isEnglish(slot))emptyEnglish.add(locateP(tplDoc,idx));
+  for(const [bi,ri,ci,pi,slot] of rule.table||[])if(isEnglish(slot))emptyEnglish.add(locateCellP(tplDoc,bi,ri,ci,pi));
+  for(const [bi,pi,slot] of rule.textboxes||[])if(isEnglish(slot))emptyEnglish.add(locateNestedP(tplDoc,bi,pi));
+  for(const el of bodyEls(tplDoc).slice(0,Number(rule.cut))){
+   for(const p of (el.localName==='p'?[el,...get(el,'p')]:get(el,'p')))if(/^(?:abstract|keywords)\s*:?$/i.test(textOf(p).trim()))emptyEnglish.add(p);
+  }
+  for(const p of emptyEnglish)if(p&&!protectedHeaders.has(p)&&!['drawing','pict','object','sectPr','br','fldChar','instrText'].some(k=>get(p,k).length))fillPlainFrontField(p,'',rule);
+ }
+}
+
 function compactIqtishadiaAbstract(tDoc,rule,warnings){
  if(rule.id!=='iqtishadia')return {heights:0,blankParagraphs:0};
  const found=findIqtishadiaAbstractTable(tDoc);
@@ -1131,17 +1152,7 @@ async function build(articleBuffer,templateBuffer,rule,metadata={}){
  const frontCount=replaceFront(tplDoc,rule,info,metadata,warnings)+fillRabbaniWord2010Table(tplDoc,info,metadata,rule,warnings);
  // Keep original master indices and table cell structure; collapse empty English
  // fields and any unmapped standalone headings, without touching source body.
- if(metadata.omitEnglishAbstract==='1'&&rule.abstractLanguage!=='id-only'){
-  const emptyEnglish=new Set();
-  const isEnglish=slot=>/^(?:abstractEn(?:Label|Prefix)?|keywordsEn(?:Label)?)$/.test(slot)||/^literal:(?:abstract|keywords)\s*:?$/i.test(slot);
-  for(const [idx,slot] of Object.entries(rule.fields||{}))if(isEnglish(slot))emptyEnglish.add(locateP(tplDoc,idx));
-  for(const [bi,ri,ci,pi,slot] of rule.table||[])if(isEnglish(slot))emptyEnglish.add(locateCellP(tplDoc,bi,ri,ci,pi));
-  for(const [bi,pi,slot] of rule.textboxes||[])if(isEnglish(slot))emptyEnglish.add(locateNestedP(tplDoc,bi,pi));
-  for(const el of bodyEls(tplDoc).slice(0,Number(rule.cut))){
-   for(const p of (el.localName==='p'?[el,...get(el,'p')]:get(el,'p')))if(/^(?:abstract|keywords)\s*:?$/i.test(textOf(p).trim()))emptyEnglish.add(p);
-  }
-  for(const p of emptyEnglish)if(p&&!['drawing','pict','object','sectPr','br','fldChar','instrText'].some(k=>get(p,k).length))fillPlainFrontField(p,'',rule);
- }
+ if(metadata.omitEnglishAbstract==='1')clearMissingEnglishAbstract(tplDoc,rule);
  if(rule.id==='mubtadi'){
   for(const p of get(bodyEls(tplDoc)[32],'p')){
    if(/^https:\/\/doi\.org\/10\.19105\/tjpi$/i.test(textOf(p)))replaceText(p,'');
@@ -1202,5 +1213,5 @@ async function build(articleBuffer,templateBuffer,rule,metadata={}){
  return {blob,details:{journal:rule.id,templateBased:true,frontFields:frontCount,contentBlocks:imported,sourceTables:extracted.tables,sourceFootnotes:extracted.hasNotes,sourceAssets:deps.assets,sourceRelationships:deps.relationships,packageErrors:guard.errors.length,packageWarnings:guard.warnings.length,headersModified:headers,footerFixes,propertyOrderFixes,otherPartOrderFixes,compatFixes,boundaryFixes,abstractFlowFixes,journalFlowFixes,warnings:[...new Set(warnings)],extracted:{title:info.title,author:info.author,affiliation:info.affiliation,email:info.email,abstractEnWords:absEnWords,abstractIdWords:absIdWords}}};
 }
 global.ZainDocxEngine={build};
-global.ZainDocxEngineVersion='20261215-iqtishadia-table-v4';
+global.ZainDocxEngineVersion='20261215-iqtishadia-header-v5';
 })(typeof window!=='undefined'?window:globalThis);

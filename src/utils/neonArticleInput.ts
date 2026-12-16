@@ -89,3 +89,6 @@ export function resolveRecoveryArticleTitle(raw:string,entered:string,edited:boo
  return cover||(strictValid?value:'');
 }
 export function recoveryFileRead(raw:string){return raw.trim().length>=50;}
+
+/** Both article source formats are supported; ZIP rules remain separate. */
+export function recoverySourceFileSupported(name?:string){return /\.(?:pdf|docx)$/i.test(name||'');}

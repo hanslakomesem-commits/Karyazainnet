@@ -71,9 +71,9 @@ export function createEgressFetch(projectUrl:string,network:Fetcher=(input,init)
  const restricted=()=>new Response(JSON.stringify({code:'exceed_egress_quota',message:'Service for this project is restricted: exceed_egress_quota (ZAIN.NET cooldown)'}),{status:402,headers:{'Content-Type':'application/json','Retry-After':String(Math.max(1,Math.ceil((s.until-clock())/1000)))}});
  return async(input,init)=>{
   const url=new URL(typeof input==='string'?input:input instanceof URL?input.href:input.url,origin);
+  if(url.origin===origin&&runtimePreviewBlocked(projectUrl))return new Response(JSON.stringify({code:'preview_database_disabled',message:PREVIEW_DB_MESSAGE}),{status:403,headers:{'Content-Type':'application/json'}});
   if(emergencyApiStopped(url))return emergencyApiResponse();
   if(url.origin!==origin||!/^\/(?:rest|auth|storage)\/v1(?:\/|$)/.test(url.pathname))return network(input,init);
-  if(runtimePreviewBlocked(projectUrl))return new Response(JSON.stringify({code:'preview_database_disabled',message:PREVIEW_DB_MESSAGE}),{status:403,headers:{'Content-Type':'application/json'}});
   persisted(s,key,storage);
   const isLogin=url.pathname==='/auth/v1/token'&&url.searchParams.get('grant_type')==='password';
   const now=clock();

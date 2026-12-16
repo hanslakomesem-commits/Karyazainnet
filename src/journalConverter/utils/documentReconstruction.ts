@@ -10,7 +10,7 @@ const heading=(s:string)=>/^BAB\s+(?:I{1,3}|IV|V|VI{0,3}|[1-8])\b/i.test(s)||/^(
 const table=(s:string)=>s.startsWith('[[ZAIN_TABLE]]');
 const bare=(s:string)=>s.replace(/\[\^\d+\]/g,'').trim();
 const quote=(s:string)=>/^[“"‘]/.test(s.trim());
-export const interviewLead=(s:string)=>/\b(?:mengatakan|menyatakan|menuturkan|mengungkapkan|menjelaskan|bahwasanya|sebagai berikut|berikut ini)\s*(?:bahwa(?:sanya)?)?\s*[.:：]?\s*$/i.test(bare(s))&&/\b(?:wawancara|informan|narasumber|bapak|ibu|beliau|responden)\b/i.test(s);
+export const interviewLead=(s:string)=>/\b(?:mengatakan|menyatakan|menuturkan|mengungkapkan|menjelaskan|menjawab|menyebutkan|bahwasanya|sebagai berikut|berikut ini)\s*(?:bahwa(?:sanya)?)?\s*[.:：]?\s*$/i.test(bare(s))&&/\b(?:wawancara|informan|narasumber|bapak|ibu|beliau|responden|kepala cabang)\b/i.test(s);
 export const verseLead=(s:string)=>/\b(?:ayat|surah|surat|hadis|hadits|al.qur.an)\b/i.test(s)&&(/[:：]$/.test(s)||/\bayat\s+\d+$/i.test(s));
 export const brokenEnding=(s:string)=>/(?:\b(?:di|ke|dari|dan|atau|yang|dengan|untuk|terhadap|dalam|kabupaten|kecamatan|desa|data primer|jual|beli)|,)\s*$/i.test(bare(s));
 export function reconstructLayout(blocks:LayoutBlock[]){
@@ -37,6 +37,11 @@ export function coverInstitution(raw:string){
 }
 export function articleIntegrityWarnings(article:{pendahuluan:string;metode:string;hasil:string;pembahasan:string;kesimpulan:string;daftarPustaka:string[]}){
  const warnings:string[]=[];
+ const body=[article.pendahuluan,article.metode,article.hasil,article.pembahasan,article.kesimpulan].join('\n\n');
+ const tableIds=new Set(body.split(/\n\s*\n/).flatMap((block,i,blocks)=>/^Tabel\s+(\d+(?:\.\d+)*)\b/i.test(block)&&blocks.slice(i+1,i+3).some(table)?[block.match(/^Tabel\s+(\d+(?:\.\d+)*)/i)![1]]:[]));
+ const missingTables=[...new Set([...body.matchAll(/\bTabel\s+(\d+(?:\.\d+)*)\b/gi)].map(m=>m[1]))].filter(id=>!tableIds.has(id));
+ if(missingTables.length)warnings.push('Rujukan tabel belum disertai tabel sumber: '+missingTables.join(', ')+'.');
+ if(/\b(?:Lampiran\s+\d+|Bab\s+(?:IV|V|4|5))\b/i.test(body))warnings.push('Masih ada rujukan internal skripsi (Bab/Lampiran); periksa kesesuaiannya dengan artikel.');
  for(const k of ['pendahuluan','metode','hasil','pembahasan','kesimpulan'] as const){
   const blocks=article[k].split(/\n\s*\n/);
   if(blocks.some(s=>brokenEnding(s)&&s.split(/\s+/).length>=6))warnings.push('V15: kalimat berpotensi terpotong pada '+k+'; periksa sumber.');

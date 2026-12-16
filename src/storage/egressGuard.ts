@@ -9,7 +9,7 @@ export function emergencyApiStopped(input: string | URL | Request): boolean {
   if (!EMERGENCY_API_STOP) return false;
   try {
     const raw = typeof input === 'string' ? input : input instanceof URL ? input.href : input.url;
-    const host = new URL(raw, typeof location !== 'undefined' ? location.href : 'https://localhost').hostname.toLowerCase().replace(/\\.$/,'');
+    const host = new URL(raw, typeof location !== 'undefined' ? location.href : 'https://localhost').hostname.toLowerCase().replace(/\.$/,'');
     return host === LEGACY_HOST || host === LEGACY_FUNCTION_HOST;
   } catch { return false; }
 }
@@ -24,6 +24,37 @@ export function emergencyFetch(network: typeof fetch): typeof fetch {
 // Install before SDK clients initialize, including calls outside createEgressFetch.
 if (typeof globalThis.fetch === 'function' && EMERGENCY_API_STOP) {
   globalThis.fetch = emergencyFetch(globalThis.fetch.bind(globalThis));
+}
+// Older browser clients can also use XHR, WebSocket and EventSource.
+if (typeof window !== 'undefined' && EMERGENCY_API_STOP) {
+  const blockedError = () => new DOMException(EMERGENCY_API_MESSAGE, 'NetworkError');
+  if (typeof XMLHttpRequest !== 'undefined') {
+    const originalOpen = XMLHttpRequest.prototype.open;
+    XMLHttpRequest.prototype.open = function (...args: Parameters<XMLHttpRequest['open']>) {
+      if (emergencyApiStopped(args[1])) throw blockedError();
+      return Reflect.apply(originalOpen, this, args);
+    } as XMLHttpRequest['open'];
+  }
+  if (typeof WebSocket !== 'undefined') {
+    window.WebSocket = new Proxy(window.WebSocket, {
+      construct(target,args,newTarget) {
+        if (emergencyApiStopped(args[0])) throw blockedError();
+        return Reflect.construct(target,args,newTarget);
+      }
+    });
+  }
+  if (typeof EventSource !== 'undefined') {
+    window.EventSource = new Proxy(window.EventSource, {
+      construct(target,args,newTarget) {
+        if (emergencyApiStopped(args[0])) throw blockedError();
+        return Reflect.construct(target,args,newTarget);
+      }
+    });
+  }
+  if (typeof navigator.sendBeacon === 'function') {
+    const send = navigator.sendBeacon.bind(navigator);
+    navigator.sendBeacon = (url,data) => emergencyApiStopped(url) ? false : send(url,data);
+  }
 }
 export const EGRESS_COOLDOWN_MS=30*60_000;
 const LOGIN_PROBE_MS=60_000;

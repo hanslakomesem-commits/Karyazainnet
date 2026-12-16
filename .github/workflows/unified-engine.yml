@@ -10,6 +10,10 @@ on:
       - 'src/journalConverter/**'
       - 'src/utils/neonRecovery.mjs'
       - 'src/components/NeonRecoveryDashboard.tsx'
+      - 'src/components/ToolCard.tsx'
+      - 'src/components/CategorySection.tsx'
+      - 'src/utils/neonLocalTools.mjs'
+      - 'src/components/SkripsiPaginator*'
       - 'tests/unified-engine.test.mjs'
       - '.github/workflows/unified-engine.yml'
 permissions:

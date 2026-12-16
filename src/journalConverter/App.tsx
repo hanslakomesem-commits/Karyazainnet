@@ -36,7 +36,7 @@ interface JournalConverterAppProps {
   reservationId?: string;
   onDownloadsConfirmed?: () => void;
   isAdmin?: boolean;
-  neonDocumentAccess?: { verify: () => Promise<unknown>; token: () => Promise<string> };
+  neonDocumentAccess?: { verify: () => Promise<unknown>; token: () => Promise<string>; adminIdentity?:()=>Promise<string> };
 }
 
 // ZAINNET_LINK7_DOWNLOAD_SYNC_FIX_20261112
@@ -731,7 +731,7 @@ export default function App({ onGenerationStarted, onArticleComplete, onDownload
     return()=>window.clearTimeout(timer);
   },[autoReturnReady,onDownloadsConfirmed]);
 
-  if(isAdmin&&templateOnlyMode)return <TemplateOnlyView onBack={()=>setTemplateOnlyMode(false)}/>;
+  if(isAdmin&&templateOnlyMode)return <TemplateOnlyView onBack={()=>setTemplateOnlyMode(false)} verifyAdmin={neonDocumentAccess?async()=>{if(!neonDocumentAccess.adminIdentity)throw Error('Verifikasi admin Neon belum tersedia.');return neonDocumentAccess.adminIdentity();}:undefined}/>;
   const warningSummary=summarizeArticleWarnings([referenceWarnings,templateWarnings,zipLayoutWarnings]);
   // During automatic ZIP preparation, show a dedicated, mobile-friendly workspace.
   // No article editor or individual download controls can interrupt this phase.

@@ -78,13 +78,13 @@ test('shared article engines require explicit staging opt-in and server verifica
 import {canOpenLocalRecovery} from '../src/utils/neonLocalTools.mjs';
 test('unified dashboard only enables explicitly audited document modules for verified recovery admins',()=>{
  const admin={account_role:'admin',transactions_enabled:false};
- for(const id of ['num-2','num-3','foto-1','gabung-1','split-3','cover-3']){
+ for(const id of ['num-2','num-3','foto-1','gabung-1','split-3','cover-3','cover-2','plag-2']){
   assert.equal(canOpenLocalRecovery(admin,id),false);
   assert.equal(canOpenLocalRecovery(admin,id,true),true);
   for(const account_role of ['public','reseller'])assert.equal(canOpenLocalRecovery({...admin,account_role},id,true),false);
   assert.equal(canOpenLocalRecovery({...admin,transactions_enabled:true},id,true),false);
  }
- for(const id of ['nota-1','toga-1','cover-1','cover-2','art-1','plag-2','unknown'])assert.equal(canOpenLocalRecovery(admin,id,true),false);
+ for(const id of ['nota-1','toga-1','cover-1','art-1','unknown'])assert.equal(canOpenLocalRecovery(admin,id,true),false);
 });
 test('shared dashboard does not load production sessions, expose checkout actions or bypass export verification',()=>{
  const card=readFileSync('src/components/ToolCard.tsx','utf8');
@@ -145,4 +145,35 @@ test('cover OCR respects emergency stop even outside React and verifies Neon bef
  assert.ok(server.includes("if(!await authorizeNeonDocument(bearer))return res.status(403)"));
  assert.ok(server.indexOf('if(emergencyApiStopped(supabaseUrl))')<server.indexOf('const supabase = createClient'));
  assert.ok(server.includes("userId='neon:'+claims.sub"));
+});
+
+test('cover bridge accepts only the expected same-origin frame and keeps JWT in parent',()=>{
+ const parent=readFileSync('src/components/UnifiedCoverFrame.tsx','utf8');
+ const child=readFileSync('public/hardcover-link2/recovery-bridge.js','utf8');
+ const ocr=readFileSync('public/hardcover-link2/gemini-cover-ocr.js','utf8');
+ const app=readFileSync('public/hardcover-link2/app.js','utf8');
+ assert.ok(parent.includes('e.source!==source||e.origin!==window.location.origin'));
+ assert.ok(parent.includes('await access.current.verify()'));
+ assert.ok(parent.includes("Authorization:'Bearer '+await access.current.token()"));
+ assert.ok(parent.includes("'X-Zain-Auth-Provider':'neon'"));
+ assert.ok(child.includes('e.origin!==location.origin||e.source!==window.parent'));
+ assert.ok(child.includes("window.parent.postMessage({type:'zain-cover-request',id,operation,payload},location.origin)"));
+ assert.ok(!child.includes('localStorage')&&!child.includes('Authorization'));
+ assert.ok(ocr.indexOf('if(recoveryCoverMode)')<ocr.indexOf('let token = await accessToken()'));
+ assert.ok(app.includes('async function triggerDownload(blob,name){\n await verifyCoverExport();'));
+ assert.ok(app.includes("for(const id of ['singleDownloadLink','batchDownloadLink'])"));
+});
+test('revision tool uses original engine and preserves authentication, quota and rate limit boundaries',()=>{
+ const app=readFileSync('src/plagiarismV2/App.tsx','utf8');
+ const transport=readFileSync('src/plagiarismV2/lib/pdfClientParser.ts','utf8');
+ const server=readFileSync('server/plagiarismV2/router.ts','utf8');
+ const dash=readFileSync('src/components/NeonRecoveryDashboard.tsx','utf8');
+ assert.ok(app.includes('sharedFetchJson<T>(url,options,timeoutMs,neonToken)'));
+ assert.ok(transport.includes("if(neonToken){headers.set('Authorization','Bearer '+await neonToken())"));
+ assert.ok(transport.includes("headers.set('X-Zain-Auth-Provider','neon')"));
+ assert.ok(server.includes('if(!await authorizeNeonDocument(token))'));
+ assert.ok(server.includes('if(++record.count>50)'));
+ assert.ok(server.includes('if(emergencyApiStopped(url))'));
+ assert.ok(dash.includes('<SharedRevision neonToken={documentToken} onExportComplete={async()=>{await verifyUnified();}}'));
+ assert.ok(dash.includes('<SharedCover verify={verifyUnified} token={documentToken}/>'));
 });

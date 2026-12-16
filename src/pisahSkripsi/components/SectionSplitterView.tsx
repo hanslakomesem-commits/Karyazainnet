@@ -35,6 +35,7 @@ interface SectionSplitterViewProps {
   onReScanOcr?: () => Promise<void>;
   isReScanningOcr?: boolean;
   isAdminLoggedIn?: boolean;
+  recoveryDocumentOnly?: boolean;
   onExportComplete?: (fileName: string) => void | Promise<void>;
 }
 
@@ -49,6 +50,7 @@ export const SectionSplitterView: React.FC<SectionSplitterViewProps> = ({
   onReScanOcr,
   isReScanningOcr = false,
   isAdminLoggedIn = false,
+  recoveryDocumentOnly=false,
   onExportComplete,
 }) => {
   const [splitResults, setSplitResults] = useState<SplitPdfResult[]>([]);
@@ -355,14 +357,14 @@ export const SectionSplitterView: React.FC<SectionSplitterViewProps> = ({
         })}
       </div>
 
-      <QrisPaymentModal
+      {!recoveryDocumentOnly&&<QrisPaymentModal
         isOpen={showQrisModal}
         onClose={() => setShowQrisModal(false)}
         onSuccess={handleQrisPaymentSuccess}
         title={qrisInfo.title}
         description={qrisInfo.description}
         amount={qrisInfo.amount}
-      />
+      />}
     </div>
   );
 };

@@ -1,4 +1,3 @@
-import { backendUrl } from '../utils/deploymentBridge';
 import { appUrl } from '../utils/deploymentBridge';
 import React, { useState, useEffect, useRef } from 'react';
 import { 
@@ -18,13 +17,11 @@ export const NotaJilidView: React.FC<NotaJilidViewProps> = ({ onBackToHome }) =>
   const [iframeKey, setIframeKey] = useState(0);
   const [isLoading, setIsLoading] = useState(true);
   const [isFullscreen, setIsFullscreen] = useState(false);
-  const [embedMode, setEmbedMode] = useState<'proxy' | 'direct'>('proxy');
   const containerRef = useRef<HTMLDivElement>(null);
 
-  // Target direct URL and internal proxy URL
-  const DIRECT_URL = 'https://zainnet-nota-v8.pages.dev/?utm_source=chatgpt.com';
-  const PROXY_URL = '/proxy-notajilid?utm_source=chatgpt.com';
-  const iframeSrc = embedMode === 'proxy' ? backendUrl(PROXY_URL) : DIRECT_URL;
+  // Use the production Nota Jilid site directly; no legacy proxy configuration.
+  const DIRECT_URL = 'https://zainnet-nota-v8.pages.dev/?v=supabase-cutover-20261216';
+  const iframeSrc = DIRECT_URL + '&refresh=' + iframeKey;
 
   // Listen to fullscreen change
   useEffect(() => {
@@ -123,7 +120,7 @@ export const NotaJilidView: React.FC<NotaJilidViewProps> = ({ onBackToHome }) =>
 
         {/* Embedded Content */}
         <iframe
-          key={`${iframeKey}-${embedMode}`}
+          key={iframeKey}
           id="notajilid-embed-frame"
           src={iframeSrc}
           title="Nota Otomatis ZAIN.NET"
@@ -133,12 +130,7 @@ export const NotaJilidView: React.FC<NotaJilidViewProps> = ({ onBackToHome }) =>
           onLoad={() => {
             setIsLoading(false);
           }}
-          onError={() => {
-            setIsLoading(false);
-            if (embedMode === 'proxy') {
-              setEmbedMode('direct');
-            }
-          }}
+          onError={() => setIsLoading(false)}
         />
       </div>
     </div>

@@ -1,9 +1,8 @@
 # Unified Engine V1 — remaining module and failover acceptance contract
 
 ## Module inventory (from toolsData.ts)
-- Shared in admin-only staging: art-6, art-7, split-3, num-2, num-3, foto-1, label-103, gabung-1, cover-3.
-- Internal module not integrated: plag-2 (audit API authorization and export).
-- Bundled static cover-2: existing renderer and OCR service; server Neon verification prepared, iframe credential/authorization and export path outstanding.
+- Shared in admin-only staging: art-6, art-7, split-3, num-2, num-3, foto-1, label-103, gabung-1, cover-3, cover-2, plag-2.
+- Shared cover-2 and plag-2 are staged; actual browser authentication, OCR, API isolation and document output acceptance are still outstanding.
 - Separate applications: art-1–5, split-1–2, num-1, mak-1–3, plag-1, prop-1, ref-1, cover-1. Do not expose unaudited external iframes, old authentication or production credentials.
 - Independent production services: nota-1, toga-1. Do not change their separate Supabase or recovery data.
 

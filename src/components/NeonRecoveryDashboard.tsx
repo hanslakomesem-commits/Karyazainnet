@@ -27,7 +27,19 @@ export function NeonRecoveryDashboard(){
  const documentToken=async()=>{if(!account)throw Error('Sesi Neon diperlukan.');return (await api.documentCredential(account.email)).token;};
  const verifyFullLink7=async()=>{
   await verify();
-  const response=await fetch('/api/journal7/authorize-local',{method:'POST',headers:{Authorization:'Bearer '+await documentToken(),'X-Zain-Auth-Provider':'neon'},redirect:'error',cache:'no-store',signal:AbortSignal.timeout(15000)});
+  const token=await documentToken();
+  // Render free instances may cold-start; authorize once, with a bounded wait.
+  let response:Response;
+  try{
+   response=await fetch('/api/journal7/authorize-local',{method:'POST',headers:{Authorization:'Bearer '+token,'X-Zain-Auth-Provider':'neon'},redirect:'error',cache:'no-store',signal:AbortSignal.timeout(90000)});
+  }catch(e){
+   if(e instanceof Error&&['TimeoutError','AbortError'].includes(e.name))throw Error('Server Link 7 belum merespons dalam 90 detik. Gunakan Coba engine lengkap kembali; tidak ada saldo terpotong.');
+   throw Error('Koneksi ke server Link 7 gagal. Periksa jaringan dan coba kembali.');
+  }
+  if(response.ok){
+   const result=await response.json();
+   if(result?.authorized!==true)throw Error('Respons verifikasi engine Link 7 tidak valid.');
+  }
   if(!response.ok)throw Error('Engine Link 7 lengkap belum diizinkan server (HTTP '+response.status+').');
  };
  const openLocal=(tool:{id:string})=>void run(async()=>{if(!canOpenLocalRecovery(account,tool.id))throw Error('Modul belum aktif.');await verify();setFullLink7(false);if(tool.id==='art-7'){try{await verifyFullLink7();setFullLink7(true);}catch(e){setError(e instanceof Error?e.message:'Engine lengkap belum tersedia.');}}setActive(tool.id);window.scrollTo(0,0);});

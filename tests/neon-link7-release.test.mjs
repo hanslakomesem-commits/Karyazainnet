@@ -70,3 +70,14 @@ test('Neon dashboard selects the original full Link 7 only after server authoriz
  assert.ok(server.includes("if(!await authorizeNeonDocument(token))"));
  assert.ok(server.includes("if(req.get('X-Zain-Link7-Reservation'))"));
 });
+
+test('Link 7 cold start has a bounded 90-second wait and checks positive server authorization',()=>{
+ const dash=readFileSync('src/components/NeonRecoveryDashboard.tsx','utf8');
+ const check=dash.slice(dash.indexOf('const verifyFullLink7='),dash.indexOf('const openLocal='));
+ assert.ok(check.includes('await verify()'));
+ assert.ok(check.includes('await documentToken()'));
+ assert.ok(check.includes('AbortSignal.timeout(90000)'));
+ assert.ok(check.includes('result?.authorized!==true'));
+ assert.ok(check.includes('if(!response.ok)throw Error'));
+ assert.equal((check.match(/await fetch\(/g)||[]).length,1);
+});

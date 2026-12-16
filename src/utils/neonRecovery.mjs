@@ -21,7 +21,7 @@ export function createNeonRecovery(request=fetch,delay=ms=>new Promise(resolve=>
   if(!res.ok)throw new RecoveryError('Neon Auth: '+(res.status===401||res.status===403?'Sesi ditolak; masuk ulang jika diperlukan.':'Layanan belum tersedia.')+' (HTTP '+res.status+')',res.status,transient(res.status));
   return res.json();
  };
- const readAccount=async(expectedEmail)=>{
+ const readAccount=async(expectedEmail,withToken=false)=>{
   const session=await auth('/get-session');
   if(!session?.user?.email||session.user.emailVerified!==true)throw Error('Sesi Neon belum terverifikasi.');
   const email=String(session.user.email).trim().toLowerCase();
@@ -36,7 +36,9 @@ export function createNeonRecovery(request=fetch,delay=ms=>new Promise(resolve=>
    if(transient(status))throw new RecoveryError('Database Neon sementara belum merespons (HTTP '+status+'). Coba lagi tanpa mengunggah ulang.',status,true);
    throw new RecoveryError('Verifikasi database Neon gagal (HTTP '+status+'). Hubungi admin.',status,false);
   }
-  return {...parseAccount(await res.json()),email};
+  const account={...parseAccount(await res.json()),email};
+  if(withToken){if(account.account_role!=='admin')throw Error('Akses dokumen khusus admin cadangan.');return {account,token:jwt};}
+  return account;
  };
  const account=async(expectedEmail)=>{
   for(let attempt=0;attempt<2;attempt++){
@@ -47,6 +49,6 @@ export function createNeonRecovery(request=fetch,delay=ms=>new Promise(resolve=>
  return {
   sendOtp:email=>auth('/email-otp/send-verification-otp',{email:email.trim().toLowerCase(),type:'sign-in'}),
   verifyOtp:async(email,otp)=>{try{await auth('/sign-in/email-otp',{email:email.trim().toLowerCase(),otp});}catch{/* A browser response can fail after the server creates a session. Never repeat OTP automatically. */}return account(email);},
-  account,signOut:()=>auth('/sign-out',{})
+  account,documentCredential:async expectedEmail=>readAccount(expectedEmail,true),signOut:()=>auth('/sign-out',{})
  };
 }

@@ -1,7 +1,6 @@
 import React,{useEffect,useRef,useState} from 'react';
 import {createPortal} from 'react-dom';
 import {BookOpen,FileText,FileArchive,FileSearch,PenLine,Sparkles} from 'lucide-react';
-import './ArticleProcessingBanner.css';
 type Props={message:string;percent?:number;phase?:'article'|'download';detail?:string;scrollIntoView?:boolean;studentName?:string;downloadDispatched?:boolean;actions?:React.ReactNode};
 export function ArticleProcessingBanner({message,percent,phase='article',detail,scrollIntoView=false,studentName='',downloadDispatched=false,actions}:Props){
  const ref=useRef<HTMLElement>(null);

@@ -34,19 +34,21 @@ export interface PisahSkripsiAppProps {
   onExportComplete?: (fileName: string) => void | Promise<void>;
   onBackToHome?: () => void;
   isStandalone?: boolean;
+  recoveryDocumentOnly?: boolean;
 }
 
 export default function App({
   onExportComplete,
   onBackToHome,
   isStandalone = false,
+  recoveryDocumentOnly=false,
 }: PisahSkripsiAppProps = {}) {
   const [darkMode, setDarkMode] = useState(false);
   const [activeTab, setActiveTab] = useState<'splitter' | 'admin'>('splitter');
 
   // Admin authentication state (saved in localStorage for permanent login)
   const [isAdminLoggedIn, setIsAdminLoggedIn] = useState<boolean>(() => {
-    return localStorage.getItem('admin_logged_in') === 'true';
+    return !recoveryDocumentOnly&&localStorage.getItem('admin_logged_in') === 'true';
   });
   const [showAdminLoginModal, setShowAdminLoginModal] = useState(false);
 
@@ -351,18 +353,19 @@ export default function App({
     <div className="min-h-screen bg-slate-100 dark:bg-slate-950 text-slate-900 dark:text-slate-100 transition-colors duration-200 font-sans pb-16">
       <Navbar
         activeTab={activeTab}
-        setActiveTab={setActiveTab}
+        setActiveTab={tab=>{if(!recoveryDocumentOnly||tab==='splitter')setActiveTab(tab);}}
+        recoveryDocumentOnly={recoveryDocumentOnly}
         darkMode={darkMode}
         setDarkMode={setDarkMode}
         hasFile={!!pdfBuffer}
         isAdminLoggedIn={isAdminLoggedIn}
-        onOpenAdminLogin={() => setShowAdminLoginModal(true)}
+        onOpenAdminLogin={() => {if(!recoveryDocumentOnly)setShowAdminLoginModal(true);}}
         onBackToHome={onBackToHome}
         isStandalone={isStandalone}
       />
 
       <main className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pt-6 space-y-6">
-        {activeTab === 'admin' ? (
+        {!recoveryDocumentOnly&&activeTab === 'admin' ? (
           <AdminPanelView
             onLogoutAdmin={handleLogoutAdmin}
             onNavigateToTab={(tab) => setActiveTab(tab)}
@@ -444,6 +447,7 @@ export default function App({
                   onReScanOcr={handleReScanOcr}
                   isReScanningOcr={isReScanningOcr}
                   isAdminLoggedIn={isAdminLoggedIn}
+                  recoveryDocumentOnly={recoveryDocumentOnly}
                   onExportComplete={onExportComplete}
                 />
 
@@ -460,14 +464,14 @@ export default function App({
       </main>
 
       {/* Admin Login Modal */}
-      <AdminLoginModal
+      {!recoveryDocumentOnly&&<AdminLoginModal
         isOpen={showAdminLoginModal}
         onClose={() => setShowAdminLoginModal(false)}
         onLoginSuccess={() => {
           setIsAdminLoggedIn(true);
           setActiveTab('admin');
         }}
-      />
+      />}
 
       {/* Manual Range Modal */}
       <ManualRangeModal

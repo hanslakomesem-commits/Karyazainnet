@@ -9,6 +9,7 @@ interface FootnoteManagerProps {
   onUpdateFootnotes: (updatedFootnotes: FootnoteItem[]) => void;
   article?: JournalArticle;
   reservationId?: string;
+  neonDocumentAccess?: {verify:()=>Promise<unknown>;token:()=>Promise<string>};
   sourceNotes?: Record<string,string>;
   footnoteStyle?: string;
 }
@@ -16,7 +17,7 @@ interface FootnoteManagerProps {
 export const FootnoteManager: React.FC<FootnoteManagerProps> = ({
   footnotes,
   onUpdateFootnotes,
-  article,reservationId,sourceNotes,footnoteStyle,
+  article,reservationId,sourceNotes,footnoteStyle,neonDocumentAccess,
 }) => {
   const [inputMode, setInputMode] = useState<'book' | 'interview' | 'manual'>('book');
 
@@ -126,13 +127,22 @@ export const FootnoteManager: React.FC<FootnoteManagerProps> = ({
     setIsRegenerating(true);
     setRegenError(null);
     try {
-      const {data:{session}}=await database().auth.getSession();
-      if(!session?.access_token)throw Error('Sesi login berakhir.');
-      const headers:Record<string,string>={'Content-Type':'application/json',Authorization:'Bearer '+session.access_token};
-      if(reservationId)headers['X-Zain-Link7-Reservation']=reservationId;
+      const headers:Record<string,string>={'Content-Type':'application/json'};
+      if(neonDocumentAccess){
+        if(reservationId)throw Error('Reservasi lintas database ditolak.');
+        await neonDocumentAccess.verify();
+        headers.Authorization='Bearer '+await neonDocumentAccess.token();
+        headers['X-Zain-Auth-Provider']='neon';
+      }else{
+        const {data:{session}}=await database().auth.getSession();
+        if(!session?.access_token)throw Error('Sesi login berakhir.');
+        headers.Authorization='Bearer '+session.access_token;
+        if(reservationId)headers['X-Zain-Link7-Reservation']=reservationId;
+      }
       let res = await fetch('/api/journal7/regenerate-footnotes', {
         method: 'POST',
         headers,
+        ...(neonDocumentAccess?{redirect:'error' as const,cache:'no-store' as const}:{}),
         body: JSON.stringify({
           article,footnoteStyle,
           selectedModel: article.selectedModel,
@@ -142,7 +152,7 @@ export const FootnoteManager: React.FC<FootnoteManagerProps> = ({
         res = await fetch('/api/regenerate-footnotes', {
           method: 'POST',
           headers,
-          body: JSON.stringify({
+          ...(neonDocumentAccess?{redirect:'error' as const,cache:'no-store' as const}:{}),          body: JSON.stringify({
             article,
             selectedModel: article.selectedModel,
           }),

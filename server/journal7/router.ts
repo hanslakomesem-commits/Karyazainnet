@@ -1,3 +1,4 @@
+import {authorizeNeonDocument} from '../unified/databaseRouter.mjs';
 import {tryAcquire,resourceBusy} from './resourceGate';
 import {validateAbstractTranslation} from '../../src/journalConverter/utils/localAbstractTranslation';
 import {offlineTranslationInstalled,translateOffline} from './offlineTranslation';
@@ -1204,6 +1205,13 @@ Kembalikan JSON hanya {"kesimpulan":"..."}.
 // This server check cannot be bypassed by editing localStorage or the Buka Lagi button.
 const authorizeJournal7 = async (req: express.Request, res: express.Response, next: express.NextFunction) => {
   const token = (req.get('Authorization') || '').match(/^Bearer\s+(.+)$/i)?.[1];
+  const provider=req.get('X-Zain-Auth-Provider');
+  if(provider==='neon'){
+    if(req.get('X-Zain-Link7-Reservation'))return res.status(403).json({error:'Reservasi Supabase tidak berlaku untuk sesi Neon.'});
+    if(!await authorizeNeonDocument(token))return res.status(403).json({error:'Akses engine Neon belum aktif atau sesi admin tidak terverifikasi.'});
+    return next();
+  }
+  if(provider&&provider!=='supabase')return res.status(403).json({error:'Provider autentikasi tidak dikenal.'});
   if (!token) return res.status(401).json({ error: 'Login Supabase diperlukan untuk menggunakan Generator Artikel Link 7.' });
   const url = process.env.SUPABASE_URL || process.env.VITE_SUPABASE_URL || 'https://pxseiytikiulxincoolh.supabase.co';
   const key = process.env.SUPABASE_ANON_KEY || process.env.VITE_SUPABASE_ANON_KEY || 'sb_publishable_KA2AwEzwuepbHm2yu95IkA_eUBb2sXK';

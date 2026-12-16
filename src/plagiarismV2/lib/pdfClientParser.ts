@@ -60,21 +60,26 @@ export function extractTextFromPdfBufferLocally(buffer: ArrayBuffer): string {
 export async function safeFetchJson<T>(
   url: string,
   options?: RequestInit,
-  timeoutMs = 60000
+  timeoutMs = 60000,
+  neonToken?:()=>Promise<string>
 ): Promise<T> {
   const controller = new AbortController();
   const timeoutId = setTimeout(() => controller.abort(), timeoutMs);
 
   try {
-    const { data: { session }, error: authError } = await database().auth.getSession();
-    if (authError || !session?.access_token) throw new Error('Login Supabase diperlukan untuk menggunakan layanan ini.');
     const headers = new Headers(options?.headers);
-    headers.set('Authorization', `Bearer ${session.access_token}`);
+    if(neonToken){headers.set('Authorization','Bearer '+await neonToken());headers.set('X-Zain-Auth-Provider','neon');}
+    else{
+      const {data:{session},error:authError}=await database().auth.getSession();
+      if(authError||!session?.access_token)throw Error('Login Supabase diperlukan untuk menggunakan layanan ini.');
+      headers.set('Authorization','Bearer '+session.access_token);
+    }
     const safePath = url.startsWith('/api/') ? url.replace(/^\/api/, '/api/plagiarism-v2') : url;
     const resp = await fetch(backendUrl(safePath), {
       ...options,
       headers,
       signal: controller.signal,
+      ...(neonToken?{redirect:'error' as const,cache:'no-store' as const}:{}),
     });
 
     clearTimeout(timeoutId);

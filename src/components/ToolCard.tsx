@@ -6,6 +6,7 @@ import { getSessionForTool } from '../utils/sessionTracker';
 
 interface ToolCardProps {
   tool: ToolItem;
+  recoveryAccess?: boolean;
   isFavorite: boolean;
   isUnlocked: boolean;
   quota?: number;
@@ -28,6 +29,7 @@ interface ToolCardProps {
 
 export const ToolCard: React.FC<ToolCardProps> = ({
   tool,
+  recoveryAccess,
   isFavorite,
   isUnlocked,
   quota = 0,
@@ -57,14 +59,15 @@ export const ToolCard: React.FC<ToolCardProps> = ({
   const isIframeLocked = isIframe && !isAdmin;
   
   // Track ongoing or completed sessions for this tool
-  const [session, setSession] = useState<UserSessionRecord | null>(() => getSessionForTool(tool.id, userId));
+  const [session, setSession] = useState<UserSessionRecord | null>(() => recoveryAccess===undefined?getSessionForTool(tool.id,userId):null);
   useEffect(() => {
+    if(recoveryAccess!==undefined){setSession(null);return;}
     const handleUpdate = () => {
       setSession(getSessionForTool(tool.id, userId));
     };
     window.addEventListener('zain_session_updated', handleUpdate);
     return () => window.removeEventListener('zain_session_updated', handleUpdate);
-  }, [tool.id, userId]);
+  }, [tool.id, userId,recoveryAccess]);
 
   if (isReseller && tool.id === 'art-6') {
     return <div id="tool-card-art-6" className="flex items-center gap-3 rounded-2xl border border-slate-300 bg-slate-100 p-3.5" aria-disabled="true">
@@ -87,9 +90,10 @@ export const ToolCard: React.FC<ToolCardProps> = ({
   const isFreeDirectTool = !isIframeLocked && (tool.id === 'nota-1' || tool.categoryId === 11 || tool.url === 'internal://nota-hardcover');
 
   // Regular users cannot access if under maintenance or if it is an iframe tool (iframe strictly for admin)
-  const hasAccess = !isIframeLocked && (isUnlocked || isAdmin || hasResellerTrial || isFreeDirectTool) && (!isUnderMaintenance || isAdmin);
+  const hasAccess = recoveryAccess!==undefined?recoveryAccess:!isIframeLocked && (isUnlocked || isAdmin || hasResellerTrial || isFreeDirectTool) && (!isUnderMaintenance || isAdmin);
 
   const handleCardClick = () => {
+    if(recoveryAccess!==undefined){if(recoveryAccess)onOpen(tool);return;}
     if (isIframeLocked) {
       onOpenIframeLockedNotice?.(tool);
       return;
@@ -290,7 +294,9 @@ export const ToolCard: React.FC<ToolCardProps> = ({
         </button>
 
         {/* Action Button: Locked for non-admin if iframe tool, disabled if under maintenance */}
-        {isIframeLocked ? (
+        {recoveryAccess!==undefined ? (
+          <button type="button" disabled={!recoveryAccess} onClick={e=>{e.stopPropagation();if(recoveryAccess)onOpen(tool);}} className="px-4 py-2 rounded-xl text-xs font-bold bg-blue-600 text-white disabled:bg-slate-700 disabled:text-slate-300 disabled:cursor-not-allowed">{recoveryAccess?'Buka (Admin)':'Terkunci'}</button>
+        ) : isIframeLocked ? (
           <button
             type="button"
             id={`iframe-locked-btn-${tool.id}`}

@@ -1,3 +1,5 @@
+import {authorizeNeonDocument} from '../unified/databaseRouter.mjs';
+import {emergencyApiStopped,EMERGENCY_API_MESSAGE} from '../../src/storage/egressGuard';
 // ZAINNET_MENU5_LINK2_PARAPHRASE_V2_20261113
 import express from 'express';
 import { Type } from '@google/genai';
@@ -123,7 +125,20 @@ router.use(async (req: express.Request, res: express.Response, next: express.Nex
   res.setHeader('Cache-Control', 'no-store, private');
   const token = (req.get('Authorization') || '').match(/^Bearer\s+(.+)$/i)?.[1];
   if (!token) return res.status(401).json({ error: 'Silakan masuk ke akun ZAIN.NET untuk menggunakan Link 2.' });
+  const provider=req.get('X-Zain-Auth-Provider');
+  if(provider==='neon'){
+    if(!await authorizeNeonDocument(token))return res.status(403).json({error:'Akses revisi Neon belum diizinkan.'});
+    const uid='neon:'+JSON.parse(Buffer.from(token.split('.')[1],'base64url').toString('utf8')).sub;
+    const now=Date.now();
+    if(usage.size>1000)for(const [id,v] of usage)if(v.expires<now)usage.delete(id);
+    const record=usage.get(uid)||{count:0,expires:now+15*60_000};
+    if(record.expires<now){record.count=0;record.expires=now+15*60_000;}
+    if(++record.count>50)return res.status(429).json({error:'Terlalu banyak permintaan.'});
+    usage.set(uid,record);return next();
+  }
+  if(provider&&provider!=='supabase')return res.status(403).json({error:'Provider tidak dikenal.'});
   const url = process.env.SUPABASE_URL || process.env.VITE_SUPABASE_URL || 'https://pxseiytikiulxincoolh.supabase.co';
+  if(emergencyApiStopped(url))return res.status(402).json({error:EMERGENCY_API_MESSAGE});
   const key = process.env.SUPABASE_ANON_KEY || process.env.VITE_SUPABASE_ANON_KEY;
   if (!key) return res.status(503).json({ error: 'Layanan login belum tersedia.' });
   try {

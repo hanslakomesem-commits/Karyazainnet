@@ -19,12 +19,15 @@ export interface TidySectionResult {
 export async function translateAbstractWithGemini(
   paragraphs: string[],
   keywords: string,
-  options: { engine?: 'local'; signal?: AbortSignal } = {},
+  options: { engine?: 'local'; signal?: AbortSignal; neonToken?: () => Promise<string> } = {},
 ): Promise<TranslateAbstractResult> {
+  const headers = new Headers({'Content-Type':'application/json'});
+  if(options.neonToken){headers.set('Authorization','Bearer '+await options.neonToken());headers.set('X-Zain-Auth-Provider','neon');}
   const res = await fetch('/api/gemini/translate-abstract', {
     method: 'POST',
     signal: options.signal,
-    headers: { 'Content-Type': 'application/json' },
+    headers,
+    ...(options.neonToken?{redirect:'error' as const,cache:'no-store' as const}:{}),
     body: JSON.stringify({ paragraphs, keywords, engine: options.engine }),
   });
 

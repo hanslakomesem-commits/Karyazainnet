@@ -1,3 +1,4 @@
+import {recoveryCoverMode,requestRecoveryCover} from './recovery-bridge.js?v=unified6';
 /** ZAIN.NET Menu 12 Link 2 — OCR multimodal via backend Render (tanpa kunci API di browser). */
 import {auditCoverTransliteration} from './transliteration-check.js?v=4.48';
 import {alignTitleFormatting} from './title-format.js?v=4.48';
@@ -5,6 +6,8 @@ import {alignTitleFormatting} from './title-format.js?v=4.48';
 const API = 'https://zainnet-api.onrender.com/api/hardcover-cover-ocr/read';
 const SUPABASE_URL = 'https://pxseiytikiulxincoolh.supabase.co';
 const SUPABASE_PUBLIC_KEY = 'sb_publishable_KA2AwEzwuepbHm2yu95IkA_eUBb2sXK';
+// Mirror the emergency stop until an explicitly reviewed restoration of the legacy project.
+const EMERGENCY_API_STOP = true;
 const KEY = 'sb-pxseiytikiulxincoolh-auth-token';
 const str = value => String(value ?? '');
 
@@ -21,6 +24,7 @@ function flattenSession(saved) {
   return { ...(saved || {}), ...nested };
 }
 async function refreshSession(saved) {
+  if(EMERGENCY_API_STOP)throw Error('Mode darurat: refresh sesi Supabase lama dihentikan.');
   const current = flattenSession(saved);
   const refreshToken = current.refresh_token;
   if (!refreshToken) throw Error('Sesi admin pada perangkat ini tidak memiliki refresh token. Keluar dari ZAIN.NET, login kembali dengan akun admin, lalu ulangi pembacaan.');
@@ -46,6 +50,7 @@ async function refreshSession(saved) {
   return next;
 }
 async function accessToken(forceRefresh = false) {
+  if(EMERGENCY_API_STOP)throw Error('Mode darurat: OCR Gemini via sesi Supabase lama terkunci. Pilih OCR lokal dengan persetujuan.');
   const saved = readStoredSession();
   if (!saved) throw Error('Sesi login Supabase tidak ditemukan pada perangkat ini. Login ke www.zainnet.store menggunakan akun admin, lalu buka ulang Menu 12 Link 2.');
   let session = flattenSession(saved);
@@ -91,6 +96,12 @@ export function validateGeminiResult(value) {
   return data;
 }
 export async function readCoverWithGemini(image, {onProgress=()=>{}}={}) {
+  if(recoveryCoverMode){
+    onProgress('Memeriksa foto melalui engine Gemini bersama (Neon)...');
+    const imageBase64=await toBase64(image);
+    const mimeType=image?.type||'image/jpeg';
+    return validateGeminiResult(await requestRecoveryCover('ocr',{imageBase64,mimeType}));
+  }
   let token = await accessToken();
   onProgress('Mengirim foto asli ke server agar hasilnya sama di Android, iPhone, dan komputer...');
   const imageBase64 = await toBase64(image);

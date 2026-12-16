@@ -36,10 +36,11 @@ interface JournalConverterAppProps {
   reservationId?: string;
   onDownloadsConfirmed?: () => void;
   isAdmin?: boolean;
+  neonDocumentAccess?: { verify: () => Promise<unknown>; token: () => Promise<string>; adminIdentity?:()=>Promise<string> };
 }
 
 // ZAINNET_LINK7_DOWNLOAD_SYNC_FIX_20261112
-export default function App({ onGenerationStarted, onArticleComplete, onDownloadsConfirmed, reservationId, isAdmin=false }: JournalConverterAppProps) {
+export default function App({ onGenerationStarted, onArticleComplete, onDownloadsConfirmed, reservationId, isAdmin=false, neonDocumentAccess }: JournalConverterAppProps) {
   const [templateOnlyMode,setTemplateOnlyMode]=useState(false);
   useEffect(()=>{if(!isAdmin)setTemplateOnlyMode(false);},[isAdmin]);
   const [activeTab, setActiveTab] = useState<'upload' | 'preview' | 'footnotes'>('upload');
@@ -67,7 +68,10 @@ export default function App({ onGenerationStarted, onArticleComplete, onDownload
   const confirmBusy=useRef(false);
   const verifyDownloadReservation=async()=>{
     if(!mountedRef.current)throw new Error('Proses telah ditutup.');
-    if(reservationId){
+    if(neonDocumentAccess){
+      if(reservationId)throw Error('Reservasi Supabase tidak boleh digunakan di Neon.');
+      await neonDocumentAccess.verify();
+    }else if(reservationId){
       const {data,error}=await database().rpc('academic_link7_current');
       if(error)throw error;
       if(data?.id!==reservationId)throw new Error('Transaksi telah dibatalkan atau kedaluwarsa. Kembali ke menu utama.');
@@ -321,18 +325,20 @@ export default function App({ onGenerationStarted, onArticleComplete, onDownload
       let matchedEndpoint = false;
       for (const targetUrl of pathsToTry) {
         try {
-          // Always send the logged-in Supabase session to the protected AI API.
-          // A fresh user token is required even if a browser cached an old quota.
-          const { data: { session }, error: authError } = await database().auth.getSession();
-          if (authError || !session?.access_token) {
-            throw new Error('Sesi akun sudah berakhir. Masuk kembali untuk membuat artikel.');
-          }
           const requestHeaders = new Headers(options.headers);
-          requestHeaders.set('Authorization', `Bearer ${session.access_token}`);
-          if(reservationId)requestHeaders.set('X-Zain-Link7-Reservation',reservationId);
+          if(neonDocumentAccess){
+            if(reservationId)throw Error('Reservasi lintas database ditolak.');
+            requestHeaders.set('Authorization','Bearer '+await neonDocumentAccess.token());
+            requestHeaders.set('X-Zain-Auth-Provider','neon');
+          }else{
+            const { data: { session }, error: authError } = await database().auth.getSession();
+            if(authError||!session?.access_token)throw Error('Sesi akun sudah berakhir. Masuk kembali untuk membuat artikel.');
+            requestHeaders.set('Authorization',`Bearer ${session.access_token}`);
+            if(reservationId)requestHeaders.set('X-Zain-Link7-Reservation',reservationId);
+          }
           const controller=new AbortController();const deadline=setTimeout(()=>controller.abort(),timeoutMs);
           let res:Response;
-          try{res=await fetch(targetUrl,{...options,headers:requestHeaders,signal:controller.signal});}finally{clearTimeout(deadline);}
+          try{res=await fetch(targetUrl,{...options,headers:requestHeaders,signal:controller.signal,...(neonDocumentAccess?{redirect:'error' as const,cache:'no-store' as const}:{})});}finally{clearTimeout(deadline);}
           if (res.status === 404) continue; // URL kedua hanya jika endpoint pertama tidak ada.
           matchedEndpoint = true;
           const contentType = res.headers.get('content-type') || '';
@@ -725,7 +731,7 @@ export default function App({ onGenerationStarted, onArticleComplete, onDownload
     return()=>window.clearTimeout(timer);
   },[autoReturnReady,onDownloadsConfirmed]);
 
-  if(isAdmin&&templateOnlyMode)return <TemplateOnlyView onBack={()=>setTemplateOnlyMode(false)}/>;
+  if(isAdmin&&templateOnlyMode)return <TemplateOnlyView onBack={()=>setTemplateOnlyMode(false)} verifyAdmin={neonDocumentAccess?async()=>{if(!neonDocumentAccess.adminIdentity)throw Error('Verifikasi admin Neon belum tersedia.');return neonDocumentAccess.adminIdentity();}:undefined}/>;
   const warningSummary=summarizeArticleWarnings([referenceWarnings,templateWarnings,zipLayoutWarnings]);
   // During automatic ZIP preparation, show a dedicated, mobile-friendly workspace.
   // No article editor or individual download controls can interrupt this phase.
@@ -994,6 +1000,7 @@ export default function App({ onGenerationStarted, onArticleComplete, onDownload
           <FootnoteManager
             sourceNotes={sourceNoteEvidence}
             reservationId={reservationId}
+            neonDocumentAccess={neonDocumentAccess}
             footnoteStyle={lastGenerationInput.current?.footnoteStyle}
             footnotes={article.footnotes || []}
             onUpdateFootnotes={handleUpdateFootnotes}

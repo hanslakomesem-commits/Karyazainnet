@@ -67,8 +67,8 @@ export function sourceMetadata(lines:string[]){
  }
  result.author=author.join(', ');result.affiliation=affiliation.join(', ');result.email=emails.join(', ');return result;
 }
-export async function formatExistingArticle(file:File,templateId:string){
- const adminId=await requireTemplateOnlyAdmin();
+export async function formatExistingArticle(file:File,templateId:string,verifyAdmin:()=>Promise<string>=requireTemplateOnlyAdmin){
+ const adminId=await verifyAdmin();
  const selected=findJournalMaster(templateId);
  if(!selected||!selected.hasMaster)throw Error('Pilih master jurnal yang tersedia.');
  if(!/\.docx$/i.test(file.name)||file.size<1||file.size>30*1024*1024)throw Error('Gunakan artikel Word DOCX maksimal 30 MB.');
@@ -88,6 +88,6 @@ export async function formatExistingArticle(file:File,templateId:string){
  if(!ordered(source.tables,out.tables,(a,b)=>JSON.stringify(a)===JSON.stringify(b)))throw Error('Validasi isi gagal: tabel sumber berubah atau hilang.');
  if(out.drawings<source.drawings)throw Error('Validasi isi gagal: gambar/objek sumber berkurang.');
  for(const k of ['footnote','endnote'])if(!ordered(source.notes[k],out.notes[k],(a,b)=>a===b))throw Error('Validasi isi gagal: isi atau urutan catatan kaki/akhir berubah.');
- if(await requireTemplateOnlyAdmin()!==adminId)throw Error('Akun admin berubah. Ulangi proses.');
+ if(await verifyAdmin()!==adminId)throw Error('Akun admin berubah. Ulangi proses.');
  return {blob:result.blob,warnings:result.warnings,stats:{paragraphs:source.paragraphs.length,tables:source.tables.length,images:source.drawings,notes:source.notes.footnote.length+source.notes.endnote.length}};
 }

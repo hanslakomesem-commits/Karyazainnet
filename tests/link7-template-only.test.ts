@@ -31,7 +31,12 @@ test('template-only menu, processing and download are admin-gated; original gene
  assert.match(service,/rpc\('academic_is_admin'\)/);
  assert.match(service,/applyJournalMasterToWord\(file,templateId/);
  assert.doesNotMatch(service,/buildExtractiveArticle|buildJournalDocx|translateInBrowser|academic_wallet_purchase/);
- assert.match(view,/await requireTemplateOnlyAdmin\(\)/);
+ assert.match(view,/verifyAdmin=requireTemplateOnlyAdmin/);
+ assert.match(view,/await verifyAdmin\(\)/);
+ assert.match(service,/verifyAdmin:\(\)=>Promise<string>=requireTemplateOnlyAdmin/);
+ assert.match(service,/const adminId=await verifyAdmin\(\)/);
+ assert.match(service,/if\(await verifyAdmin\(\)!==adminId\)/);
+ assert.match(app,/verifyAdmin=\{neonDocumentAccess\?async/);
  assert.doesNotMatch(view,/onArticleComplete|onGenerationStarted|academic_wallet_purchase/);
 });
 

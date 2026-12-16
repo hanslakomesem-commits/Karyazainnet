@@ -1,3 +1,4 @@
+import {recoveryCoverMode,requestRecoveryCover} from './recovery-bridge.js?v=unified6';
 /** ZAIN.NET Menu 12 Link 2 — OCR multimodal via backend Render (tanpa kunci API di browser). */
 import {auditCoverTransliteration} from './transliteration-check.js?v=4.48';
 import {alignTitleFormatting} from './title-format.js?v=4.48';
@@ -95,6 +96,12 @@ export function validateGeminiResult(value) {
   return data;
 }
 export async function readCoverWithGemini(image, {onProgress=()=>{}}={}) {
+  if(recoveryCoverMode){
+    onProgress('Memeriksa foto melalui engine Gemini bersama (Neon)...');
+    const imageBase64=await toBase64(image);
+    const mimeType=image?.type||'image/jpeg';
+    return validateGeminiResult(await requestRecoveryCover('ocr',{imageBase64,mimeType}));
+  }
   let token = await accessToken();
   onProgress('Mengirim foto asli ke server agar hasilnya sama di Android, iPhone, dan komputer...');
   const imageBase64 = await toBase64(image);

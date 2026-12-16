@@ -1,3 +1,4 @@
+import {authorizeNeonDocument} from './server/unified/databaseRouter.mjs';
 import {runtimePreviewBlocked,isPreviewOrigin,PREVIEW_DB_MESSAGE} from './src/storage/previewPolicy';
 import {createEgressFetch,egressBlocked,emergencyApiStopped,EMERGENCY_API_MESSAGE} from './src/storage/egressGuard';
 import {tryAcquire} from './server/journal7/resourceGate';
@@ -1186,6 +1187,11 @@ Kembalikan HANYA format JSON valid berikut:
  * Gemini 3.1 Flash Lite Endpoints for Menu 1 Link 6 (Skripsi Jadi Artikel)
  */
 app.post('/api/gemini/translate-abstract', async (req, res) => {
+  const provider=req.get('X-Zain-Auth-Provider');
+  if(provider==='neon'){
+    const token=(req.get('Authorization')||'').match(/^Bearer\s+(.+)$/i)?.[1];
+    if(!await authorizeNeonDocument(token))return res.status(403).json({error:'Akses engine Neon belum aktif atau sesi admin tidak terverifikasi.'});
+  }else if(provider&&provider!=='supabase')return res.status(403).json({error:'Provider tidak dikenal.'});
   const { paragraphs, keywords = '', engine } = req.body || {};
   if (!Array.isArray(paragraphs) || !paragraphs.length || paragraphs.length > 30 ||
     paragraphs.some(p => typeof p !== 'string' || !p.trim()) ||

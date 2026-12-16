@@ -1,6 +1,8 @@
-# ZAIN.NET Unified Engine V1 — staging phase 2
+# ZAIN.NET Unified Engine V1 — staging phase 3
 
-This branch is intentionally not production-ready. Phase 1 passed all nine CI workflows. Phase 2 connects Link 6 to the same production component, translation endpoint, template and page-rendering pipeline, with explicit server authorization at module entry, generation and export. It integrates the production Link 7 UI and document engine into the verified Neon recovery admin route, rather than copying article algorithms. The same engine provides source validation, Gemini planning, local fallback, original master templates, Word/PDF/CD and ZIP output. External services and render results still require integration verification.
+This branch is intentionally not production-ready. Phase 1 passed all nine CI workflows. Phase 2 passed all nine CI workflows and connects Link 6 to the same production component, translation endpoint, template and page-rendering pipeline, with explicit server authorization at module entry, generation and export. It integrates the production Link 7 UI and document engine into the verified Neon recovery admin route, rather than copying article algorithms. The same engine provides source validation, Gemini planning, local fallback, original master templates, Word/PDF/CD and ZIP output. External services and render results still require integration verification.
+
+Phase 3 shares production CategorySection and ToolCard components, adds in-memory search and favorites, and connects local Menu 3 Link 2 and Link 3 numbering components. The old recovery mode is preserved when the opt-in flag is off. The rest of the dashboard, other modules and transaction failover remain incomplete; no external iframe modules are newly enabled.
 
 ## Safety boundary
 - Default OFF: the frontend flag VITE_ZAIN_UNIFIED_NEON_DOCUMENTS and backend flag ZAIN_UNIFIED_NEON_DOCUMENTS must both be 1 for an isolated staging environment.

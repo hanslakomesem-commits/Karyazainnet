@@ -447,6 +447,7 @@ export default function App({
                   onReScanOcr={handleReScanOcr}
                   isReScanningOcr={isReScanningOcr}
                   isAdminLoggedIn={isAdminLoggedIn}
+                  recoveryDocumentOnly={recoveryDocumentOnly}
                   onExportComplete={onExportComplete}
                 />
 

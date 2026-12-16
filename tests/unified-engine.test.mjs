@@ -65,7 +65,7 @@ test('shared article engines require explicit staging opt-in and server verifica
  assert.match(dash,/VITE_ZAIN_UNIFIED_NEON_DOCUMENTS==='1'/);
  assert.ok(dash.includes('recoveryLocalOnly={!unifiedEnabled}'));
  assert.ok(dash.includes("fetch('/api/journal7/authorize-local'"));
- assert.ok(dash.includes("neonDocumentAccess={{verify:verifyUnified,token:documentToken}}"));
+ assert.ok(dash.includes("neonDocumentAccess={{verify:verifyUnified,token:documentToken,adminIdentity:"));
  assert.ok(link6.includes('await neonDocumentAccess.verify()'));
  assert.ok(link6.includes('neonToken:neonDocumentAccess?.token'));
  assert.ok(link7.includes("requestHeaders.set('X-Zain-Auth-Provider','neon')"));
@@ -176,4 +176,33 @@ test('revision tool uses original engine and preserves authentication, quota and
  assert.ok(server.includes('if(emergencyApiStopped(url))'));
  assert.ok(dash.includes('<SharedRevision neonToken={documentToken} onExportComplete={async()=>{await verifyUnified();}}'));
  assert.ok(dash.includes('<SharedCover verify={verifyUnified} token={documentToken}/>'));
+});
+
+test('Link 7 recovery uses the production three-package selector and signed-page pipeline',()=>{
+ const app=readFileSync('src/journalConverter/App.tsx','utf8');
+ const uploader=readFileSync('src/journalConverter/components/SkripsiUploader.tsx','utf8');
+ const bundle=readFileSync('src/journalConverter/utils/bundleExport.ts','utf8');
+ const dash=readFileSync('src/components/NeonRecoveryDashboard.tsx','utf8');
+ for(const mode of ['word','zip','zip-split'])assert.ok(app.includes("setOutputMode('"+mode+"')"));
+ assert.ok(app.includes('Paket lengkap 5 file (.zip)'));
+ assert.ok(app.includes('Paket Lengkap + Pisah-pisah File (.zip)'));
+ assert.ok(app.includes('Artikel + Cover CD (2 Word)'));
+ assert.ok(app.includes("outputMode!=='word'&&!input.originalPdf"));
+ assert.ok(app.includes("includeLibrary:outputModeRef.current==='zip-split'"));
+ assert.ok(uploader.includes('SignedLibraryPagePicker'));
+ assert.ok(bundle.includes('replaceSignedThesisWord'));
+ assert.ok(bundle.includes('replaceSignedThesisPdf'));
+ assert.ok(bundle.includes('5+library.count'));
+ assert.ok(dash.includes('<Unified7 isAdmin neonDocumentAccess='));
+ assert.ok(app.includes('neonDocumentAccess={neonDocumentAccess}'));
+});
+test('Link 7 template-only and footnote helpers use verified provider rather than old Supabase session in Neon',()=>{
+ const foot=readFileSync('src/journalConverter/components/FootnoteManager.tsx','utf8');
+ const template=readFileSync('src/journalConverter/utils/templateOnly.ts','utf8');
+ const view=readFileSync('src/journalConverter/TemplateOnlyView.tsx','utf8');
+ assert.ok(foot.includes('await neonDocumentAccess.verify()'));
+ assert.ok(foot.includes("headers['X-Zain-Auth-Provider']='neon'"));
+ assert.ok(template.includes('const adminId=await verifyAdmin()'));
+ assert.ok(template.includes('if(await verifyAdmin()!==adminId)'));
+ assert.ok(view.includes('formatExistingArticle(file,journal,verifyAdmin)'));
 });

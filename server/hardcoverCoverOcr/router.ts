@@ -1,3 +1,5 @@
+import {authorizeNeonDocument} from '../unified/databaseRouter.mjs';
+import {emergencyApiStopped,EMERGENCY_API_MESSAGE} from '../../src/storage/egressGuard';
 /** Menu 12 Link 2: OCR gambar cover. API key hanya digunakan di Render. */
 import { Router, type Request, type Response } from 'express';
 import {createManagedGemini,hasGeminiCredentials} from '../gemini/keyManager.mjs';
@@ -196,10 +198,19 @@ hardcoverCoverOcrRouter.post('/read', async (req: Request, res: Response) => {
   res.setHeader('Cache-Control', 'no-store, private');
   const bearer = (req.get('Authorization') || '').match(/^Bearer\s+(.+)$/i)?.[1];
   if (!bearer) return res.status(401).json({ error: 'Sesi Supabase diperlukan untuk pembacaan cover.' });
+  let userId='';
+  const provider=req.get('X-Zain-Auth-Provider');
+  if(provider==='neon'){
+    if(!await authorizeNeonDocument(bearer))return res.status(403).json({error:'Akses OCR Neon belum aktif atau sesi admin tidak terverifikasi.'});
+    // The same token was verified by the trusted Neon Data API before using its subject.
+    const claims=JSON.parse(Buffer.from(bearer.split('.')[1],'base64url').toString('utf8'));
+    userId='neon:'+claims.sub;
+  }else{
+    if(provider&&provider!=='supabase')return res.status(403).json({error:'Provider tidak dikenal.'});
   const supabaseUrl = process.env.SUPABASE_URL || process.env.VITE_SUPABASE_URL || 'https://pxseiytikiulxincoolh.supabase.co';
+  if(emergencyApiStopped(supabaseUrl))return res.status(402).json({error:EMERGENCY_API_MESSAGE});
   const anonKey = process.env.SUPABASE_ANON_KEY || process.env.VITE_SUPABASE_ANON_KEY;
   if (!anonKey) return res.status(503).json({ error: 'Konfigurasi autentikasi server belum tersedia.' });
-  let userId = '';
   try {
     const supabase = createClient(supabaseUrl, anonKey, { auth: { persistSession: false, autoRefreshToken: false } });
     const { data, error } = await supabase.auth.getUser(bearer);
@@ -208,6 +219,7 @@ hardcoverCoverOcrRouter.post('/read', async (req: Request, res: Response) => {
     userId = data.user.id;
   } catch {
     return res.status(503).json({ error: 'Verifikasi login sedang tidak tersedia.' });
+  }
   }
   // Browser hanya mengirim foto asli; semua perangkat dinormalisasi dengan proses server yang sama.
   const full = getImage(req.body?.imageBase64, req.body?.mimeType, 35_000_000);

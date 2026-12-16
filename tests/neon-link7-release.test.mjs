@@ -56,12 +56,16 @@ test('Neon credential stays short-lived and is denied to non-admin or mismatched
  role='admin';await assert.rejects(api.documentCredential('other@example.invalid'),/Email sesi berbeda/);
  assert.ok(calls.every(url=>url.includes('.neon.tech/')));
 });
-test('Neon dashboard selects the original full Link 7 only after server authorization',()=>{
+test('Neon dashboard displays the original Link 7 form but preserves server authorization for generation',()=>{
  const dash=readFileSync('src/components/NeonRecoveryDashboard.tsx','utf8');
  const app=readFileSync('src/journalConverter/App.tsx','utf8');
  const server=readFileSync('server/journal7/router.ts','utf8');
- assert.ok(dash.includes("await verifyFullLink7(credential)"));
- assert.ok(dash.includes("if(n===generation.current)setLink7Phase('full')"));
+ assert.ok(dash.includes("setLink7Phase('full');setActive('art-7')"));
+ assert.ok(dash.includes("verify:verifyFullLink7,token:documentToken"));
+ const generate=app.slice(app.indexOf("const generateLocal = async"),app.indexOf("const rendered = new WeakMap"));
+ assert.ok(generate.includes("await verifyDownloadReservation()"));
+ assert.ok(generate.includes("await safeFetchJson('/api/journal7/authorize-local'"));
+ assert.ok(app.includes("await neonDocumentAccess.verify()"));
  assert.ok(dash.includes('<Unified7 isAdmin neonDocumentAccess='));
  assert.ok(dash.includes('<Local7 verify={verify}/>'));
  for(const mode of ['word','zip','zip-split'])assert.ok(app.includes("setOutputMode('"+mode+"')"));
@@ -74,7 +78,7 @@ test('Neon dashboard selects the original full Link 7 only after server authoriz
 
 test('Link 7 cold start has a bounded 90-second wait and checks positive server authorization',()=>{
  const dash=readFileSync('src/components/NeonRecoveryDashboard.tsx','utf8');
- const check=dash.slice(dash.indexOf('const verifyFullLink7='),dash.indexOf('const openLocal='));
+ const check=dash.slice(dash.indexOf('const verifyFullLink7='),dash.indexOf('const openLink7='));
  assert.ok(check.includes('credential||await api.documentCredential(account.email)'));
  assert.ok(check.includes('const token=verified.token'));
  assert.ok(check.includes('AbortSignal.timeout(90000)'));
@@ -83,17 +87,19 @@ test('Link 7 cold start has a bounded 90-second wait and checks positive server 
  assert.equal((check.match(/await fetch\(/g)||[]).length,1);
 });
 
-test('Link 7 navigation is visible immediately and makes only one fresh browser credential request',()=>{
+test('Link 7 form navigation is synchronous and does not await authorization or account refresh',()=>{
  const dash=readFileSync('src/components/NeonRecoveryDashboard.tsx','utf8');
- const open=dash.slice(dash.indexOf('const openLink7='),dash.indexOf('const openLocal='));
- assert.ok(open.indexOf("setActive('art-7')")<open.indexOf('await api.documentCredential(account.email)'));
- assert.equal((open.match(/await api\.documentCredential\(/g)||[]).length,1);
- assert.ok(open.includes('await verifyFullLink7(credential)'));
- assert.ok(open.includes('if(link7Opening.current)return'));
- assert.ok(open.includes("setLink7Phase(localVerified?'local':'failed')"));
- assert.ok(dash.includes("link7Phase==='local'&&<Local7 verify={verify}/>"));
+ const open=dash.slice(dash.indexOf('const openLink7='),dash.indexOf('const openFallback7='));
+ assert.ok(open.includes("canOpenLocalRecovery(account,'art-7')"));
+ assert.ok(open.includes("setLink7Phase('full');setActive('art-7')"));
+ assert.doesNotMatch(open,/\bawait\b|\bpending\.current\b|\bverifyFullLink7\(/);
+ assert.ok(open.indexOf("setActive('art-7')")<open.indexOf("fetch('/api/journal7/health'"));
  assert.ok(dash.includes("link7Phase==='full'?<Unified7"));
- assert.ok(dash.includes('Batal dan kembali'));
+ assert.ok(dash.includes("void import('../journalConverter/App').catch"));
+ const fallback=dash.slice(dash.indexOf('const openFallback7='),dash.indexOf('const openLocal='));
+ assert.ok(fallback.indexOf('await api.documentCredential(account.email)')<fallback.indexOf("setLink7Phase('local')"));
+ assert.ok(fallback.includes("setLink7Phase('failed')"));
+ assert.ok(dash.includes("link7Phase==='local'&&<Local7 verify={verify}/>"));
 });
 test('background refresh cannot swallow menu click or overwrite newer navigation',()=>{
  const dash=readFileSync('src/components/NeonRecoveryDashboard.tsx','utf8');

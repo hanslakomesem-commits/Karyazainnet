@@ -25,6 +25,7 @@ export const ManualRangeModal: React.FC<ManualRangeModalProps> = ({
       alert(`Nomor halaman harus antara 1 sampai ${totalPages}, dan Halaman Akhir tidak boleh kurang dari Halaman Awal.`);
       return;
     }
+    if(section.pageNumbers&&(!section.pageNumbers.includes(start)||!section.pageNumbers.includes(end))){alert('Halaman awal dan akhir harus termasuk bagian ini. Halaman bagian lain tetap dikecualikan.');return;}
     onSave(section.key, start, end);
     onClose();
   };
@@ -49,6 +50,7 @@ export const ManualRangeModal: React.FC<ManualRangeModalProps> = ({
             Atur halaman awal dan halaman akhir untuk bagian <strong className="text-slate-900 dark:text-white">{section.label}</strong> (Total: {totalPages} Halaman PDF).
           </p>
 
+          {section.pageNumbers&&<p className="text-xs text-amber-700">Bagian ini memiliki halaman tidak berurutan. Halaman fisik yang termasuk: {section.pageNumbers.join(', ')}. Pengeditan hanya mempersempit daftar ini.</p>}
           <div className="grid grid-cols-2 gap-3">
             <div>
               <label className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">

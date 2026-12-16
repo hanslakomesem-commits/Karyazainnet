@@ -36,6 +36,8 @@ export interface SectionRange {
   startPage: number; // 1-indexed
   endPage: number;   // 1-indexed
   pageCount: number;
+  /** Explicit physical pages for a section interrupted by another section. */
+  pageNumbers?: number[];
   detected: boolean;
   notes?: string;
 }
@@ -52,6 +54,7 @@ export interface SplitPdfResult {
   filename: string;
   startPage: number;
   endPage: number;
+  pageNumbers?: number[];
   blob: Blob;
   url: string;
   byteSize: number;

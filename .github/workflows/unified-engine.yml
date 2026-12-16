@@ -18,6 +18,9 @@ on:
       - 'src/gabungFile/**'
       - 'src/pisahSkripsi/**'
       - 'src/label103/**'
+      - 'src/yasin/**'
+      - 'server/hardcoverCoverOcr/**'
+      - 'public/hardcover-link2/**'
       - 'tests/unified-engine.test.mjs'
       - '.github/workflows/unified-engine.yml'
 permissions:

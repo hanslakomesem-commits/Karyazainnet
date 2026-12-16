@@ -78,13 +78,13 @@ test('shared article engines require explicit staging opt-in and server verifica
 import {canOpenLocalRecovery} from '../src/utils/neonLocalTools.mjs';
 test('unified dashboard only enables explicitly audited document modules for verified recovery admins',()=>{
  const admin={account_role:'admin',transactions_enabled:false};
- for(const id of ['num-2','num-3','foto-1','gabung-1','split-3']){
+ for(const id of ['num-2','num-3','foto-1','gabung-1','split-3','cover-3']){
   assert.equal(canOpenLocalRecovery(admin,id),false);
   assert.equal(canOpenLocalRecovery(admin,id,true),true);
   for(const account_role of ['public','reseller'])assert.equal(canOpenLocalRecovery({...admin,account_role},id,true),false);
   assert.equal(canOpenLocalRecovery({...admin,transactions_enabled:true},id,true),false);
  }
- for(const id of ['nota-1','toga-1','cover-3','art-1','plag-2','unknown'])assert.equal(canOpenLocalRecovery(admin,id,true),false);
+ for(const id of ['nota-1','toga-1','cover-1','cover-2','art-1','plag-2','unknown'])assert.equal(canOpenLocalRecovery(admin,id,true),false);
 });
 test('shared dashboard does not load production sessions, expose checkout actions or bypass export verification',()=>{
  const card=readFileSync('src/components/ToolCard.tsx','utf8');
@@ -123,4 +123,26 @@ test('photo, merge, split and label share existing production components behind 
  assert.ok(dash.includes('<SharedSplit recoveryDocumentOnly'));
  assert.ok(dash.includes('<LocalLabel recoveryManualOnly={!unifiedEnabled}'));
  assert.ok(dash.includes('if(unifiedEnabled)await verifyUnified();else await verify();'));
+});
+
+test('shared Yasin rendering uses session master, never reads or writes production storage in recovery',()=>{
+ const c=readFileSync('src/yasin/YasinCoverView.tsx','utf8');
+ const dash=readFileSync('src/components/NeonRecoveryDashboard.tsx','utf8');
+ assert.ok(c.indexOf('if(recoveryDocumentOnly){setLoading(false)')<c.indexOf('database().storage.from(bucket).download(masterKey)'));
+ assert.ok(c.includes("if(recoveryDocumentOnly)throw Error('Penyimpanan master produksi terkunci.')"));
+ assert.ok(c.includes('if(recoveryDocumentOnly||operation.current||!masterBlob.current)return'));
+ assert.ok(c.includes('!recoveryDocumentOnly&&master&&!masterStored'));
+ assert.ok(c.includes("await onExportComplete?.(base+'.pdf');save(blob,base+'.pdf')"));
+ assert.ok(c.includes("await onExportComplete?.(base+'.'+format);save(blob,base+'.'+format)"));
+ assert.ok(dash.includes('<SharedYasin recoveryDocumentOnly onExportComplete={async()=>{await verifyUnified();}}'));
+});
+test('cover OCR respects emergency stop even outside React and verifies Neon before processing',()=>{
+ const browser=readFileSync('public/hardcover-link2/gemini-cover-ocr.js','utf8');
+ const server=readFileSync('server/hardcoverCoverOcr/router.ts','utf8');
+ assert.ok(browser.includes('const EMERGENCY_API_STOP = true'));
+ assert.ok(browser.indexOf('if(EMERGENCY_API_STOP)throw Error')<browser.indexOf('await fetch(`'));
+ assert.ok(browser.slice(browser.indexOf('async function accessToken')).includes('if(EMERGENCY_API_STOP)throw Error'));
+ assert.ok(server.includes("if(!await authorizeNeonDocument(bearer))return res.status(403)"));
+ assert.ok(server.indexOf('if(emergencyApiStopped(supabaseUrl))')<server.indexOf('const supabase = createClient'));
+ assert.ok(server.includes("userId='neon:'+claims.sub"));
 });

@@ -1,0 +1,19 @@
+name: Link 7 Reference Quality Regression
+on:
+  pull_request:
+    paths:
+      - 'src/journalConverter/**'
+      - 'tests/link7-riyan-reference-regression.test.ts'
+      - '.github/workflows/link7-riyan-reference-quality.yml'
+  workflow_dispatch:
+jobs:
+  regression:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+      - run: npm ci
+      - run: node --import tsx --test tests/link7-riyan-reference-regression.test.ts

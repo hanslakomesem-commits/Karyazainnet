@@ -1,3 +1,4 @@
+import './storage/egressGuard';
 import './utils/polyfills';
 import './utils/deploymentBridge';
 import {createRoot} from 'react-dom/client';

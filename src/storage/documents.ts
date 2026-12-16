@@ -157,6 +157,7 @@ export async function getDocs(r: Ref) {
 }
 
 export async function setDoc(r: Ref, value: any, options?: { merge?: boolean }) {
+  assertEgressAvailable();
   const payload = JSON.parse(JSON.stringify(value));
   let savedOnServer = false;
   let savedOnSupabase = false;
@@ -211,6 +212,7 @@ export async function setDoc(r: Ref, value: any, options?: { merge?: boolean }) 
 }
 
 export async function updateDoc(r: Ref, value: any) {
+  assertEgressAvailable();
   const payload = JSON.parse(JSON.stringify(value));
   let savedOnServer = false;
   let savedOnSupabase = false;
@@ -263,6 +265,7 @@ export async function updateDoc(r: Ref, value: any) {
 }
 
 export async function deleteDoc(r: Ref) {
+  assertEgressAvailable();
   try {
     await fetch(`/api/academic/document?path=${encodeURIComponent(r.path)}`, { method: 'DELETE' });
   } catch (_e) {}
@@ -274,6 +277,10 @@ export async function deleteDoc(r: Ref) {
 
 // Background reads are visible-tab only; individual payment verification remains immediate.
 export function onSnapshot(r: Ref, next: (snapshot: any) => void, fail?: (error: any) => void) {
+  if (storageEgressBlocked()) {
+    if (fail) queueMicrotask(() => fail(Object.assign(new Error('Supabase exceed_egress_quota; data belum terverifikasi.'), {status:402})));
+    return () => {};
+  }
   let previous: string | undefined;
   const subscription = createVisibleRefresh({
     read: signal => readCurrent(r,signal),

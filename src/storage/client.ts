@@ -1,5 +1,5 @@
 import { createClient, type SupabaseClient } from '@supabase/supabase-js';
-import {createEgressFetch,egressBlocked} from './egressGuard';
+import {createEgressFetch,egressBlocked,emergencyApiStopped} from './egressGuard';
 import {runtimePreviewBlocked,PREVIEW_DB_MESSAGE} from './previewPolicy';
 
 const DEFAULT_SUPABASE_URL = 'https://pxseiytikiulxincoolh.supabase.co';
@@ -21,7 +21,7 @@ export function database(): SupabaseClient {
   }
   if(runtimePreviewBlocked(url))throw new Error(PREVIEW_DB_MESSAGE);
   projectUrl=url;
-  instance = createClient(url, key, { global:{fetch:createEgressFetch(url)}, auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: true } });
+  instance = createClient(url, key, { global:{fetch:createEgressFetch(url)}, auth: { persistSession: true, autoRefreshToken: !emergencyApiStopped(url), detectSessionInUrl: !emergencyApiStopped(url) } });
   return instance;
 }
 

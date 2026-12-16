@@ -1,5 +1,61 @@
 import {runtimePreviewBlocked,PREVIEW_DB_MESSAGE} from './previewPolicy';
 // Shared transport circuit breaker. No credentials or response payloads are persisted.
+// Emergency API Stop Mode: exact legacy project only. No automatic expiry or login probe.
+export const EMERGENCY_API_STOP = true;
+const LEGACY_HOST = 'pxseiytikiulxincoolh.supabase.co';
+const LEGACY_FUNCTION_HOST = 'pxseiytikiulxincoolh.functions.supabase.co';
+export const EMERGENCY_API_MESSAGE = 'Supabase exceed_egress_quota: mode darurat ZAIN.NET aktif. Akses database lama dihentikan sementara; data dan saldo tidak diubah.';
+export function emergencyApiStopped(input: string | URL | Request): boolean {
+  if (!EMERGENCY_API_STOP) return false;
+  try {
+    const raw = typeof input === 'string' ? input : input instanceof URL ? input.href : input.url;
+    const host = new URL(raw, typeof location !== 'undefined' ? location.href : 'https://localhost').hostname.toLowerCase().replace(/\.$/,'');
+    return host === LEGACY_HOST || host === LEGACY_FUNCTION_HOST;
+  } catch { return false; }
+}
+export function emergencyApiResponse(): Response {
+  return new Response(JSON.stringify({code:'emergency_api_stop',message:EMERGENCY_API_MESSAGE,error:EMERGENCY_API_MESSAGE}), {
+    status:402,headers:{'Content-Type':'application/json','Cache-Control':'no-store'}
+  });
+}
+export function emergencyFetch(network: typeof fetch): typeof fetch {
+  return async (input,init) => emergencyApiStopped(input) ? emergencyApiResponse() : network(input,init);
+}
+// Install before SDK clients initialize, including calls outside createEgressFetch.
+if (typeof globalThis.fetch === 'function' && EMERGENCY_API_STOP) {
+  globalThis.fetch = emergencyFetch(globalThis.fetch.bind(globalThis));
+}
+// Older browser clients can also use XHR, WebSocket and EventSource.
+if (typeof window !== 'undefined' && EMERGENCY_API_STOP) {
+  const blockedError = () => new DOMException(EMERGENCY_API_MESSAGE, 'NetworkError');
+  if (typeof XMLHttpRequest !== 'undefined') {
+    const originalOpen = XMLHttpRequest.prototype.open;
+    XMLHttpRequest.prototype.open = function (...args: Parameters<XMLHttpRequest['open']>) {
+      if (emergencyApiStopped(args[1])) throw blockedError();
+      return Reflect.apply(originalOpen, this, args);
+    } as XMLHttpRequest['open'];
+  }
+  if (typeof WebSocket !== 'undefined') {
+    window.WebSocket = new Proxy(window.WebSocket, {
+      construct(target,args,newTarget) {
+        if (emergencyApiStopped(args[0])) throw blockedError();
+        return Reflect.construct(target,args,newTarget);
+      }
+    });
+  }
+  if (typeof EventSource !== 'undefined') {
+    window.EventSource = new Proxy(window.EventSource, {
+      construct(target,args,newTarget) {
+        if (emergencyApiStopped(args[0])) throw blockedError();
+        return Reflect.construct(target,args,newTarget);
+      }
+    });
+  }
+  if (typeof navigator.sendBeacon === 'function') {
+    const send = navigator.sendBeacon.bind(navigator);
+    navigator.sendBeacon = (url,data) => emergencyApiStopped(url) ? false : send(url,data);
+  }
+}
 export const EGRESS_COOLDOWN_MS=30*60_000;
 const LOGIN_PROBE_MS=60_000;
 type StorageLike=Pick<Storage,'getItem'|'setItem'|'removeItem'>;
@@ -15,6 +71,7 @@ export function createEgressFetch(projectUrl:string,network:Fetcher=(input,init)
  const restricted=()=>new Response(JSON.stringify({code:'exceed_egress_quota',message:'Service for this project is restricted: exceed_egress_quota (ZAIN.NET cooldown)'}),{status:402,headers:{'Content-Type':'application/json','Retry-After':String(Math.max(1,Math.ceil((s.until-clock())/1000)))}});
  return async(input,init)=>{
   const url=new URL(typeof input==='string'?input:input instanceof URL?input.href:input.url,origin);
+  if(emergencyApiStopped(url))return emergencyApiResponse();
   if(url.origin!==origin||!/^\/(?:rest|auth|storage)\/v1(?:\/|$)/.test(url.pathname))return network(input,init);
   if(runtimePreviewBlocked(projectUrl))return new Response(JSON.stringify({code:'preview_database_disabled',message:PREVIEW_DB_MESSAGE}),{status:403,headers:{'Content-Type':'application/json'}});
   persisted(s,key,storage);
@@ -44,6 +101,7 @@ export function createEgressFetch(projectUrl:string,network:Fetcher=(input,init)
  };
 }
 export function egressBlocked(projectUrl:string,now=Date.now()){
+ if(emergencyApiStopped(projectUrl))return true;
  const origin=new URL(projectUrl).origin,s=state(origin);
  persisted(s,'zain_supabase_egress_v2:'+origin,store());return s.until>now;
 }

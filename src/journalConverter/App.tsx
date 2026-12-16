@@ -1000,6 +1000,7 @@ export default function App({ onGenerationStarted, onArticleComplete, onDownload
           <FootnoteManager
             sourceNotes={sourceNoteEvidence}
             reservationId={reservationId}
+            neonDocumentAccess={neonDocumentAccess}
             footnoteStyle={lastGenerationInput.current?.footnoteStyle}
             footnotes={article.footnotes || []}
             onUpdateFootnotes={handleUpdateFootnotes}

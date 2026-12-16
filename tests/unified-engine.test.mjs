@@ -36,3 +36,41 @@ test('only verified and allowlisted Neon admin can use common engine; no fail-op
  for(const status of [401,403,429,503])assert.equal(await authorizeNeonDocument(token,{env,request:async()=>new Response('{}',{status})}),false);
  assert.equal(await authorizeNeonDocument(token,{env,request:async()=>{throw Error('offline')}}),false);
 });
+
+import {readFileSync} from 'node:fs';
+import {createNeonRecovery} from '../src/utils/neonRecovery.mjs';
+test('Neon credential stays short-lived and is denied to non-admin or mismatched email',async()=>{
+ const email='test@example.invalid';
+ let role='admin',calls=[];
+ const mock=async(url,options)=>{
+  calls.push(url);
+  if(url.endsWith('/get-session'))return new Response(JSON.stringify({user:{email,emailVerified:true}}));
+  if(url.endsWith('/token'))return new Response(JSON.stringify({token}));
+  assert.equal(options.headers.Authorization,'Bearer '+token);
+  return new Response(JSON.stringify({account_role:role,wallet_status:'MATCHED',snapshot_balance:100,transactions_enabled:false}));
+ };
+ const api=createNeonRecovery(mock);
+ const info=await api.account(email);assert.equal(info.token,undefined);
+ const credential=await api.documentCredential(email);assert.equal(credential.token,token);assert.equal(credential.account.transactions_enabled,false);
+ role='reseller';await assert.rejects(api.documentCredential(email),/khusus admin/);
+ role='admin';await assert.rejects(api.documentCredential('other@example.invalid'),/Email sesi berbeda/);
+ assert.ok(calls.every(url=>url.includes('.neon.tech/')));
+});
+test('shared article engines require explicit staging opt-in and server verification',()=>{
+ const dash=readFileSync('src/components/NeonRecoveryDashboard.tsx','utf8');
+ const link6=readFileSync('src/components/ArtikelGeminiView.tsx','utf8');
+ const link7=readFileSync('src/journalConverter/App.tsx','utf8');
+ const server=readFileSync('server.ts','utf8');
+ const service=readFileSync('src/lib/gemini-service.ts','utf8');
+ assert.match(dash,/VITE_ZAIN_UNIFIED_NEON_DOCUMENTS==='1'/);
+ assert.ok(dash.includes('recoveryLocalOnly={!unifiedEnabled}'));
+ assert.ok(dash.includes("fetch('/api/journal7/authorize-local'"));
+ assert.ok(dash.includes("neonDocumentAccess={{verify:verifyUnified,token:documentToken}}"));
+ assert.ok(link6.includes('await neonDocumentAccess.verify()'));
+ assert.ok(link6.includes('neonToken:neonDocumentAccess?.token'));
+ assert.ok(link7.includes("requestHeaders.set('X-Zain-Auth-Provider','neon')"));
+ assert.ok(link7.includes("Reservasi lintas database ditolak"));
+ assert.ok(service.includes("headers.set('X-Zain-Auth-Provider','neon')"));
+ const translate=server.slice(server.indexOf("app.post('/api/gemini/translate-abstract'"));
+ assert.ok(translate.indexOf('await authorizeNeonDocument(token)')<translate.indexOf('getAI()'));
+});

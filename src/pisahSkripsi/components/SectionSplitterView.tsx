@@ -20,7 +20,7 @@ import {
 import { PageTextInfo, SectionRange, SplitPdfResult, ThesisMetadata } from '../types';
 import JSZip from 'jszip';
 import { saveAs } from 'file-saver';
-import { splitPdfSections } from '../lib/pdfSplitter';
+import { splitPdfSections, sameSectionPages } from '../lib/pdfSplitter';
 import { getScanQualityStatus } from '../lib/pdfExtractor';
 import { QrisPaymentModal } from './QrisPaymentModal';
 
@@ -99,7 +99,7 @@ export const SectionSplitterView: React.FC<SectionSplitterViewProps> = ({
     requireQrisPayment(`Download ${sec.label}`, async () => {
       if (!pdfBuffer) return;
       try {
-        const existing = splitResults.find(r => r.key === sec.key && r.startPage === sec.startPage && r.endPage === sec.endPage && r.filename === sec.filename);
+        const existing = splitResults.find(r => r.key === sec.key && sameSectionPages(r,sec) && r.filename === sec.filename);
         if (existing) {
           if(!existing.blob.size)throw Error('File kosong.');await onExportComplete?.(existing.filename);
           saveAs(existing.blob, existing.filename);
@@ -125,7 +125,7 @@ export const SectionSplitterView: React.FC<SectionSplitterViewProps> = ({
       try {
         // Ensure we have split results for all detected sections
         let currentResults = splitResults;
-        if (currentResults.length !== sections.filter(s=>s.detected).length || sections.some(s=>s.detected && !currentResults.some(r=>r.key===s.key && r.startPage===s.startPage && r.endPage===s.endPage && r.filename===s.filename))) {
+        if (currentResults.length !== sections.filter(s=>s.detected).length || sections.some(s=>s.detected && !currentResults.some(r=>r.key===s.key && sameSectionPages(r,s) && r.filename===s.filename))) {
           currentResults = await splitPdfSections(pdfBuffer, sections, undefined, true);
           setSplitResults(currentResults);
         }
@@ -317,7 +317,7 @@ export const SectionSplitterView: React.FC<SectionSplitterViewProps> = ({
                 <div className="flex items-center space-x-2">
                   <span>Halaman:</span>
                   <span className="font-bold text-slate-900 dark:text-white bg-slate-100 dark:bg-slate-800 px-2 py-0.5 rounded border border-slate-200 dark:border-slate-700">
-                    {sec.startPage > 0 ? `${sec.startPage} – ${sec.endPage}` : '0 – 0'}
+                    {sec.startPage > 0 ? sec.pageNumbers ? sec.pageNumbers.join(', ') : `${sec.startPage} – ${sec.endPage}` : '0 – 0'}
                   </span>
                 </div>
 

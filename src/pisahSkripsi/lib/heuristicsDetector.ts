@@ -189,7 +189,10 @@ export function detectSectionsFromText(
   let backMatter = false;
   const frontKeys = new Set<SectionKey>(['HALAMAN_PERSETUJUAN','HALAMAN_PENGESAHAN','MOTTO','ABSTRAK','KATA_PENGANTAR','DAFTAR_ISI','DAFTAR_TABEL','DAFTAR_GAMBAR','DAFTAR_LAMPIRAN','PEDOMAN_TRANSLITERASI']);
   const add = (key: SectionKey, startPage: number) => {
-    if (seen.has(key)) return;
+    // An originality declaration may be embedded as a numbered appendix.
+    // Resume LAMPIRAN when a later appendix heading is encountered, without
+    // starting duplicate sections for ordinary continuation captions.
+    if (seen.has(key) && !(key==='LAMPIRAN' && sectionStarts.at(-1)?.key==='KEASLIAN_TULISAN')) return;
     seen.add(key);
     sectionStarts.push({key,startPage});
   };
@@ -273,25 +276,12 @@ export function detectSectionsFromText(
   const results: SectionRange[] = [];
 
   patterns.forEach(pat => {
-    const found = sectionStarts.find(s => s.key === pat.key);
-    let startPage = 0;
-    let endPage = 0;
-
-    if (found) {
-      startPage = found.startPage;
-      // End page is right before next section's start page or end of document
-      const nextSection = sectionStarts.find(s => s.startPage > startPage);
-      if (nextSection) {
-        endPage = nextSection.startPage - 1;
-      } else {
-        endPage = total;
-      }
-
-
-    }
-
-    const detected = startPage > 0 && endPage >= startPage;
-    const pageCount = detected ? endPage - startPage + 1 : 0;
+    const physicalPages=sectionStarts.flatMap((s,i)=>s.key===pat.key
+      ?Array.from({length:(sectionStarts[i+1]?.startPage||total+1)-s.startPage},(_,j)=>s.startPage+j):[]);
+    const startPage=physicalPages[0]||0,endPage=physicalPages.at(-1)||0;
+    const detected=physicalPages.length>0;
+    const pageCount=physicalPages.length;
+    const disjoint=detected&&pageCount!==endPage-startPage+1;
     const filename = `${meta.nama}_${meta.nim}_${pat.filenameSuffix}_${meta.prodiCode}.pdf`.replace(/\s+/g, '_');
 
     results.push({
@@ -301,8 +291,9 @@ export function detectSectionsFromText(
       startPage: detected ? startPage : 0,
       endPage: detected ? endPage : 0,
       pageCount,
+      ...(disjoint?{pageNumbers:physicalPages}:{}),
       detected,
-      notes: detected ? `Halaman ${startPage}–${endPage}` : 'Tidak ditemukan dalam dokumen',
+      notes: detected ? disjoint ? 'Halaman fisik '+physicalPages.join(', ') : `Halaman ${startPage}–${endPage}` : 'Tidak ditemukan dalam dokumen',
     });
   });
 

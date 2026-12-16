@@ -21,13 +21,7 @@ export async function splitPdfSections(
 
   for (let i = 0; i < activeSections.length; i++) {
     const sec = activeSections[i];
-    const startIdx = Math.max(0, sec.startPage - 1); // 0-indexed
-    const endIdx = Math.min(totalPages - 1, sec.endPage - 1);
-
-    const pageIndices: number[] = [];
-    for (let p = startIdx; p <= endIdx; p++) {
-      pageIndices.push(p);
-    }
+    const pageIndices = sectionPages(sec).map(p=>p-1);
 
     if (pageIndices.length === 0) continue;
 
@@ -45,6 +39,7 @@ export async function splitPdfSections(
       filename: sec.filename,
       startPage: sec.startPage,
       endPage: sec.endPage,
+      ...(sec.pageNumbers?{pageNumbers:[...sec.pageNumbers]}:{}),
       blob,
       url,
       byteSize: pdfBytes.byteLength,
@@ -58,15 +53,25 @@ export async function splitPdfSections(
   return results;
 }
 
-/** Full ZIP cannot silently lose or duplicate physical pages. Single-section downloads remain supported. */
-export function validateSplitRanges(sections: SectionRange[], totalPages: number, requireComplete = false): void {
-  const ordered = [...sections].sort((a,b)=>a.startPage-b.startPage);
-  let last=0;
-  const names = new Set<string>();
-  for(const s of ordered){
-    if(!Number.isInteger(s.startPage)||!Number.isInteger(s.endPage)||s.startPage<1||s.endPage>totalPages||s.endPage<s.startPage||s.startPage<=last||names.has(s.filename)) throw Error('Rentang halaman salah atau tumpang tindih: '+s.label+'. Periksa pemetaan.');
-    if(requireComplete && s.startPage!==last+1)throw Error('Ada halaman yang belum masuk bagian skripsi sebelum '+s.label+'. Periksa pemetaan.');
-    names.add(s.filename);last=s.endPage;
+/** Physical pages, not the enclosing interval, define membership. */
+export function sectionPages(s:Pick<SectionRange,'startPage'|'endPage'|'pageNumbers'>):number[]{
+ return s.pageNumbers??Array.from({length:Math.max(0,s.endPage-s.startPage+1)},(_,i)=>s.startPage+i);
+}
+export function sameSectionPages(a:Pick<SectionRange,'startPage'|'endPage'|'pageNumbers'>,b:Pick<SectionRange,'startPage'|'endPage'|'pageNumbers'>):boolean{
+ const x=sectionPages(a),y=sectionPages(b);return x.length===y.length&&x.every((p,i)=>p===y[i]);
+}
+/** Full ZIP cannot silently lose or duplicate physical pages. */
+export function validateSplitRanges(sections:SectionRange[],totalPages:number,requireComplete=false):void{
+ const used=new Set<number>(),names=new Set<string>();
+ for(const s of sections){
+  if(!Number.isInteger(s.startPage)||!Number.isInteger(s.endPage)||s.startPage<1||s.endPage>totalPages||s.endPage<s.startPage||names.has(s.filename))throw Error('Rentang halaman salah atau tumpang tindih: '+s.label+'. Periksa pemetaan.');
+  const pages=sectionPages(s);
+  if(!pages.length||pages[0]!==s.startPage||pages.at(-1)!==s.endPage||pages.length!==s.pageCount)throw Error('Daftar halaman tidak cocok: '+s.label);
+  for(let i=0;i<pages.length;i++){
+   const p=pages[i];if(!Number.isInteger(p)||p<1||p>totalPages||i>0&&p<=pages[i-1]||used.has(p))throw Error('Rentang halaman salah atau tumpang tindih: '+s.label+'. Periksa pemetaan.');
+   used.add(p);
   }
-  if(requireComplete && last!==totalPages)throw Error('Halaman terakhir belum terpetakan. Periksa pemetaan.');
+  names.add(s.filename);
+ }
+ if(requireComplete&&used.size!==totalPages)throw Error('Ada halaman yang belum terpetakan. Periksa pemetaan.');
 }

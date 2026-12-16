@@ -64,6 +64,8 @@ export function replacementSectionRanges(sections:SectionRange[],replacements:Si
     sec.notes='Halaman pengganti asli diterapkan pada PDF fisik '+r.target;
   }
   if(!newBoundary)return next; // retain all existing/manual section boundaries
+  // Do not turn explicit disjoint membership into overlapping contiguous ranges.
+  if(sections.some(s=>s.detected&&s.pageNumbers))throw Error('Batas bagian tidak berurutan; periksa pemetaan sebelum menambah halaman tanda tangan baru.');
   const before=sections.filter(s=>s.detected).sort((a,b)=>a.startPage-b.startPage);
   if(!before.length||before[0].startPage!==1||before[before.length-1].endPage!==total||before.some((s,i)=>s.endPage<s.startPage||(i>0&&s.startPage!==before[i-1].endPage+1)))throw Error('Periksa rentang skripsi lama sebelum menambahkan batas halaman baru.');
   const ordered=next.filter(s=>s.detected).sort((a,b)=>a.startPage-b.startPage);

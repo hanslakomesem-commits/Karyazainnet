@@ -332,12 +332,15 @@ export default function App({
     setSections(prev =>
       prev.map(sec => {
         if (sec.key === key) {
-          const pageCount = endPage >= startPage ? endPage - startPage + 1 : 0;
+          const pageNumbers=sec.pageNumbers?.filter(p=>p>=startPage&&p<=endPage);
+          if(pageNumbers&&(!pageNumbers.length||pageNumbers[0]!==startPage||pageNumbers.at(-1)!==endPage))return sec;
+          const pageCount = pageNumbers?.length??(endPage >= startPage ? endPage - startPage + 1 : 0);
           return {
             ...sec,
             startPage,
             endPage,
             pageCount,
+            pageNumbers:sec.pageNumbers?.filter(p=>p>=startPage&&p<=endPage),
             detected: startPage > 0 && endPage >= startPage,
             notes: `Manual: Halaman ${startPage}–${endPage}`,
           };

@@ -145,8 +145,8 @@ test('Link 2 Gemini failure requires explicit consent before a local retry',()=>
  assert.match(app,/decline=\(\)=>dialog\.close\('cancel'\)/);
  assert.match(html,/id="geminiFallbackYes"[^>]*>Ya, gunakan OCR Lokal/);
  assert.match(html,/id="geminiFallbackNo"[^>]*>Tidak, tetap Gemini/);
- assert.match(html,/app\.js\?v=front12-arabic-original-1/);
- assert.match(app,/document-reader\.js\?v=gemini-consent-1/);
+ assert.match(html,/app\.js\?v=unified6/);
+ assert.match(app,/document-reader\.js\?v=unified6/);
 });
 
 

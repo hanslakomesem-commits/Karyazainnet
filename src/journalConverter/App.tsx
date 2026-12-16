@@ -941,7 +941,7 @@ export default function App({ onGenerationStarted, onArticleComplete, onDownload
               <div className={'grid '+(isAdmin?'sm:grid-cols-3':'sm:grid-cols-2')+' gap-3'}>
                 <label className={'cursor-pointer rounded-xl border-2 p-4 '+(outputMode==='word'?'border-blue-600 bg-blue-50':'border-slate-200')}>
                   <input type="radio" name="article-output" checked={outputMode==='word'} onChange={()=>setOutputMode('word')} className="mr-2 accent-blue-600"/>
-                  <strong>{wordWithCover?'Artikel + Cover CD (2 Word)':'Artikel Word (.docx)'}</strong><p className="mt-2 text-xs text-slate-600">Artikel Word tanpa konversi PDF skripsi. Khusus FEBI dan Syariah otomatis disertai Cover CD (2 Word).</p>
+                  <strong>{wordWithCover?'Artikel + Cover CD (2 Word)':'Artikel Word (.docx)'}</strong><p className="mt-2 text-xs text-slate-600">Sumber skripsi boleh PDF atau Word (.docx). Hasil artikel Word; khusus FEBI dan Syariah otomatis disertai Cover CD (2 Word).</p>
                 </label>
                 <label className={'cursor-pointer rounded-xl border-2 p-4 '+(outputMode==='zip'?'border-emerald-600 bg-emerald-50':'border-slate-200')}>
                   <input type="radio" name="article-output" checked={outputMode==='zip'} onChange={()=>setOutputMode('zip')} className="mr-2 accent-emerald-600"/>

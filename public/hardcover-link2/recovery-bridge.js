@@ -1,6 +1,6 @@
 // Static cover editor can ask its verified parent for OCR and export checks.
 // The Neon JWT stays in the React parent, not in the frame, URL or storage.
-export const recoveryCoverMode=new URLSearchParams(location.search).get('recovery')==='neon';
+export const recoveryCoverMode=typeof location!=='undefined'&&new URLSearchParams(location.search).get('recovery')==='neon';
 export function requestRecoveryCover(operation,payload={}){
  if(!recoveryCoverMode)return Promise.reject(Error('Mode cover cadangan tidak aktif.'));
  if(window.parent===window)return Promise.reject(Error('Buka cover dari dashboard Neon.'));

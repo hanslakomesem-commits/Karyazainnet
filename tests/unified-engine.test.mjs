@@ -78,13 +78,13 @@ test('shared article engines require explicit staging opt-in and server verifica
 import {canOpenLocalRecovery} from '../src/utils/neonLocalTools.mjs';
 test('unified dashboard only enables explicitly audited document modules for verified recovery admins',()=>{
  const admin={account_role:'admin',transactions_enabled:false};
- for(const id of ['num-2','num-3']){
+ for(const id of ['num-2','num-3','foto-1','gabung-1','split-3']){
   assert.equal(canOpenLocalRecovery(admin,id),false);
   assert.equal(canOpenLocalRecovery(admin,id,true),true);
   for(const account_role of ['public','reseller'])assert.equal(canOpenLocalRecovery({...admin,account_role},id,true),false);
   assert.equal(canOpenLocalRecovery({...admin,transactions_enabled:true},id,true),false);
  }
- for(const id of ['nota-1','toga-1','cover-3','art-1','plag-2','split-3','gabung-1','unknown'])assert.equal(canOpenLocalRecovery(admin,id,true),false);
+ for(const id of ['nota-1','toga-1','cover-3','art-1','plag-2','unknown'])assert.equal(canOpenLocalRecovery(admin,id,true),false);
 });
 test('shared dashboard does not load production sessions, expose checkout actions or bypass export verification',()=>{
  const card=readFileSync('src/components/ToolCard.tsx','utf8');
@@ -99,4 +99,23 @@ test('shared dashboard does not load production sessions, expose checkout action
  assert.ok(dash.includes('onCheckoutRequest={unavailable}'));
  assert.ok(dash.includes('<Numbering2 initialTocMode="manual_sync" onCorrectionComplete={async()=>{await verifyUnified();}}'));
  assert.ok(dash.includes('<Numbering3 onCorrectionComplete={async()=>{await verifyUnified();}}'));
+});
+
+test('document-only splitter cannot open its nested admin or payment UI',()=>{
+ const app=readFileSync('src/pisahSkripsi/App.tsx','utf8');
+ const nav=readFileSync('src/pisahSkripsi/components/Navbar.tsx','utf8');
+ const split=readFileSync('src/pisahSkripsi/components/SectionSplitterView.tsx','utf8');
+ assert.ok(app.includes("!recoveryDocumentOnly&&localStorage.getItem('admin_logged_in')"));
+ assert.ok(app.includes("!recoveryDocumentOnly&&activeTab === 'admin'"));
+ assert.ok(app.includes('!recoveryDocumentOnly&&<AdminLoginModal'));
+ assert.equal((app.match(/recoveryDocumentOnly=\{recoveryDocumentOnly\}/g)||[]).length,2);
+ assert.ok(nav.includes('!recoveryDocumentOnly&&(isAdminLoggedIn'));
+ assert.ok(split.includes('!recoveryDocumentOnly&&<QrisPaymentModal'));
+});
+test('photo, merge, split and label share existing production components behind recovery gate',()=>{
+ const dash=readFileSync('src/components/NeonRecoveryDashboard.tsx','utf8');
+ for(const component of ['SharedPhoto','SharedMerge','SharedSplit'])assert.match(dash,new RegExp('<'+component+'[^>]*onExportComplete=\\{async\\(\\)=>\\{await verifyUnified\\(\\);\\}\\}'));
+ assert.ok(dash.includes('<SharedSplit recoveryDocumentOnly'));
+ assert.ok(dash.includes('<LocalLabel recoveryManualOnly={!unifiedEnabled}'));
+ assert.ok(dash.includes('if(unifiedEnabled)await verifyUnified();else await verify();'));
 });

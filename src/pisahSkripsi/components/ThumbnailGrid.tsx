@@ -41,7 +41,7 @@ export const ThumbnailGrid: React.FC<ThumbnailGridProps> = ({
   }, [pdfDoc]);
 
   const getSectionBadgeForPage = (pageNumber: number) => {
-    return sections.find(s => s.detected && pageNumber >= s.startPage && pageNumber <= s.endPage);
+    return sections.find(s => s.detected && (s.pageNumbers?s.pageNumbers.includes(pageNumber):pageNumber >= s.startPage && pageNumber <= s.endPage));
   };
 
   const filteredPages = pagesText.filter(p => {

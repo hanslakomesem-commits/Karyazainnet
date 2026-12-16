@@ -67,6 +67,13 @@ export function bibliographyFromFootnote(raw:string):{entry:string; incomplete:b
   const identity=entry.replace(/\s*[,;:]\s*\d+\s*\.?$/,'').replace(/\s*[:,;]\s*\d+\s*[-–—]\s*\d+\s*\.?$/,'');
   return {entry,incomplete:!year.test(s)||!s.includes(','),key:doi?'doi:'+doi:norm(identity)};
  }
+ // A short author/title reference with an unlabelled numeric locator and no
+ // publication metadata is incomplete. Retain the attested title, not cited pages.
+ const abbreviated=s.match(/^([^,]+),\s*([^,;“”"()]+),\s*\d{1,4}(?:\s*[-–—]\s*\d{1,4})?\.?$/u);
+ if(abbreviated&&!year.test(s)&&!/[“”"]|https?:|\b(?:jurnal|journal|prosiding|vol|ISBN)\b/i.test(s)){
+  const entry=finish(authorTitle(abbreviated[1]+', '+abbreviated[2]));
+  return {entry,incomplete:true,key:norm(entry)};
+ }
  // Other publications: web, legislation, thesis, already punctuated references.
  // Strip explicitly labelled pinpoint only, not dates, legal article numbers or URLs.
  if(!/https?:\/\//i.test(s))s=s.replace(/[,;]\s*(?:hlm\.?|hal(?:aman)?\.?|p{1,2}\.?)\s*\d+(?:\s*[-–—]\s*\d+)?\s*\.?$/i,'');

@@ -1,0 +1,72 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {selectDatabaseRoute,authorizeNeonDocument} from '../server/unified/databaseRouter.mjs';
+const id='test-admin-id';
+const token='eyJhbGciOiJSUzI1NiJ9.'+Buffer.from(JSON.stringify({sub:id})).toString('base64url')+'.signature';
+const env={ZAIN_UNIFIED_NEON_DOCUMENTS:'1',ZAIN_UNIFIED_NEON_ADMIN_IDS:id};
+const account={account_role:'admin',transactions_enabled:false,wallet_status:'MATCHED'};
+test('Neon permits document mode only, never settlement, payment or refund',()=>{
+ assert.deepEqual(selectDatabaseRoute({provider:'neon',neonEnabled:true}),{provider:'neon',writeAuthority:null});
+ for(const operation of ['wallet','payment','refund','transaction','unknown'])assert.equal(selectDatabaseRoute({provider:'neon',neonEnabled:true,operation}).provider,null);
+ assert.equal(selectDatabaseRoute({provider:'neon'}).provider,null);
+ assert.equal(selectDatabaseRoute({provider:'unknown'}).provider,null);
+ assert.equal(selectDatabaseRoute({provider:'supabase',operation:'payment'}).writeAuthority,'supabase');
+});
+test('feature disabled, invalid token and missing allowlist never contact Neon',async()=>{
+ let calls=0;const request=async()=>{calls++;return new Response(JSON.stringify(account));};
+ assert.equal(await authorizeNeonDocument(token,{env:{},request}),false);
+ assert.equal(await authorizeNeonDocument(token,{env:{ZAIN_UNIFIED_NEON_DOCUMENTS:'1'},request}),false);
+ assert.equal(await authorizeNeonDocument('not-a-jwt',{env,request}),false);
+ assert.equal(calls,0);
+});
+test('only verified and allowlisted Neon admin can use common engine; no fail-open',async()=>{
+ let calls=0;
+ const request=async(url,options)=>{
+  calls++;assert.match(url,/\.neon\.tech\/zainnet_backup\/rest\/v1\/rpc\/academic_account_status$/);
+  assert.equal(options.headers.Authorization,'Bearer '+token);
+  assert.equal(options.redirect,'error');assert.equal(options.headers['Content-Profile'],'nota_recovery');
+  return new Response(JSON.stringify(account));
+ };
+ assert.equal(await authorizeNeonDocument(token,{env,request}),true);
+ assert.equal(calls,1);
+ assert.equal(await authorizeNeonDocument(token,{env:{...env,ZAIN_UNIFIED_NEON_ADMIN_IDS:'someone-else'},request}),false);
+ for(const a of [{...account,account_role:'public'},{...account,account_role:'reseller'},{...account,transactions_enabled:true},{...account,wallet_status:'INVALID'}]){
+  assert.equal(await authorizeNeonDocument(token,{env,request:async()=>new Response(JSON.stringify(a))}),false);
+ }
+ for(const status of [401,403,429,503])assert.equal(await authorizeNeonDocument(token,{env,request:async()=>new Response('{}',{status})}),false);
+ assert.equal(await authorizeNeonDocument(token,{env,request:async()=>{throw Error('offline')}}),false);
+});
+
+import {readFileSync} from 'node:fs';
+import {createNeonRecovery} from '../src/utils/neonRecovery.mjs';
+test('Neon credential stays short-lived and is denied to non-admin or mismatched email',async()=>{
+ const email='test@example.invalid';
+ let role='admin',calls=[];
+ const mock=async(url,options)=>{
+  calls.push(url);
+  if(url.endsWith('/get-session'))return new Response(JSON.stringify({user:{email,emailVerified:true}}));
+  if(url.endsWith('/token'))return new Response(JSON.stringify({token}));
+  assert.equal(options.headers.Authorization,'Bearer '+token);
+  return new Response(JSON.stringify({account_role:role,wallet_status:'MATCHED',snapshot_balance:100,transactions_enabled:false}));
+ };
+ const api=createNeonRecovery(mock);
+ const info=await api.account(email);assert.equal(info.token,undefined);
+ const credential=await api.documentCredential(email);assert.equal(credential.token,token);assert.equal(credential.account.transactions_enabled,false);
+ role='reseller';await assert.rejects(api.documentCredential(email),/khusus admin/);
+ role='admin';await assert.rejects(api.documentCredential('other@example.invalid'),/Email sesi berbeda/);
+ assert.ok(calls.every(url=>url.includes('.neon.tech/')));
+});
+test('Neon dashboard selects the original full Link 7 only after server authorization',()=>{
+ const dash=readFileSync('src/components/NeonRecoveryDashboard.tsx','utf8');
+ const app=readFileSync('src/journalConverter/App.tsx','utf8');
+ const server=readFileSync('server/journal7/router.ts','utf8');
+ assert.ok(dash.includes("await verifyFullLink7();setFullLink7(true)"));
+ assert.ok(dash.includes('<Unified7 isAdmin neonDocumentAccess='));
+ assert.ok(dash.includes('<Local7 verify={verify}/>'));
+ for(const mode of ['word','zip','zip-split'])assert.ok(app.includes("setOutputMode('"+mode+"')"));
+ assert.ok(app.includes("outputMode!=='word'&&!input.originalPdf"));
+ assert.ok(app.includes("includeLibrary:outputModeRef.current==='zip-split'"));
+ assert.ok(app.includes('neonDocumentAccess={neonDocumentAccess}'));
+ assert.ok(server.includes("if(!await authorizeNeonDocument(token))"));
+ assert.ok(server.includes("if(req.get('X-Zain-Link7-Reservation'))"));
+});

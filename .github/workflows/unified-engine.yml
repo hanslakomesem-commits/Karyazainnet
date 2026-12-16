@@ -14,6 +14,10 @@ on:
       - 'src/components/CategorySection.tsx'
       - 'src/utils/neonLocalTools.mjs'
       - 'src/components/SkripsiPaginator*'
+      - 'src/photoGrid/**'
+      - 'src/gabungFile/**'
+      - 'src/pisahSkripsi/**'
+      - 'src/label103/**'
       - 'tests/unified-engine.test.mjs'
       - '.github/workflows/unified-engine.yml'
 permissions:

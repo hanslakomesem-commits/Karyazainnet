@@ -498,11 +498,16 @@ try {
 app.all(['/proxy-notajilid', '/proxy-notajilid/*'], async (req, res) => {
   try {
     const rawSubPath = req.originalUrl.replace(/^\/proxy-notajilid/, '') || '/';
-    const targetUrl = new URL(rawSubPath, 'https://zainnet-nota-v8.pages.dev').toString();
+    const upstream = new URL(rawSubPath, 'https://zainnet-nota-v8.pages.dev');
+    if (upstream.origin !== 'https://zainnet-nota-v8.pages.dev') return res.status(400).send('Invalid Nota Jilid path');
+    const fresh = upstream.pathname === '/' || upstream.pathname === '/index.html' || upstream.pathname === '/config.js';
+    if (fresh) upstream.searchParams.set('_zain_release', 'supabase-cutover-20261216');
+    const targetUrl = upstream.toString();
 
     const forwardHeaders: Record<string, string> = {
       'User-Agent': (req.headers['user-agent'] as string) || 'Mozilla/5.0 (Windows NT 10.0; Win64; x64)',
       'Accept': (req.headers['accept'] as string) || '*/*',
+      ...(fresh ? { 'Cache-Control': 'no-cache', 'Pragma': 'no-cache' } : {}),
     };
 
     const fetchOptions: RequestInit = {
@@ -523,6 +528,11 @@ app.all(['/proxy-notajilid', '/proxy-notajilid/*'], async (req, res) => {
 
     res.status(response.status);
     res.setHeader('Content-Type', contentType);
+    if (fresh || contentType.includes('text/html')) {
+      res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate, max-age=0');
+      res.setHeader('Pragma', 'no-cache');
+      res.setHeader('Expires', '0');
+    }
     // Explicitly allow embedding in iframe
     res.removeHeader('x-frame-options');
     res.removeHeader('X-Frame-Options');
@@ -534,7 +544,7 @@ app.all(['/proxy-notajilid', '/proxy-notajilid/*'], async (req, res) => {
       // Rewrite internal root-relative assets to route through /proxy-notajilid/
       html = html.replace(/src="\/assets\//g, 'src="/proxy-notajilid/assets/');
       html = html.replace(/href="\/assets\//g, 'href="/proxy-notajilid/assets/');
-      html = html.replace(/src="\/config\.js"/g, 'src="/proxy-notajilid/config.js"');
+      html = html.replace(/src="\/config\.js"/g, 'src="/proxy-notajilid/config.js?v=supabase-cutover-20261216"');
       html = html.replace(/href="\/favicon/g, 'href="/proxy-notajilid/favicon');
       return res.send(html);
     } else {

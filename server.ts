@@ -1,5 +1,5 @@
 import {runtimePreviewBlocked,isPreviewOrigin,PREVIEW_DB_MESSAGE} from './src/storage/previewPolicy';
-import {createEgressFetch,egressBlocked} from './src/storage/egressGuard';
+import {createEgressFetch,egressBlocked,emergencyApiStopped,EMERGENCY_API_MESSAGE} from './src/storage/egressGuard';
 import {tryAcquire} from './server/journal7/resourceGate';
 import {validateAbstractTranslation} from './src/journalConverter/utils/localAbstractTranslation';
 process.env.DISABLE_HMR = 'true';
@@ -182,6 +182,13 @@ app.use((req,res,next)=>{
  if(req.path.startsWith('/api/academic/')&&(isPreviewOrigin(req.headers.origin)||isPreviewOrigin(req.headers.referer)||runtimePreviewBlocked(process.env.SUPABASE_URL||CANONICAL_SUPABASE_URL)))return res.status(403).json({code:'preview_database_disabled',error:PREVIEW_DB_MESSAGE});
  return next();
 });
+// Block old-project academic routes before reading or changing local cache.
+app.use((req,res,next)=>{
+ if(req.path.startsWith('/api/academic/') && emergencyApiStopped(process.env.SUPABASE_URL||CANONICAL_SUPABASE_URL)) {
+   return res.status(402).set('Cache-Control','no-store').json({code:'emergency_api_stop',error:EMERGENCY_API_MESSAGE});
+ }
+ return next();
+});
 app.use(express.json({ limit: '50mb' }));
 app.use(express.urlencoded({ extended: true, limit: '50mb' }));
 
@@ -295,7 +302,7 @@ async function syncFromSupabaseInitial(map: Map<string, AcademicDocRow>): Promis
     console.warn('[SUPABASE SYNC] Initial sync warning:', err);
   }
 }
-if(!runtimePreviewBlocked(process.env.SUPABASE_URL||CANONICAL_SUPABASE_URL))void syncFromSupabaseInitial(academicDocsMap);
+if(!runtimePreviewBlocked(process.env.SUPABASE_URL||CANONICAL_SUPABASE_URL)&&!emergencyApiStopped(process.env.SUPABASE_URL||CANONICAL_SUPABASE_URL))void syncFromSupabaseInitial(academicDocsMap);
 
 // API 1: Get single document (checks memory/disk then Supabase)
 app.get('/api/academic/document', async (req, res) => {

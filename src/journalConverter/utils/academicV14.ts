@@ -27,7 +27,7 @@ export function validateOrganizationNames(source:string,target:string){
 export function removableArticleHeading(s:string,section:string){
  if(marker(s)||isSourceTable(s))return false;
  const h=cleanHeading(s);
- if(section==='metode')return /^(?:rancangan penelitian|sampel|populasi(?: dan sampel)?|instrumen penelitian|uji kualitas data|pengumpulan data|analisis data)$/i.test(h);
+ if(section==='metode')return /^(?:rancangan penelitian|sampel|populasi(?: dan sampel)?|instrumen penelitian|uji kualitas data|pengumpulan data|analisis data|pengecekan analisis data)$/i.test(h);
  if(section==='pendahuluan')return /^(?:asumsi penelitian|kajian penelitian terdahulu)$/i.test(h);
  return false;
 }

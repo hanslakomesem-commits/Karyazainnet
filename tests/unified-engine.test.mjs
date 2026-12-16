@@ -114,7 +114,12 @@ test('document-only splitter cannot open its nested admin or payment UI',()=>{
 });
 test('photo, merge, split and label share existing production components behind recovery gate',()=>{
  const dash=readFileSync('src/components/NeonRecoveryDashboard.tsx','utf8');
- for(const component of ['SharedPhoto','SharedMerge','SharedSplit'])assert.match(dash,new RegExp('<'+component+'[^>]*onExportComplete=\\{async\\(\\)=>\\{await verifyUnified\\(\\);\\}\\}'));
+ for(const component of ['SharedPhoto','SharedMerge','SharedSplit']){
+  const start=dash.indexOf('<'+component+' ');
+  assert.ok(start>=0);
+  const jsx=dash.slice(start,dash.indexOf('/>',start));
+  assert.ok(jsx.includes('onExportComplete={async()=>{await verifyUnified();}}'),component);
+ }
  assert.ok(dash.includes('<SharedSplit recoveryDocumentOnly'));
  assert.ok(dash.includes('<LocalLabel recoveryManualOnly={!unifiedEnabled}'));
  assert.ok(dash.includes('if(unifiedEnabled)await verifyUnified();else await verify();'));

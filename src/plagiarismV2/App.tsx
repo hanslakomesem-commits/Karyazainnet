@@ -13,7 +13,7 @@ import {
   detectProtectedTerms,
 } from './lib/docxHandler';
 import {
-  safeFetchJson,
+  safeFetchJson as sharedFetchJson,
   arrayBufferToBase64,
   extractTextFromPdfBufferLocally,
 } from './lib/pdfClientParser';
@@ -31,7 +31,8 @@ import type {
 } from './types';
 import { AlertCircle, CheckCircle2, ArrowLeft } from 'lucide-react';
 
-export default function App({ onExportComplete }: { onExportComplete?: (fileName: string) => void | Promise<void> } = {}) {
+export default function App({ onExportComplete,neonToken }: { onExportComplete?: (fileName: string) => void | Promise<void>; neonToken?:()=>Promise<string> } = {}) {
+  const safeFetchJson=<T,>(url:string,options?:RequestInit,timeoutMs?:number)=>sharedFetchJson<T>(url,options,timeoutMs,neonToken);
   const [docxInfo, setDocxInfo] = useState<DocxFileInfo | null>(null);
   const [plagInfo, setPlagInfo] = useState<PlagiarismFileInfo | null>(null);
   const [segments, setSegments] = useState<PlagiarismSegment[]>([]);

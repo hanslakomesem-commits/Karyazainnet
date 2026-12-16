@@ -338,7 +338,7 @@ export default function App({ onGenerationStarted, onArticleComplete, onDownload
           }
           const controller=new AbortController();const deadline=setTimeout(()=>controller.abort(),timeoutMs);
           let res:Response;
-          try{res=await fetch(targetUrl,{...options,headers:requestHeaders,signal:controller.signal});}finally{clearTimeout(deadline);}
+          try{res=await fetch(targetUrl,{...options,headers:requestHeaders,signal:controller.signal,...(neonDocumentAccess?{redirect:'error' as const,cache:'no-store' as const}:{})});}finally{clearTimeout(deadline);}
           if (res.status === 404) continue; // URL kedua hanya jika endpoint pertama tidak ada.
           matchedEndpoint = true;
           const contentType = res.headers.get('content-type') || '';

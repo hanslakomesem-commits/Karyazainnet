@@ -7,7 +7,7 @@ import {recognizeLocalResult, prepareOCRZones, setOCRProgress} from './ocr-fast.
 import {normalizedLines, mergeZones} from './ocr-zones.js?v=5.1.1';
 import {scanNameUnderline,underlineScore,pdfNameBox} from './name-underline.js?v=4.55';
 import {alignTitleFormatting,pdfFontLooksItalic,titleHasTransliteration} from './title-format.js?v=4.55';
-import {readCoverWithGemini} from './gemini-cover-ocr.js?v=4.55';
+import {readCoverWithGemini} from './gemini-cover-ocr.js?v=unified6';
 export {setOCRProgress} from './ocr-fast.js?v=5.1.1';
 
 export function withTimeout(promise,ms,label){

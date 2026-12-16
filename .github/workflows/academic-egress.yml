@@ -8,6 +8,7 @@ on:
       - 'src/components/AdminResellerPurchaseNotifications.tsx'
       - 'src/App.tsx'
       - 'tests/academic-egress.test.ts'
+      - 'tests/emergency-api-stop.test.ts'
       - '.github/workflows/academic-egress.yml'
   pull_request:
     paths:
@@ -16,6 +17,7 @@ on:
       - 'src/components/AdminResellerPurchaseNotifications.tsx'
       - 'src/App.tsx'
       - 'tests/academic-egress.test.ts'
+      - 'tests/emergency-api-stop.test.ts'
       - '.github/workflows/academic-egress.yml'
 permissions:
   contents: read
@@ -29,4 +31,4 @@ jobs:
         with:
           node-version: '22'
       - run: npm ci --no-audit --no-fund
-      - run: node --import tsx --test tests/academic-egress.test.ts
+      - run: node --import tsx --test tests/academic-egress.test.ts tests/emergency-api-stop.test.ts

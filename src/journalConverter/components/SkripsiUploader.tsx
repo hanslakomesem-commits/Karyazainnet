@@ -2,7 +2,7 @@ import {ArticleProcessingBanner} from './ArticleProcessingBanner';
 import {coverInstitution,cleanInstitution} from '../utils/documentReconstruction';
 import {readCoverProgram,requiresArticleCover} from '../utils/autoJournal';
 import { readThesisCoverTitle } from '../../lib/thesisCoverTitle';
-import {recoveryArticleCoverRequired,resolveRecoveryArticleTitle,recoveryFileRead} from '../../utils/neonArticleInput';
+import {recoveryArticleCoverRequired,resolveRecoveryArticleTitle,recoveryFileRead,recoverySourceFileSupported} from '../../utils/neonArticleInput';
 import type {ArticleOutputMode} from '../utils/outputMode';
 import {SignedLibraryPagePicker} from './SignedLibraryPagePicker';
 import {hasSignedPages,validSignedPage,type SignedPageUploads} from '../utils/signedLibraryPages';
@@ -419,7 +419,7 @@ export const SkripsiUploader: React.FC<SkripsiUploaderProps> = ({
 
   // Extraction is read-only: retry only transient network/server failures.
   const extractViaServer=async(fileToUpload:File):Promise<{extractedText:string;detectedMetadata?:any}>=>{
-    if(recoveryLocalOnly)throw Error('Dokumen tidak dapat dibaca secara lokal. Pilih Word DOCX asli yang valid.');
+    if(recoveryLocalOnly)throw Error('Dokumen tidak dapat dibaca di perangkat. Gunakan PDF dengan teks yang dapat disalin atau Word DOCX yang valid.');
     let lastError:Error=new Error('Server belum merespons.');
     for(let attempt=1;attempt<=3;attempt++){
       setUploadStageMessage('Membaca skripsi di server'+(attempt>1?' — percobaan '+attempt+'/3':'')+'...');
@@ -452,7 +452,7 @@ export const SkripsiUploader: React.FC<SkripsiUploaderProps> = ({
     const file = e.target.files?.[0];
     if (!file || uploadingFile || pdfChecking || isLoading || signedBusy) return;
     e.target.value='';
-    if(recoveryLocalOnly&&!/\.docx$/i.test(file.name)){setUploadError('Mode Neon lokal hanya menerima Word .docx asli.');return;}
+    if(recoveryLocalOnly&&!recoverySourceFileSupported(file.name)){setUploadError('Gunakan skripsi PDF atau Word DOCX asli.');return;}
     if(showOriginalPdf&&!/\.docx$/i.test(file.name)){setUploadError('Pilih Word skripsi asli (.docx) pada kolom Word.');return;}
     if(selectedFile){setOriginalPdf(null);setOriginalPdfPages(0);setPdfUploadError('');resetSignedPages();}
     setProgramConfirmed(false);setTitleEdited(false);setRawText('');setSourceFootnotes({});
@@ -470,13 +470,14 @@ export const SkripsiUploader: React.FC<SkripsiUploaderProps> = ({
       let extractedText = '';
       let serverMetadata: any = null;
       const isPdf = file.name.toLowerCase().endsWith('.pdf') || file.type === 'application/pdf';
+      if(isPdf)await validateOriginalThesisPdf(file);
       const isDocx = file.name.toLowerCase().endsWith('.docx') || file.name.toLowerCase().endsWith('.doc');
       const isTxt = file.name.toLowerCase().endsWith('.txt') || file.type === 'text/plain';
       const isMobile = typeof navigator !== 'undefined' && /android|iphone|ipad|ipod/i.test(navigator.userAgent || '');
 
       // 1. PDF Handling: On mobile or large files (>2.5MB), directly use server to prevent mobile phone freeze/hang
       if (isPdf) {
-        if (isMobile || file.size > 2.5 * 1024 * 1024) {
+        if (!recoveryLocalOnly && (isMobile || file.size > 2.5 * 1024 * 1024)) {
           setUploadStageMessage('Memproses naskah di server berkecepatan tinggi...');
           setPdfProgress({
             currentPage: 1,
@@ -495,6 +496,7 @@ export const SkripsiUploader: React.FC<SkripsiUploaderProps> = ({
               setUploadStageMessage('Membaca halaman PDF: '+prog.currentPage+' dari '+prog.totalPages);
             });
           } catch (pdfClientErr: any) {
+            if(recoveryLocalOnly)throw pdfClientErr;
             console.warn('Client-side PDF extraction failed or timed out, switching to server processor:', pdfClientErr);
             setUploadStageMessage('Mengalihkan ke server agar pemrosesan lancar dan cepat...');
             setPdfProgress({
@@ -601,7 +603,7 @@ export const SkripsiUploader: React.FC<SkripsiUploaderProps> = ({
 
     const finalNama=metadata.nama?.trim()||'',finalNim=metadata.nim?.trim()||'',finalProdi=metadata.prodi?.trim()||'',finalInstansi=metadata.instansi?.trim()||'';
     if(!finalNama||!finalProdi||!finalInstansi||(needsCover&&!/^\d{7,15}$/.test(finalNim))){setUploadError('Periksa nama, prodi, universitas dan NIM (wajib untuk Cover CD).');return;}
-    if(recoveryLocalOnly&&!selectedFile?.name.toLowerCase().endsWith('.docx')){setUploadError('Unggah Word DOCX asli.');return;}
+    if(recoveryLocalOnly&&!recoverySourceFileSupported(selectedFile?.name)){setUploadError('Unggah skripsi PDF atau Word DOCX asli.');return;}
     if(outputMode!=='word'&&!selectedFile?.name.toLowerCase().endsWith('.docx')){setUploadError('Paket lengkap memerlukan skripsi Word (.docx) asli.');return;}
     if(pdfChecking){setUploadError('Pemeriksaan PDF masih berjalan.');return;}
     if(showOriginalPdf&&!originalPdf){setUploadError('Wajib unggah PDF skripsi asli yang valid sebelum melanjutkan paket lengkap.');return;}
@@ -687,7 +689,7 @@ export const SkripsiUploader: React.FC<SkripsiUploaderProps> = ({
             <div className="flex items-center space-x-3">
               <span className="w-8 h-8 rounded-xl bg-blue-50 text-blue-700 font-bold text-sm flex items-center justify-center border border-blue-100">1</span>
               <div>
-                <h3 className="text-lg font-bold text-slate-900">{recoveryLocalOnly?'Unggah Skripsi Word Asli (.docx)':showOriginalPdf?'Unggah Word dan PDF Skripsi':'Unggah File Skripsi atau Tempel Teks'}</h3>
+                <h3 className="text-lg font-bold text-slate-900">{recoveryLocalOnly?'Unggah Skripsi PDF atau Word (.docx)':showOriginalPdf?'Unggah Word dan PDF Skripsi':'Unggah File Skripsi atau Tempel Teks'}</h3>
                 <p className="text-xs text-slate-500">{recoveryLocalOnly?'Dokumen dibaca di perangkat Anda.':showOriginalPdf?'Word dan PDF skripsi asli wajib diunggah. Gunakan kedua file dari revisi skripsi yang sama.':'Pilih dokumen skripsi berformat PDF, Word (.docx), atau teks'}</p>
               </div>
             </div>
@@ -727,7 +729,7 @@ export const SkripsiUploader: React.FC<SkripsiUploaderProps> = ({
             <div className="border-2 border-dashed border-slate-200 hover:border-blue-500 rounded-2xl p-8 sm:p-10 text-center bg-slate-50/50 hover:bg-blue-50/30 transition-all duration-200 cursor-pointer relative group">
               <input
                 type="file"
-                accept={recoveryLocalOnly?'.docx':showOriginalPdf?'.docx,application/vnd.openxmlformats-officedocument.wordprocessingml.document':'.pdf,.docx,.txt'}
+                accept={recoveryLocalOnly?'.pdf,.docx':showOriginalPdf?'.docx,application/vnd.openxmlformats-officedocument.wordprocessingml.document':'.pdf,.docx,.txt'}
                 onChange={handleFileChange}
                 disabled={uploadingFile||pdfChecking||isLoading||signedBusy}
                 className="absolute inset-0 w-full h-full opacity-0 cursor-pointer z-10"
@@ -741,7 +743,7 @@ export const SkripsiUploader: React.FC<SkripsiUploaderProps> = ({
                     {showOriginalPdf?'1. Unggah Skripsi Word (.docx) — Wajib':'Klik atau seret file Skripsi ke sini'}
                   </p>
                   <p className="text-xs text-slate-500 mt-1 max-w-md mx-auto">
-                    {recoveryLocalOnly?'Gunakan file Word DOCX asli.':showOriginalPdf?'Sumber isi artikel, identitas mahasiswa dan footnote.':'Mendukung file PDF, Microsoft Word (.docx), atau Plain Text (.txt) hingga 130+ halaman skripsi'}
+                    {recoveryLocalOnly?'Gunakan PDF dengan teks yang dapat dibaca atau Word DOCX asli.':showOriginalPdf?'Sumber isi artikel, identitas mahasiswa dan footnote.':'Mendukung file PDF, Microsoft Word (.docx), atau Plain Text (.txt) hingga 130+ halaman skripsi'}
                   </p>
                 </div>
 

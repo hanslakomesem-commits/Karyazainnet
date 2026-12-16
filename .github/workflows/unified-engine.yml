@@ -4,6 +4,9 @@ on:
     paths:
       - 'server/unified/**'
       - 'server/journal7/router.ts'
+      - 'server.ts'
+      - 'src/components/ArtikelGeminiView.tsx'
+      - 'src/lib/gemini-service.ts'
       - 'src/journalConverter/**'
       - 'src/utils/neonRecovery.mjs'
       - 'src/components/NeonRecoveryDashboard.tsx'

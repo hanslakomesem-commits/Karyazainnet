@@ -74,3 +74,29 @@ test('shared article engines require explicit staging opt-in and server verifica
  const translate=server.slice(server.indexOf("app.post('/api/gemini/translate-abstract'"));
  assert.ok(translate.indexOf('await authorizeNeonDocument(token)')<translate.indexOf('getAI()'));
 });
+
+import {canOpenLocalRecovery} from '../src/utils/neonLocalTools.mjs';
+test('unified dashboard only enables explicitly audited document modules for verified recovery admins',()=>{
+ const admin={account_role:'admin',transactions_enabled:false};
+ for(const id of ['num-2','num-3']){
+  assert.equal(canOpenLocalRecovery(admin,id),false);
+  assert.equal(canOpenLocalRecovery(admin,id,true),true);
+  for(const account_role of ['public','reseller'])assert.equal(canOpenLocalRecovery({...admin,account_role},id,true),false);
+  assert.equal(canOpenLocalRecovery({...admin,transactions_enabled:true},id,true),false);
+ }
+ for(const id of ['nota-1','toga-1','cover-3','art-1','plag-2','split-3','gabung-1','unknown'])assert.equal(canOpenLocalRecovery(admin,id,true),false);
+});
+test('shared dashboard does not load production sessions, expose checkout actions or bypass export verification',()=>{
+ const card=readFileSync('src/components/ToolCard.tsx','utf8');
+ const category=readFileSync('src/components/CategorySection.tsx','utf8');
+ const dash=readFileSync('src/components/NeonRecoveryDashboard.tsx','utf8');
+ assert.ok(card.includes('recoveryAccess===undefined?getSessionForTool'));
+ assert.ok(card.includes('if(recoveryAccess!==undefined){setSession(null);return;}'));
+ assert.ok(card.includes('if(recoveryAccess!==undefined){if(recoveryAccess)onOpen(tool);return;}'));
+ assert.ok(card.includes('disabled={!recoveryAccess}'));
+ assert.ok(category.includes('recoveryAccess={recoveryReadOnly?Boolean(recoveryCanOpen?.(tool)):undefined}'));
+ assert.ok(dash.includes('recoverySharedCards={unifiedEnabled}'));
+ assert.ok(dash.includes('onCheckoutRequest={unavailable}'));
+ assert.ok(dash.includes('<Numbering2 initialTocMode="manual_sync" onCorrectionComplete={async()=>{await verifyUnified();}}'));
+ assert.ok(dash.includes('<Numbering3 onCorrectionComplete={async()=>{await verifyUnified();}}'));
+});

@@ -11,6 +11,7 @@ interface NavbarProps {
   onOpenAdminLogin: () => void;
   onBackToHome?: () => void;
   isStandalone?: boolean;
+  recoveryDocumentOnly?: boolean;
 }
 
 export const Navbar: React.FC<NavbarProps> = ({
@@ -23,6 +24,7 @@ export const Navbar: React.FC<NavbarProps> = ({
   onOpenAdminLogin,
   onBackToHome,
   isStandalone,
+  recoveryDocumentOnly=false,
 }) => {
   return (
     <header className="sticky top-0 z-40 border-b border-slate-200 dark:border-slate-800 bg-white/95 dark:bg-slate-900/95 backdrop-blur-md transition-colors duration-200 shadow-xs">
@@ -64,7 +66,7 @@ export const Navbar: React.FC<NavbarProps> = ({
               )}
             </button>
 
-            {isAdminLoggedIn ? (
+            {!recoveryDocumentOnly&&(isAdminLoggedIn ? (
               <button
                 id="tab-admin-btn"
                 onClick={() => setActiveTab(activeTab === 'admin' ? 'splitter' : 'admin')}
@@ -85,7 +87,7 @@ export const Navbar: React.FC<NavbarProps> = ({
                 <Lock className="w-3.5 h-3.5 text-slate-500" />
                 <span>Login Admin</span>
               </button>
-            )}
+            ))}
 
             {isStandalone && onBackToHome && (
               <button

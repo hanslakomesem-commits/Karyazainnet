@@ -78,9 +78,10 @@ export interface ArtikelGeminiViewProps {
   isStandalone?: boolean;
   recoveryLocalOnly?: boolean;
   verifyRecoveryAccess?: () => Promise<unknown>;
+  neonDocumentAccess?: {verify:()=>Promise<unknown>;token:()=>Promise<string>};
 }
 
-export function ArtikelGeminiView({ onBackToHome, onExportComplete, onGenerationFailed, isStandalone, recoveryLocalOnly=false, verifyRecoveryAccess }: ArtikelGeminiViewProps = {}) {
+export function ArtikelGeminiView({ onBackToHome, onExportComplete, onGenerationFailed, isStandalone, recoveryLocalOnly=false, verifyRecoveryAccess, neonDocumentAccess }: ArtikelGeminiViewProps = {}) {
   const [file, setFile] = useState<File | null>(null);
   const [doc, setDoc] = useState<ParsedDoc | null>(null);
   const [analysis, setAnalysis] = useState<any>(null);
@@ -240,6 +241,7 @@ export function ArtikelGeminiView({ onBackToHome, onExportComplete, onGeneration
     finally{clearTimeout(timer);}
   };
   const exportWithMaster = async (word: Blob, d: ParsedDoc, a: any, p: ArticlePlan) => {
+    if(neonDocumentAccess)await neonDocumentAccess.verify();
     validateLink6Plan(p);
     for(const sec of p.sections)if(sec.id!=='abstract'&&sec.id!=='biblio')assertNoMisplacedAbstract(sec.items.map(it=>itemText(d,it)).join('\n'),sec.title);
     setEnglishParagraphCount(0);setTranslationModel(undefined);
@@ -273,7 +275,7 @@ export function ArtikelGeminiView({ onBackToHome, onExportComplete, onGeneration
           const keywords = abs.keywords.split(/[,;]/).map(word => word.trim()).filter(Boolean);
           if (!abs.paragraphs.length || !keywords.length) throw new Error('Abstrak atau kata kunci sumber belum tersedia.');
           setMsg({ text: 'Menerjemahkan abstrak dengan Gemini Oregon; lokal otomatis jika gagal…', type: 'info' });
-          const translated = await translateAbstractWithGemini(abs.paragraphs, abs.keywords, { signal: controller.signal });
+          const translated = await translateAbstractWithGemini(abs.paragraphs, abs.keywords, { signal: controller.signal, neonToken:neonDocumentAccess?.token });
           if (translated.paragraphs.length !== abs.paragraphs.length) throw new Error('Jumlah paragraf terjemahan berbeda.');
           validateAbstractTranslation(
             { abstrakIndo: abs.body, keywordsIndo: keywords },
@@ -329,6 +331,7 @@ export function ArtikelGeminiView({ onBackToHome, onExportComplete, onGeneration
     setMsg({ text: 'Membaca seluruh struktur XML DOCX skripsi & memetakan footnote...', type: 'info' });
 
     try {
+      if(neonDocumentAccess)await neonDocumentAccess.verify();
       if(recoveryLocalOnly){if(!verifyRecoveryAccess)throw Error('Sesi admin cadangan diperlukan.');await verifyRecoveryAccess();}
       const parsed = await readDocx(file);
       setDoc(parsed);

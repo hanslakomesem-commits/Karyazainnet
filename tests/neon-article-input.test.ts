@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {recoveryArticleCoverRequired,resolveRecoveryArticleTitle,recoveryFileRead,extractRecoveryThesisTitle} from '../src/utils/neonArticleInput';
+import {recoveryArticleCoverRequired,resolveRecoveryArticleTitle,recoveryFileRead,extractRecoveryThesisTitle,recoverySourceFileSupported} from '../src/utils/neonArticleInput';
 import {readFileSync} from 'node:fs';
 
 test('Neon Word only does not require cover CD for HKI/FEBI; normal flow unchanged',()=>{assert.equal(recoveryArticleCoverRequired(true,true),false);assert.equal(recoveryArticleCoverRequired(false,true),true);assert.equal(recoveryArticleCoverRequired(false,false),false);});
@@ -34,4 +34,21 @@ test('valid source remains read after form validation and word-only UI matches o
  assert.match(ui,/!uploadingFile && recoveryFileRead\(rawText\)/);
  assert.match(ui,/recoveryLocalOnly&&!finalJudul/);
  assert.match(ui,/const articleCover=useMemo\(\(\)=>recoveryArticleCoverRequired/);
+});
+
+test('local recovery accepts PDF and Word while ZIP continues requiring the original Word and PDF',()=>{
+ for(const name of ['skripsi.pdf','skripsi.PDF','skripsi.docx','SKRIPSI.DOCX'])assert.equal(recoverySourceFileSupported(name),true);
+ for(const name of [undefined,'','skripsi.doc','skripsi.txt','skripsi.pdf.exe'])assert.equal(recoverySourceFileSupported(name),false);
+ const ui=readFileSync(new URL('../src/journalConverter/components/SkripsiUploader.tsx',import.meta.url),'utf8');
+ const local=readFileSync(new URL('../src/components/NeonLink7Local.tsx',import.meta.url),'utf8');
+ assert.ok(ui.includes("recoveryLocalOnly?'.pdf,.docx'"));
+ assert.ok(ui.includes("recoverySourceFileSupported(selectedFile?.name)"));
+ assert.ok(ui.includes("if(isPdf)await validateOriginalThesisPdf(file)"));
+ assert.ok(ui.includes("if (!recoveryLocalOnly && (isMobile || file.size > 2.5 * 1024 * 1024))"));
+ assert.ok(ui.includes("if(recoveryLocalOnly)throw pdfClientErr"));
+ assert.ok(ui.includes("collectPdfNoteCandidates(extractedText)"));
+ assert.ok(ui.includes("Paket lengkap memerlukan skripsi Word (.docx) asli."));
+ assert.ok(ui.includes("Wajib unggah PDF skripsi asli yang valid"));
+ assert.ok(local.includes("recoverySourceFileSupported(input.originalFile?.name)"));
+ assert.ok(local.includes("await verify()"));
 });

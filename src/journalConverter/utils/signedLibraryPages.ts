@@ -1,3 +1,4 @@
+import {snapshotUpload} from './stableUpload';
 import {PDFDocument} from 'pdf-lib';
 import type {SectionRange} from '../../pisahSkripsi/types';
 export const SIGNED_PAGE_OPTIONS=[
@@ -13,9 +14,9 @@ export const validSignedPage=(u:SignedPageUpload)=>Number.isInteger(u.page)&&Num
 export async function readSignedPage(file:File):Promise<SignedPageUpload>{
  if(!file.size)throw Error('File kosong.');
  if(/\.pdf$/i.test(file.name)){
-  const doc=await PDFDocument.load(await file.arrayBuffer());const pageCount=doc.getPageCount();
+  const stable=await snapshotUpload(file);const doc=await PDFDocument.load(await stable.arrayBuffer());const pageCount=doc.getPageCount();
   if(pageCount<1)throw Error('PDF tidak memiliki halaman.');
-  return {fileName:file.name,pdf:file,pageCount,page:pageCount===1?1:0};
+  return {fileName:file.name,pdf:stable,pageCount,page:pageCount===1?1:0};
  }
  if(!/\.(jpe?g|png|webp)$/i.test(file.name))throw Error('Gunakan PDF, JPG, JPEG, PNG, atau WebP.');
  const url=URL.createObjectURL(file);

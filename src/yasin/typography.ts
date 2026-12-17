@@ -9,6 +9,9 @@ export const memorialOptions=[
 ] as const;
 type Face={family:string;weight:number;style?:string;fallback:string;local?:string[];web?:boolean;substitute?:string};
 const faces:Record<string,Face>={
+ 'TimesNewRomanPS-BoldMT':{family:'Yasin Times Bold',weight:700,fallback:'Georgia, serif',local:['Times New Roman Bold','TimesNewRomanPS-BoldMT'],substitute:'Times New Roman'},
+ 'Lato-Black':{family:'Lato',weight:900,fallback:'Arial, sans-serif',web:true},
+ 'Humanist777BT-BlackItali':{family:'Yasin Humanist Black Italic',weight:900,style:'italic',fallback:'Arial, sans-serif',local:['Humanist 777 Black Italic BT','Humanist777BT-BlackItali'],substitute:'Lato'},
  'Lobster1.4':{family:'Lobster',weight:400,fallback:'Georgia, serif',web:true},
  'Poppins-Bold':{family:'Poppins',weight:700,fallback:'Arial, sans-serif',web:true},
  'Montserrat-Medium':{family:'Montserrat',weight:500,fallback:'Arial, sans-serif',web:true},
@@ -26,7 +29,7 @@ export function canvasFont(name:string,size:number,available?:ReadonlySet<string
  const family=f.local&&!available?.has(name)?f.substitute||f.family:f.family;
  return (f.style||'normal')+' '+f.weight+' '+size+'px "'+family+'", '+f.fallback;
 }
-const css='https://fonts.googleapis.com/css2?family=Bebas+Neue&family=Berkshire+Swash&family=Lobster&family=Montserrat:wght@500&family=Poppins:wght@400;700&display=swap';
+const css='https://fonts.googleapis.com/css2?family=Bebas+Neue&family=Berkshire+Swash&family=Lato:ital,wght@0,900;1,900&family=Lobster&family=Montserrat:wght@500&family=Poppins:wght@400;700&display=swap';
 let loading:Promise<Set<string>>|undefined;
 export function loadYasinFonts():Promise<Set<string>>{
  if(loading)return loading;
@@ -40,7 +43,7 @@ export function loadYasinFonts():Promise<Set<string>>{
   await Promise.all(Object.entries(faces).map(async([name,f])=>{
    try{
     if(f.local){
-     const face=new FontFace(f.family,f.local.map(n=>'local("'+n+'")').join(', '),{weight:String(f.weight)});
+     const face=new FontFace(f.family,f.local.map(n=>'local("'+n+'")').join(', '),{weight:String(f.weight),style:f.style||'normal'});
      await face.load();document.fonts.add(face);available.add(name);
     }else{
      const loaded=await document.fonts.load(canvasFont(name,20), 'ABCDEFGHIJKLMNOPQRSTUVWXYZ abcdefghijklmnopqrstuvwxyz 0123456789');
@@ -54,5 +57,5 @@ export function loadYasinFonts():Promise<Set<string>>{
 }
 export function missingFonts(names:string[],available:ReadonlySet<string>){return [...new Set(names)].filter(n=>!available.has(n));}
 export function hasOriginalShadow(page:number,key:string,color:number){
- return (page<=9||page>=25)&&['name','parent','event','prayer','honor'].includes(key)&&color>0xaaaaaa;
+ return (page<=9||(page>=25&&page<=31))&&['name','parent','event','prayer','honor'].includes(key)&&color>0xaaaaaa;
 }

@@ -35,3 +35,39 @@ test('master font mapping selects Lobster and Poppins Bold with correct weights'
  assert.equal(hasOriginalShadow(1,'name',0xfff100),true);
  assert.equal(hasOriginalShadow(1,'birth',0x231916),false);
 });
+
+import {PDFDocument,rgb} from 'pdf-lib';
+import {drawCoverPanels,halfOrder,layoutYasinPDF,mmToPt,printLayout} from '../src/yasin/printLayout';
+
+test('two cover modes swap whole panels without mirroring pixels',()=>{
+ assert.deepEqual(halfOrder('terjemah'),[0,1]);
+ assert.deepEqual(halfOrder('tanpa-terjemah'),[1,0]);
+ const calls:unknown[][]=[];
+ const ctx={drawImage:(...args:unknown[])=>calls.push(args)} as unknown as CanvasRenderingContext2D;
+ const source={} as CanvasImageSource;
+ drawCoverPanels(ctx,source,1000,674,1000,674,'tanpa-terjemah');
+ assert.deepEqual(calls,[[source,500,0,500,674,0,0,500,674],[source,0,0,500,674,500,0,500,674]]);
+});
+test('4-up print fits 230 x 155 mm covers at exact size on 475 x 320 mm',()=>{
+ const l=printLayout(230,155)!;
+ assert.equal(l.width,475);assert.equal(l.height,320);assert.equal(l.positions.length,4);
+ assert.equal(l.gapX,5);assert.ok(Math.abs(l.gapY-10/3)<1e-8);
+ for(const p of l.positions){assert.ok(p.x>=0&&p.y>=0&&p.x+230<=475&&p.y+155<=320);}
+ assert.equal(printLayout(238,155),null);assert.equal(printLayout(230,161),null);assert.equal(printLayout(NaN,155),null);
+});
+test('both directions export correct single-cover and four-cover PDF media sizes',async()=>{
+ const doc=await PDFDocument.create(),w=mmToPt(230),h=mmToPt(155),p=doc.addPage([w,h]);
+ p.drawRectangle({x:0,y:0,width:w/2,height:h,color:rgb(0,0,1)});
+ p.drawRectangle({x:w/2,y:0,width:w/2,height:h,color:rgb(1,0,0)});
+ const src=await doc.save();
+ for(const direction of ['terjemah','tanpa-terjemah'] as const){
+  for(const output of ['single','print4'] as const){
+   const result=await PDFDocument.load(await layoutYasinPDF(src,direction,output,230,155));
+   assert.equal(result.getPageCount(),1);
+   const size=result.getPage(0).getSize();
+   assert.ok(Math.abs(size.width-mmToPt(output==='single'?230:475))<.01);
+   assert.ok(Math.abs(size.height-mmToPt(output==='single'?155:320))<.01);
+  }
+ }
+ await assert.rejects(()=>layoutYasinPDF(src,'terjemah','print4',231,155),/Ukuran cover tidak sesuai/);
+});

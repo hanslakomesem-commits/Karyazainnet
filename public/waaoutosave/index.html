@@ -40,7 +40,14 @@ footer{border-top:1px solid var(--line);padding:20px 0 26px;color:#596f70;font-s
 @media(max-width:940px){.qr{display:none}.copy{padding-right:15px}.hero{grid-template-columns:56% 44%}.phone{width:264px}.intro{font-size:17px}ol{gap:20px}.actions{gap:16px}.download{padding:12px 20px}.wrap{width:91%}}
 @media(max-width:720px){.wrap{width:calc(100% - 42px)}header .wrap{height:67px}.brand img{width:31px;height:31px}header .brand{font-size:17px}header a{font-size:13px;gap:6px}.hero{display:block;min-height:0}.copy{padding:36px 0 32px}.eyebrow{font-size:11px;letter-spacing:1.15px}h1{font-size:clamp(39px,11vw,57px);margin:13px 0 14px}.intro{font-size:16px}.actions{display:grid;gap:13px;margin:23px 0 12px;text-align:center}.download{width:100%;min-height:57px}.meta{font-size:13px;justify-content:center;gap:7px}.meta span+span:before{padding-right:7px}.note{margin-top:19px;font-size:14px;text-align:center}.preview{height:0;display:none}main{padding:31px 0 40px}h2{font-size:25px}ol{display:block;margin:19px 0 26px}li{border:none;padding:0 0 19px}li:last-child{padding-bottom:0}li p{margin:4px 0 0 42px;font-size:14px}h3{font-size:17px}.detail{padding:2px 17px}summary{font-size:15px;min-height:57px}details p{font-size:14px;margin-right:0}footer .wrap{flex-wrap:wrap;gap:8px}}
 @media(max-width:350px){.wrap{width:calc(100% - 32px)}h1{font-size:36px}.meta{font-size:12px}}
+ .totals{margin:13px 0 0;display:flex;align-items:center;gap:8px;color:#a4f7db;font-size:15px;font-weight:650;letter-spacing:.05px;font-variant-numeric:tabular-nums}
+.totals svg{width:18px;height:18px;flex:none}
+#download-status{font-size:14px;color:#deeeeb;line-height:1.5}
+#download-status:not(:empty){margin-top:10px}
+.actions [aria-busy="true"]{opacity:.72;cursor:progress}
+@media(max-width:720px){.totals{justify-content:center;font-size:14px;margin-top:11px}#download-status{text-align:center}}
 </style>
+<noscript><style>.totals{display:none}</style></noscript>
 </head>
 <body>
 <div class="dark">
@@ -61,6 +68,11 @@ Unduh APK <span id="version">3.4</span>
 <a id="zip" class="zip" href="ZAINNET34.zip" download="ZAINNET34.zip">Unduh ZIP cadangan</a>
 </div>
 <div class="meta"><span>Android 7+</span><span id="size">93 KB</span><span>Uji coba 3 hari</span></div>
+<div class="totals" role="status" aria-live="polite" aria-atomic="true">
+<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 19h18M6 15v-4m6 4V5m6 10V8"/></svg>
+<span id="download-total">Memuat jumlah unduhan…</span>
+</div>
+<p id="download-status" role="status"></p>
 <p class="note">Sudah pakai versi lama? Pilih <b>Perbarui</b> tanpa menghapus aplikasi.</p>
 </section>
 <aside class="preview" aria-label="Pratinjau aplikasi">
@@ -92,4 +104,5 @@ Unduh APK <span id="version">3.4</span>
 </main>
 <footer><div class="wrap"><span>© ZAIN.NET · Auto Save WA</span><a href="/">Beranda ZAIN.NET ↗</a></div></footer>
 <script src="rilis.js" defer></script>
+<script src="unduhan.js" defer></script>
 </body></html>

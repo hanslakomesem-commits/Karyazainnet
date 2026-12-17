@@ -41,7 +41,7 @@ yasinMasterRouter.get('/master31',async(req,res)=>{
   // Prefer the pre-rendered print pack; retain the original archive as fallback.
   const request=(key:string)=>client.send(new GetObjectCommand({Bucket:BUCKET,Key:key}),{abortSignal:AbortSignal.timeout(120000)});
   let object;
-  try{object=await request(req.query.collection==='extra'?'ZAINNET_Yasin_Tambahan_32-52_DRAFT.zip':PRINT_KEY);}catch(error){
+  try{if(req.query.collection==='extra')object=await request('ZAINNET_Yasin_Tambahan_32-52_DRAFT.zip');else object=await request(PRINT_KEY);}catch(error){
    if(req.query.collection==='extra'){res.status(404).json({error:'Master tambahan belum tersedia.'});return;}
    const e=error as {name?:string;$metadata?:{httpStatusCode?:number}};
    if(e.name!=='NoSuchKey'&&e.$metadata?.httpStatusCode!==404)throw error;

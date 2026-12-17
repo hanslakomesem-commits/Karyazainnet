@@ -13,7 +13,7 @@ const Numbering2=lazy(()=>import('./SkripsiPaginatorFixedView').then(m=>({defaul
 const Numbering3=lazy(()=>import('./SkripsiPaginatorLink3View').then(m=>({default:m.SkripsiPaginatorLink3View})));
 const LocalPhoto=lazy(()=>import('../photoGrid/PhotoGridView').then(m=>({default:m.PhotoGridView})));
 const LocalMerge=lazy(()=>import('../gabungFile/App'));
-const LocalYasin=lazy(()=>import('../yasin/YasinCoverView'));
+const LocalYasin=lazy(()=>import('../yasin/Yasin31View'));
 const LocalLabel=lazy(()=>import('../label103/Label103View').then(m=>({default:m.Label103View})));
 const api=createNeonRecovery();
 type Account=Awaited<ReturnType<typeof api.account>>;

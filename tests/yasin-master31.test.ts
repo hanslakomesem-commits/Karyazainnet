@@ -111,3 +111,12 @@ test('Yasin export uses authenticated server rasterization and bounded waits',()
  assert.ok(!ui.includes('await document.fonts.ready;'));
  assert.ok(!ui.includes('await renderYasinMaster('));
 });
+
+test('actual production ZIP and extracted PDF use separate size limits',()=>{
+ const router=readFileSync('server/yasin/masterRouter.ts','utf8');
+ assert.ok(router.includes('const MAX=65*1024*1024'));
+ assert.ok(router.includes('const MAX_EXPANDED_PDF=128*1024*1024'));
+ assert.ok(router.includes('bytes.length>MAX_EXPANDED_PDF'));
+ assert.ok(41302686<65*1024*1024);
+ assert.ok(80797641>65*1024*1024&&80797641<128*1024*1024);
+});

@@ -8,7 +8,7 @@ const norm=(s:string)=>s.normalize('NFKC').toLowerCase().replace(/\s+/g,' ').tri
 const plain=(s:string)=>s.replace(/^\s*(?:[A-Z][.)]|\d+(?:\.\d+)*[.)]|[IVX]+[.)])\s+/i,'').trim();
 const marked=(s:string)=>/\[\^\d+\]/.test(s);
 export const methodGroups:Record<string,RegExp>={
- pendekatan:/\b(?:penelitian hukum empiris|yuridis sosiologis|yuridis empiris|pendekatan|jenis|desain|rancangan)\s+(?:penelitian|kualitatif|kuantitatif)|\b(?:kualitatif|kuantitatif|mixed methods|studi kasus|field research)\b/i,
+ pendekatan:/\b(?:pendekatan|jenis|desain|rancangan)\s+(?:penelitian|kualitatif|kuantitatif)|\b(?:penelitian hukum empiris|yuridis sosiologis|yuridis empiris|kualitatif|kuantitatif|mixed methods|studi kasus|field research)\b/i,
  lokasi:/\b(?:lokasi|tempat|waktu)\s+penelitian\b|\bpenelitian (?:dilakukan|dilaksanakan|berlangsung) di\b/i,
  informan:/\b(?:sumber data|informan|narasumber|subjek penelitian|populasi|sampel|partisipan|responden|data primer|data sekunder)\b/i,
  pengumpulan:/\b(?:teknik|prosedur|metode)\s+pengumpulan data\b|\b(?:observasi|wawancara|dokumentasi|kuesioner|angket|instrumen)\b/i,
@@ -103,10 +103,10 @@ export function recoverCoverage<T extends QualityBlock>(pool:T[],selected:T[],se
      (keep.has(a.sourceIndex)||keep.has(b.sourceIndex))){
    keep.add(a.sourceIndex);keep.add(b.sourceIndex);
   }
-  if(verseLead(a.text)&&/\\p{Script=Arabic}/u.test(b.text)&&
+  if(verseLead(a.text)&&/\p{Script=Arabic}/u.test(b.text)&&
      (keep.has(a.sourceIndex)||keep.has(b.sourceIndex)||keep.has(pool[i+2]?.sourceIndex))){
    keep.add(a.sourceIndex);keep.add(b.sourceIndex);
-   if(/^Artinya\\s*:/i.test(pool[i+2]?.text||'')&&pool[i+2].sourceIndex===b.sourceIndex+1)keep.add(pool[i+2].sourceIndex);
+   if(/^Artinya\s*:/i.test(pool[i+2]?.text||'')&&pool[i+2].sourceIndex===b.sourceIndex+1)keep.add(pool[i+2].sourceIndex);
   }
  }
  // Never reintroduce a detached uncited interview lead when its quotation

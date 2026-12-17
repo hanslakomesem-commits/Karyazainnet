@@ -19,3 +19,19 @@ test('gender replacement is reversible and handles all repeated words and case',
  assert.equal(genderText(s,true),s);
  assert.equal(genderText(male,false),male);
 });
+
+import {canvasFont,memorialOptions,missingFonts,hasOriginalShadow} from '../src/yasin/typography';
+test('memorial choices use complete cover wording',()=>{
+ const opts=new Map<string,string>(memorialOptions);
+ for(const n of ['7 hari','40 hari','1 tahun','1000 hari'])assert.equal(opts.get(n),'Mengenang '+n+' wafatnya');
+});
+test('master font mapping selects Lobster and Poppins Bold with correct weights',()=>{
+ assert.match(canvasFont('Lobster1.4',29.61),/400 29\.61px "Lobster"/);
+ assert.match(canvasFont('Poppins-Bold',9.46),/700 9\.46px "Poppins"/);
+ assert.match(canvasFont('Montserrat-Medium',10),/500 10px "Montserrat"/);
+ assert.match(canvasFont('RamadhanMubarok-Regular',25,new Set(['RamadhanMubarok-Regular'])),/"Yasin Ramadhan Mubarok"/);
+ assert.match(canvasFont('RamadhanMubarok-Regular',25,new Set()),/"Berkshire Swash"/);
+ assert.deepEqual(missingFonts(['Lobster1.4','Poppins-Bold','Lobster1.4'],new Set(['Poppins-Bold'])),['Lobster1.4']);
+ assert.equal(hasOriginalShadow(1,'name',0xfff100),true);
+ assert.equal(hasOriginalShadow(1,'birth',0x231916),false);
+});

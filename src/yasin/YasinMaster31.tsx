@@ -2,6 +2,7 @@ import React,{useEffect,useRef,useState} from 'react';
 import {database} from '../storage/client';
 import JSZip from 'jszip';
 import {PDFDocument} from 'pdf-lib';
+import {canvasFont,loadYasinFonts,missingFonts,hasOriginalShadow,memorialOptions} from './typography';
 
 type Field={k:string;b:number[];size:number;color:number;font:string;t?:string};
 type Template={page:number;fields:Field[];photo:[number,number,number,number,string]};
@@ -9,7 +10,7 @@ type Manifest={version:string;width:number;height:number;templates:Template[]};
 type Pack={manifest:Manifest;pdf:Uint8Array;thumbs:HTMLImageElement[]};
 type Values=Record<string,string>;
 const field='w-full rounded-xl border border-slate-300 bg-white p-3 text-sm';
-const defaults:Values={event:'Mengenang wafatnya',name:'',parent:'',birth:'',death:'',family:'',children:'',inlaws:'',address:''};
+const defaults:Values={event:'Mengenang 1000 hari wafatnya',name:'',parent:'',birth:'',death:'',family:'',children:'',inlaws:'',address:''};
 const labels:Values={event:'Keterangan acara',name:'Nama lengkap',parent:'Nama ayah',birth:'Tanggal lahir',death:'Tanggal wafat',family:'Nama keluarga',children:'Daftar anak (satu nama per baris)',inlaws:'Daftar menantu (satu nama per baris)',address:'Alamat (satu baris per bagian)'};
 const originalWidth=230,originalHeight=155;
 // Approximate inner contours sampled from the original supplied PDF, 20 rays per design.
@@ -36,7 +37,7 @@ async function parse(blob:Blob):Promise<Pack>{
  const thumbs=await Promise.all(m.templates.map(async t=>{const f=z.file('thumbs/'+String(t.page).padStart(2,'0')+'.jpg');if(!f)throw Error('Pratinjau tidak lengkap');return img(new Blob([await f.async('arraybuffer')],{type:'image/jpeg'}));}));
  return {manifest:m,pdf,thumbs};
 }
-function overlay(canvas:HTMLCanvasElement,pack:Pack,index:number,values:Values,female:boolean,photo:HTMLImageElement|null,zoom:number,dx:number,dy:number,w:number,h:number,background:boolean){
+function overlay(canvas:HTMLCanvasElement,pack:Pack,index:number,values:Values,female:boolean,photo:HTMLImageElement|null,zoom:number,dx:number,dy:number,w:number,h:number,background:boolean,fonts:ReadonlySet<string>){
  const {manifest:m}=pack,t=m.templates[index];canvas.width=w;canvas.height=h;const c=canvas.getContext('2d');if(!c)throw Error('Canvas tidak tersedia');
  if(background)c.drawImage(pack.thumbs[index],0,0,w,h);
  c.scale(w/m.width,h/m.height);
@@ -61,16 +62,22 @@ function overlay(canvas:HTMLCanvasElement,pack:Pack,index:number,values:Values,f
    default:text=values[f.k]||'';
   }
   text=genderText(text,female);if(!text)continue;const [x,y,x1,y1]=f.b,center=(x+x1)/2;let size=Math.min(f.size,(y1-y)*.96);
-  const face=f.font.replace(/-(Bold|Regular|Medium)$/i,'');const family='"'+face+'", '+(/lobster|corsiva|swash|mubarok|almalik/i.test(face)?'Georgia, serif':'Arial, sans-serif');
-  const font=(s:number)=> (f.font.toLowerCase().includes('bold')?'bold ':'')+s+'px '+family;
-  c.font=font(size);const max=x1-x;const measured=c.measureText(text).width;if(measured>max)size*=max/measured;c.font=font(size);
-  c.fillStyle='#'+(f.color&0xffffff).toString(16).padStart(6,'0');c.textBaseline='middle';c.textAlign=f.k==='children'?'left':f.k==='inlaws'?'right':'center';c.fillText(text,f.k==='children'?x:f.k==='inlaws'?x1:center,(y+y1)/2);
+  const font=(s:number)=>canvasFont(f.font,s,fonts);
+  c.save();c.font=font(size);const max=x1-x;const measured=c.measureText(text).width;if(measured>max)size*=max/measured;c.font=font(size);
+  c.fillStyle='#'+(f.color&0xffffff).toString(16).padStart(6,'0');c.textBaseline='alphabetic';c.textAlign=f.k==='children'?'left':f.k==='inlaws'?'right':'center';
+  const metrics=c.measureText(text),ascent=metrics.actualBoundingBoxAscent,descent=metrics.actualBoundingBoxDescent;
+  const baseline=Number.isFinite(ascent)&&Number.isFinite(descent)?(y+y1+ascent-descent)/2:(y+y1)/2+size*.30;
+  if(hasOriginalShadow(t.page,f.k,f.color)){c.shadowColor='rgba(0,0,0,.82)';c.shadowBlur=Math.max(1,size*.09*w/m.width);c.shadowOffsetX=size*.045*w/m.width;c.shadowOffsetY=size*.07*h/m.height;}
+  c.fillText(text,f.k==='children'?x:f.k==='inlaws'?x1:center,baseline);c.restore();
  }
 }
 function save(blob:Blob,name:string){const u=URL.createObjectURL(blob);const a=document.createElement('a');a.href=u;a.download=name;document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(u),60000);}
 export default function YasinMaster31({recoveryDocumentOnly=false,onExportComplete,masterToken}:{recoveryDocumentOnly?:boolean;onExportComplete?:(name:string)=>Promise<void>;masterToken?:()=>Promise<string>}={}){
  const [pack,setPack]=useState<Pack|null>(null),[index,setIndex]=useState(0),[values,setValues]=useState<Values>(defaults),[female,setFemale]=useState(false),[photo,setPhoto]=useState<HTMLImageElement|null>(null),[zoom,setZoom]=useState(1),[dx,setDx]=useState(0),[dy,setDy]=useState(0),[width,setWidth]=useState(originalWidth),[height,setHeight]=useState(originalHeight),[busy,setBusy]=useState(false),[status,setStatus]=useState(''),[loading,setLoading]=useState(true);
  const canvas=useRef<HTMLCanvasElement>(null);
+ const [fonts,setFonts]=useState<Set<string>|null>(null);
+ const [eventChoice,setEventChoice]=useState<string>('Mengenang 1000 hari wafatnya');
+ useEffect(()=>{let active=true;const timer=window.setTimeout(()=>{if(active)setFonts(prev=>prev??new Set());},20000);void loadYasinFonts().then(f=>{if(active)setFonts(f);}).catch(()=>{if(active)setFonts(new Set());}).finally(()=>clearTimeout(timer));return()=>{active=false;clearTimeout(timer);};},[]);
  const [retry,setRetry]=useState(0);
  const tokenRef=useRef(masterToken);
  tokenRef.current=masterToken;
@@ -99,16 +106,17 @@ export default function YasinMaster31({recoveryDocumentOnly=false,onExportComple
   })();
   return()=>{active=false;window.clearTimeout(timer);controller.abort();};
  },[recoveryDocumentOnly,retry]);
- useEffect(()=>{if(pack&&canvas.current)overlay(canvas.current,pack,index,values,female,photo,zoom,dx,dy,1000,674,true);},[pack,index,values,female,photo,zoom,dx,dy]);
+ useEffect(()=>{if(pack&&canvas.current&&fonts)overlay(canvas.current,pack,index,values,female,photo,zoom,dx,dy,1000,674,true,fonts);},[pack,index,values,female,photo,zoom,dx,dy,fonts]);
  async function load(file?:File){if(!file||busy)return;setBusy(true);try{const p=await parse(file);setPack(p);setIndex(0);if(recoveryDocumentOnly)setStatus('Master siap selama sesi cadangan.');else{try{await cache('readwrite',file);setStatus('Master 31 desain tersimpan di perangkat ini.');}catch{setStatus('Master siap, tetapi penyimpanan browser gagal; impor kembali bila diperlukan.');}}}catch(e){setStatus(String(e));}finally{setBusy(false);}}
  async function uploadPhoto(file?:File){if(!file||busy)return;if(!/^image\/(jpeg|png|webp)$/.test(file.type)||file.size>20*1024*1024){setStatus('Pilih JPG, PNG atau WEBP maksimal 20 MB.');return;}setBusy(true);try{setPhoto(await img(file));setZoom(1);setDx(0);setDy(0);}catch{setStatus('Foto tidak dapat dibuka.');}finally{setBusy(false);}}
  const valid=Number.isFinite(width)&&Number.isFinite(height)&&width>=50&&width<=500&&height>=50&&height<=500;
- async function exportPDF(){if(!pack||busy||!valid||!values.name.trim()||overflow.length)return;setBusy(true);try{
-  await document.fonts.ready;const out=document.createElement('canvas');overlay(out,pack,index,values,female,photo,zoom,dx,dy,Math.ceil(width*300/25.4),Math.ceil(height*300/25.4),false);
+ async function exportPDF(){if(!pack||!fonts||busy||!valid||!values.name.trim()||overflow.length||!values.event.trim())return;setBusy(true);try{
+  await document.fonts.ready;const out=document.createElement('canvas');overlay(out,pack,index,values,female,photo,zoom,dx,dy,Math.ceil(width*300/25.4),Math.ceil(height*300/25.4),false,fonts);
   const blob=await new Promise<Blob>((res,rej)=>out.toBlob(b=>b?res(b):rej(Error('Overlay gagal')),'image/png'));
   const source=await PDFDocument.load(pack.pdf),doc=await PDFDocument.create();const [master]=await doc.embedPages([source.getPage(index)]);const w=width*72/25.4,h=height*72/25.4;const page=doc.addPage([w,h]);page.drawPage(master,{x:0,y:0,width:w,height:h});const layer=await doc.embedPng(await blob.arrayBuffer());page.drawImage(layer,{x:0,y:0,width:w,height:h});const bytes=await doc.save();
   const name='Cover_Yasin_'+values.name.trim().replace(/[^\p{L}\p{N}]+/gu,'_').slice(0,80)+'.pdf';await onExportComplete?.(name);save(new Blob([new Uint8Array(bytes)],{type:'application/pdf'}),name);setStatus('PDF dibuat. Periksa ukuran, teks dan bingkai sebelum mencetak.');out.width=1;out.height=1;
  }catch(e){setStatus(String(e));}finally{setBusy(false);}}
+ const missing=pack&&fonts?missingFonts(pack.manifest.templates[index].fields.map(f=>f.font),fonts):[];
  const keys=pack?new Set(pack.manifest.templates[index].fields.map(f=>f.k)):new Set<string>();
  const limits:Record<string,number>={};for(const f of pack?.manifest.templates[index].fields||[])limits[f.k]=(limits[f.k]||0)+1;
  const overflow=['children','inlaws','address'].filter(k=>keys.has(k)&&values[k].split(/\r?\n/).length>limits[k]);
@@ -117,12 +125,13 @@ export default function YasinMaster31({recoveryDocumentOnly=false,onExportComple
  <section className="rounded-xl bg-white p-4"><p role="status" className="text-sm">{loading?'Memuat 31 desain dari Neon Storage…':status}</p>{!pack&&!loading&&<><button type="button" disabled={busy} onClick={()=>setRetry(v=>v+1)} className="mt-2 rounded-lg bg-emerald-700 px-4 py-2 text-sm font-bold text-white">Coba muat kembali</button><details className="mt-3"><summary className="cursor-pointer text-sm">Impor master ZIP (cadangan jika server tidak tersedia)</summary><label className="mt-2 block text-sm font-bold">Pilih ZIP<input type="file" accept=".zip,application/zip" disabled={busy||loading} className={field} onChange={e=>{void load(e.target.files?.[0]);e.target.value='';}}/></label></details></>}</section>
  {pack&&<><div className="grid grid-cols-3 gap-2 sm:grid-cols-6 lg:grid-cols-8">{pack.thumbs.map((im,i)=><button type="button" disabled={busy} key={i} onClick={()=>setIndex(i)} aria-pressed={index===i} className={'rounded-lg border-2 bg-white p-1 text-xs '+(index===i?'border-emerald-600':'border-transparent')}><Thumb im={im}/><span>Desain {String(i+1).padStart(2,'0')}</span></button>)}</div>
  <div className="grid gap-4 lg:grid-cols-2"><section className="space-y-3 rounded-xl bg-white p-4"><label className="block font-bold">Jenis kelamin<select className={field} value={female?'female':'male'} onChange={e=>setFemale(e.target.value==='female')}><option value="male">Laki-laki — Almarhum</option><option value="female">Perempuan — Almarhumah</option></select></label>
- {Object.entries(labels).filter(([k])=>keys.has(k)).map(([k,label])=><label key={k} className="block text-sm font-bold">{label}{['children','inlaws','address'].includes(k)?<textarea rows={k==='address'?2:5} className={field} value={values[k]} onChange={e=>setValues(v=>({...v,[k]:e.target.value}))}/>:<input className={field} value={values[k]} maxLength={160} onChange={e=>setValues(v=>({...v,[k]:e.target.value}))}/>}</label>)}
+ {keys.has('event')&&<div className="space-y-2"><label className="block text-sm font-bold">Peringatan wafat<select className={field} value={eventChoice} onChange={e=>{const v=e.target.value;setEventChoice(v);if(v!=='custom')setValues(p=>({...p,event:v}));}}>{memorialOptions.map(([label,value])=><option key={value} value={value}>{label}</option>)}<option value="custom">Lainnya / isi sendiri</option></select></label>{eventChoice==='custom'?<label className="block text-sm font-bold">Keterangan acara<input className={field} maxLength={160} value={values.event} onChange={e=>setValues(p=>({...p,event:e.target.value}))}/></label>:<p className="text-xs text-slate-600">{values.event}</p>}</div>}
+ {Object.entries(labels).filter(([k])=>k!=='event'&&keys.has(k)).map(([k,label])=><label key={k} className="block text-sm font-bold">{label}{['children','inlaws','address'].includes(k)?<textarea rows={k==='address'?2:5} className={field} value={values[k]} onChange={e=>setValues(v=>({...v,[k]:e.target.value}))}/>:<input className={field} value={values[k]} maxLength={160} onChange={e=>setValues(v=>({...v,[k]:e.target.value}))}/>}</label>)}
  <label className="block text-sm font-bold">Foto<input type="file" accept="image/jpeg,image/png,image/webp" disabled={busy} className={field} onChange={e=>{void uploadPhoto(e.target.files?.[0]);e.target.value='';}}/></label>
  {photo&&<><button className="rounded border p-2 text-sm" type="button" onClick={()=>setPhoto(null)}>Hapus foto</button>{([['Zoom',zoom,setZoom,1,3,.05],['Geser horizontal',dx,setDx,-100,100,1],['Geser vertikal',dy,setDy,-100,100,1]] as const).map(([label,v,set,min,max,step])=><label key={label} className="block text-sm">{label}<input type="range" className="block w-full" value={v} min={min} max={max} step={step} onChange={e=>set(Number(e.target.value))}/></label>)}</>}
- </section><section className="rounded-xl bg-white p-4 lg:self-start lg:sticky lg:top-3"><h2 className="font-bold">Pratinjau desain {index+1}</h2><canvas ref={canvas} className="mt-2 block w-full border"/><p className="mt-2 text-xs">Bingkai mengikuti perkiraan kontur master; font pengganti dapat digunakan bila font asli tidak tersedia. Periksa hasil sebelum cetak.</p>
+ </section><section className="rounded-xl bg-white p-4 lg:self-start lg:sticky lg:top-3"><h2 className="font-bold">Pratinjau desain {index+1}</h2><canvas ref={canvas} className="mt-2 block w-full border"/><p className="mt-2 text-xs">{!fonts?'Memuat font master…':missing.length?'Font asli belum tersedia: '+missing.join(', ')+'. Font pengganti digunakan; periksa hasil cetak.':'Font sesuai keluarga font master. Periksa hasil sebelum cetak.'}</p>
  {overflow.length>0&&<p role="alert" className="text-red-700 text-sm">Jumlah baris melebihi kapasitas: {overflow.map(k=>labels[k]+' (maks. '+limits[k]+')').join(', ')}</p>}<div className="mt-3 grid grid-cols-2 gap-2"><label className="text-sm">Lebar (mm)<input className={field} type="number" min={50} max={500} value={width} onChange={e=>setWidth(Number(e.target.value))}/></label><label className="text-sm">Tinggi (mm)<input className={field} type="number" min={50} max={500} value={height} onChange={e=>setHeight(Number(e.target.value))}/></label></div><button type="button" onClick={()=>{setWidth(originalWidth);setHeight(originalHeight);}} className="mt-2 text-sm underline">Kembalikan ukuran asli</button>
- <button type="button" disabled={busy||!valid||!values.name.trim()||overflow.length>0} onClick={()=>void exportPDF()} className="mt-3 block w-full rounded-xl bg-emerald-700 p-3 font-bold text-white disabled:opacity-40">{busy?'Memproses…':'Unduh PDF'}</button></section></div></>}
+ <button type="button" disabled={busy||!fonts||!valid||!values.name.trim()||!values.event.trim()||overflow.length>0} onClick={()=>void exportPDF()} className="mt-3 block w-full rounded-xl bg-emerald-700 p-3 font-bold text-white disabled:opacity-40">{busy?'Memproses…':'Unduh PDF'}</button></section></div></>}
  </div></main>;
 }
 function Thumb({im}:{im:HTMLImageElement}){const ref=useRef<HTMLCanvasElement>(null);useEffect(()=>{if(ref.current){ref.current.width=212;ref.current.height=143;ref.current.getContext('2d')?.drawImage(im,0,0,212,143);}},[im]);return <canvas ref={ref} className="block w-full"/>;}

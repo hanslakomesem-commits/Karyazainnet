@@ -1,6 +1,6 @@
 import React,{useEffect,useRef,useState} from 'react';
 import YasinMaster31 from './YasinMaster31';
-export default function YasinCoverView(props:{recoveryDocumentOnly?:boolean;onExportComplete?:(name:string)=>Promise<void>}={}){
+export default function YasinCoverView(props:{recoveryDocumentOnly?:boolean;onExportComplete?:(name:string)=>Promise<void>;masterToken?:()=>Promise<string>}={}){
  const [legacy,setLegacy]=useState(false);
  return <><div className="flex flex-wrap gap-2 border-b bg-white p-3 text-sm"><button type="button" aria-pressed={!legacy} onClick={()=>setLegacy(false)} className={'rounded-lg border px-3 py-2 '+(!legacy?'bg-emerald-100 font-bold':'')}>31 Desain Asli</button><button type="button" aria-pressed={legacy} onClick={()=>setLegacy(true)} className={'rounded-lg border px-3 py-2 '+(legacy?'bg-emerald-100 font-bold':'')}>Template Lama (Cadangan)</button></div>{legacy?<LegacyYasinCoverView {...props}/>:<YasinMaster31 {...props}/>}</>;
 }

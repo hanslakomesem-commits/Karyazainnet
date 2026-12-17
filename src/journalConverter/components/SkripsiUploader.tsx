@@ -6,6 +6,7 @@ import {recoveryArticleCoverRequired,resolveRecoveryArticleTitle,recoveryFileRea
 import type {ArticleOutputMode} from '../utils/outputMode';
 import {SignedLibraryPagePicker} from './SignedLibraryPagePicker';
 import {hasSignedPages,validSignedPage,type SignedPageUploads} from '../utils/signedLibraryPages';
+import {snapshotUpload} from '../utils/stableUpload';
 import { validateOriginalThesisPdf } from '../utils/thesisPdfSource';
 import { detectStudentNim } from '../../lib/studentNim';
 import React, { useState, useEffect, useMemo } from 'react';
@@ -362,7 +363,7 @@ export const SkripsiUploader: React.FC<SkripsiUploaderProps> = ({
     if(!file||pdfChecking||uploadingFile||isLoading||signedBusy)return;
     if(originalPdf)resetSignedPages();
     setOriginalPdf(null);setOriginalPdfPages(0);setPdfUploadError('');setPdfChecking(true);
-    try{const pages=await validateOriginalThesisPdf(file);setOriginalPdf(file);setOriginalPdfPages(pages);}
+    try{const stable=await snapshotUpload(file);const pages=await validateOriginalThesisPdf(stable);setOriginalPdf(stable);setOriginalPdfPages(pages);}
     catch(err:any){setPdfUploadError(err?.message||'PDF skripsi tidak dapat dibaca.');}
     finally{setPdfChecking(false);}
   };
@@ -449,9 +450,10 @@ export const SkripsiUploader: React.FC<SkripsiUploaderProps> = ({
 
   // File Upload to server or client extraction
   const handleFileChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
-    if (!file || uploadingFile || pdfChecking || isLoading || signedBusy) return;
+    const chosen = e.target.files?.[0];
+    if (!chosen || uploadingFile || pdfChecking || isLoading || signedBusy) return;
     e.target.value='';
+    let file=chosen;
     if(recoveryLocalOnly&&!/\.docx$/i.test(file.name)){setUploadError('Mode Neon lokal hanya menerima Word .docx asli.');return;}
     if(showOriginalPdf&&!/\.docx$/i.test(file.name)){setUploadError('Pilih Word skripsi asli (.docx) pada kolom Word.');return;}
     if(selectedFile){setOriginalPdf(null);setOriginalPdfPages(0);setPdfUploadError('');resetSignedPages();}
@@ -460,13 +462,15 @@ export const SkripsiUploader: React.FC<SkripsiUploaderProps> = ({
     setIsAutoExtractedName(false);
     setMetadata(prev=>({...prev,judul:'',judulEnglish:'',nama:'',nim:'',email:'',prodi:'',instansi:'',bulanTahun:''}));
 
-    setSelectedFile(file);
+    setSelectedFile(null);
     setUploadingFile(true);
     setPdfProgress(null);
     setUploadError(null);
     setUploadStageMessage('Mempersiapkan dokumen skripsi...');
 
     try {
+      file=await snapshotUpload(chosen);
+      setSelectedFile(file);
       let extractedText = '';
       let serverMetadata: any = null;
       const isPdf = file.name.toLowerCase().endsWith('.pdf') || file.type === 'application/pdf';

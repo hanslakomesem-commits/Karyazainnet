@@ -10,7 +10,7 @@ const heading=(s:string)=>/^BAB\s+(?:I{1,3}|IV|V|VI{0,3}|[1-8])\b/i.test(s)||/^(
 const table=(s:string)=>s.startsWith('[[ZAIN_TABLE]]');
 const bare=(s:string)=>s.replace(/\[\^\d+\]/g,'').trim();
 const quote=(s:string)=>/^[“"‘]/.test(s.trim());
-export const interviewLead=(s:string)=>/\b(?:mengatakan|menyatakan|menuturkan|mengungkapkan|menjelaskan|menjawab|menyebutkan|bahwasanya|sebagai berikut|berikut ini)\s*(?:bahwa(?:sanya)?)?\s*[.:：]?\s*$/i.test(bare(s))&&/\b(?:wawancara|informan|narasumber|bapak|ibu|beliau|responden|kepala cabang)\b/i.test(s);
+export const interviewLead=(s:string)=>/^(?:menurut|sebagaimana dijelaskan oleh)\s+(?:informan|narasumber|tokoh adat|pelaku tradisi)\s*[:：]\s*$/i.test(bare(s))||/\b(?:mengatakan|menyatakan|menuturkan|mengungkapkan|menjelaskan|menjawab|menyebutkan|menyampaikan|bahwasanya|sebagai berikut|berikut ini)\s*(?:bahwa(?:sanya)?)?\s*[.:：]?\s*$/i.test(bare(s))&&/\b(?:wawancara|informan|narasumber|bapak|ibu|beliau|responden|kepala cabang|tokoh adat|pelaku tradisi)\b/i.test(s);
 export const verseLead=(s:string)=>/\b(?:ayat|surah|surat|hadis|hadits|al.qur.an)\b/i.test(s)&&(/[:：]$/.test(s)||/\bayat\s+\d+$/i.test(s));
 export const brokenEnding=(s:string)=>/(?:\b(?:di|ke|dari|dan|atau|yang|dengan|untuk|terhadap|dalam|kabupaten|kecamatan|desa|data primer|jual|beli)|,)\s*$/i.test(bare(s));
 export function reconstructLayout(blocks:LayoutBlock[]){

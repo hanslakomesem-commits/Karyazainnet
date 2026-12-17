@@ -11,7 +11,7 @@ export function matchesArticleOutput(mode:ArticleOutputMode,filename:string,arti
 
 export function matchesArticleOutputs(mode:ArticleOutputMode,filenames:string[],articleCover=false,studentName?:string):boolean{
  if(mode==='word'&&articleCover)return filenames.length===2&&/^(?:Draf_)?Artikel_[^/\\]+\.docx$/i.test(filenames[0])&&/^Cover_CD_[^/\\]+\.docx$/i.test(filenames[1]);
- return filenames.length===1&&matchesArticleOutput(mode,filenames[0]);
+ return filenames.length===1&&matchesArticleOutput(mode,filenames[0],articleCover,studentName);
 }
 export type DownloadAsset={blob:Blob;filename:string};
 // Dispatch both in the same task. This cannot observe browser disk writes.

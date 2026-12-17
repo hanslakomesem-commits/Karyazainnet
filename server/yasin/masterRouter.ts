@@ -10,6 +10,8 @@ const ENDPOINT='https://br-holy-night-bivwedsq.storage.c-5.ap-southeast-1.aws.ne
 const BUCKET='zain-yasin-masters';
 const KEY='ZAINNET_Master_Yasin_31.zip';
 const MAX=65*1024*1024;
+// ZIP and extracted PDF are separate sizes: production master.pdf is 80,797,641 bytes.
+const MAX_EXPANDED_PDF=128*1024*1024;
 
 export async function authorizeMaster(req:express.Request):Promise<boolean>{
  const token=(req.get('Authorization')||'').match(/^Bearer\s+(.+)$/i)?.[1];
@@ -68,7 +70,7 @@ yasinMasterRouter.get('/master31/render/:page',async(req,res)=>{
    if(!object.ContentLength||object.ContentLength>MAX||!object.Body)throw Error('Master tidak valid.');
    const zip=await JSZip.loadAsync(await object.Body.transformToByteArray());
    const pdf=zip.file('master.pdf');if(!pdf)throw Error('PDF master tidak ditemukan.');
-   const bytes=await pdf.async('nodebuffer');if(bytes.length>MAX)throw Error('PDF terlalu besar.');
+   const bytes=await pdf.async('nodebuffer');if(bytes.length>MAX_EXPANDED_PDF)throw Error('PDF hasil ekstraksi melebihi 128 MiB.');
    cachedPDF=bytes;
   }
   dir=await mkdtemp(join(tmpdir(),'yasin-render-'));
@@ -78,8 +80,9 @@ yasinMasterRouter.get('/master31/render/:page',async(req,res)=>{
   const png=await readFile(output+'.png');
   if(png.length>20*1024*1024)throw Error('Gambar terlalu besar.');
   if(!res.destroyed)res.set({'Content-Type':'image/png','X-Content-Type-Options':'nosniff'}).send(png);
- }catch{
-  if(!res.headersSent&&!res.destroyed)res.status(503).json({error:'Render 300 DPI gagal. Silakan coba kembali.'});
+ }catch(error){
+  console.warn('[Yasin render]', {page,message:error instanceof Error?error.message.slice(0,250):'Unknown render error'});
+  if(!res.headersSent&&!res.destroyed)res.status(503).json({error:'Render 300 DPI gagal. Silakan coba kembali.',code:'YASIN_RENDER_FAILED'});
  }finally{
   client?.destroy();
   if(dir){const {rm}=await import('node:fs/promises');await rm(dir,{recursive:true,force:true}).catch(()=>{});}

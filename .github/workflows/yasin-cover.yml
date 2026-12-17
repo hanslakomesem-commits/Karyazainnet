@@ -24,3 +24,4 @@ jobs:
           node-version: '22'
       - run: npm ci --no-audit --no-fund
       - run: node --import tsx --test tests/yasin-cover.test.ts
+      - run: npm run build

@@ -133,3 +133,17 @@ test('pre-rendered V2 avoids runtime PDF rasterization for the new master',()=>{
  assert.ok(ui.includes("PDF siap — klik untuk unduh"));
  assert.ok(ui.includes("onExportComplete?.(name)"));
 });
+
+test('extra collection stays separate from original 31 and supports split fields',()=>{
+ const ui=readFileSync('src/yasin/YasinMaster31.tsx','utf8'),router=readFileSync('server/yasin/masterRouter.ts','utf8');
+ assert.ok(ui.includes('extra?32:1'));
+ assert.ok(ui.includes('extra?21:31'));
+ assert.ok(ui.includes('pack.manifest.templates[index].page'));
+ assert.ok(ui.includes('photoPolygon'));
+ for(const k of ['nameParent','parentName','birthValue','deathValue','dates','relation'])assert.ok(ui.includes("case '"+k+"'"));
+ assert.ok(router.includes("req.query.collection==='extra'"));
+ assert.ok(router.includes('ZAINNET_Yasin_Tambahan_32-52_DRAFT.zip'));
+ assert.ok(router.includes('object=await request(PRINT_KEY)'));
+ assert.match(canvasFont('TimesNewRomanPS-BoldMT',20),/700 20px "Times New Roman"/);
+ assert.match(canvasFont('Lato-Black',10),/900 10px "Lato"/);
+});

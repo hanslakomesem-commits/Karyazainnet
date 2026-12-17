@@ -34,19 +34,23 @@ export interface PisahSkripsiAppProps {
   onExportComplete?: (fileName: string) => void | Promise<void>;
   onBackToHome?: () => void;
   isStandalone?: boolean;
+  recoveryLocalOnly?: boolean;
+  recoveryLink?: 1|2|3;
 }
 
 export default function App({
   onExportComplete,
   onBackToHome,
   isStandalone = false,
+  recoveryLocalOnly = false,
+  recoveryLink = 3,
 }: PisahSkripsiAppProps = {}) {
   const [darkMode, setDarkMode] = useState(false);
   const [activeTab, setActiveTab] = useState<'splitter' | 'admin'>('splitter');
 
   // Admin authentication state (saved in localStorage for permanent login)
   const [isAdminLoggedIn, setIsAdminLoggedIn] = useState<boolean>(() => {
-    return localStorage.getItem('admin_logged_in') === 'true';
+    return !recoveryLocalOnly && localStorage.getItem('admin_logged_in') === 'true';
   });
   const [showAdminLoginModal, setShowAdminLoginModal] = useState(false);
 
@@ -118,6 +122,7 @@ export default function App({
     });
 
     try {
+      if(recoveryLocalOnly&&isWord)throw Error('Gunakan PDF skripsi asli untuk pemisahan halaman fisik.');
       let pages: PageTextInfo[] = [];
       let loadedDoc: pdfjsLib.PDFDocumentProxy | null = null;
 
@@ -150,7 +155,7 @@ export default function App({
           });
         }, () => {
           setProgress({ step: 'extracting_text', message: 'Pembacaan browser tidak merespons. Beralih ke server cadangan...', percentage: 31 });
-        });
+        }, recoveryLocalOnly);
         pages = pdfResult.pages;
         loadedDoc = pdfResult.pdfDoc;
       }
@@ -175,6 +180,7 @@ export default function App({
       const detectedSections = detectSectionsFromText(pages, detectedMeta);
       setSections(detectedSections);
 
+      if(!recoveryLocalOnly){
       // Step 3: Optional server refinement. Local parsing must not wait indefinitely.
       const refineController = new AbortController();
       const refineTimeout = setTimeout(() => refineController.abort(), 15000);
@@ -216,6 +222,7 @@ export default function App({
         console.warn('Penyempurnaan server dilewati; hasil deteksi lokal tetap tersedia:', aiErr);
       } finally {
         clearTimeout(refineTimeout);
+      }
       }
 
       setProgress({
@@ -362,10 +369,12 @@ export default function App({
         onOpenAdminLogin={() => setShowAdminLoginModal(true)}
         onBackToHome={onBackToHome}
         isStandalone={isStandalone}
+        recoveryLocalOnly={recoveryLocalOnly}
       />
 
       <main className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pt-6 space-y-6">
-        {activeTab === 'admin' ? (
+        {recoveryLocalOnly&&<div className="rounded-xl border border-emerald-200 bg-white p-3 text-sm text-slate-800"><strong>Menu 2 — Link {recoveryLink}</strong><p>Pemisah PDF internal ZAIN.NET • Admin Neon • Tanpa potongan saldo. Gunakan PDF asli; pemrosesan dokumen di perangkat.</p></div>}
+        {!recoveryLocalOnly&&activeTab === 'admin' ? (
           <AdminPanelView
             onLogoutAdmin={handleLogoutAdmin}
             onNavigateToTab={(tab) => setActiveTab(tab)}
@@ -388,6 +397,7 @@ export default function App({
             {batchFiles.length > 0 && (
               <BatchSplitterView
                 files={batchFiles}
+                recoveryLocalOnly={recoveryLocalOnly}
                 onResetBatch={handleReset}
                 onExportComplete={onExportComplete}
                 onSelectSingleFile={(file, buffer, pgText, meta, secs) => {
@@ -404,10 +414,10 @@ export default function App({
             )}
 
             {pdfBuffer && fileName?.toLowerCase().endsWith('.pdf') && (!progress||progress.step==='done') && !isReScanningOcr && (
-              <SignedPagesUpload key={sourceKey} buffer={pdfBuffer} pages={pagesText} sections={sections} metadata={metadata} onBusy={setSignedBusy}
+              <SignedPagesUpload recoveryLocalOnly={recoveryLocalOnly} key={sourceKey} buffer={pdfBuffer} pages={pagesText} sections={sections} metadata={metadata} onBusy={setSignedBusy}
                 onApplied={async (merged,nextPages,nextSections)=>{
                   const version=sourceVersion.current;
-                  const loaded=await extractPdfText(merged);
+                  const loaded=await extractPdfText(merged,undefined,undefined,recoveryLocalOnly);
                   if(version!==sourceVersion.current){if(loaded.pdfDoc)void loaded.pdfDoc.destroy().catch(()=>{});return;}
                   if(loaded.pages.length!==nextPages.length){if(loaded.pdfDoc)void loaded.pdfDoc.destroy().catch(()=>{});throw Error('Jumlah halaman hasil berbeda; PDF lama dipertahankan.');}
                   setPdfDoc(loaded.pdfDoc);setPdfBuffer(merged);setFileSize(merged.byteLength);setPagesText(nextPages);setSections(nextSections);setPdfRevision(n=>n+1);
@@ -463,14 +473,14 @@ export default function App({
       </main>
 
       {/* Admin Login Modal */}
-      <AdminLoginModal
+      {!recoveryLocalOnly&&<AdminLoginModal
         isOpen={showAdminLoginModal}
         onClose={() => setShowAdminLoginModal(false)}
         onLoginSuccess={() => {
           setIsAdminLoggedIn(true);
           setActiveTab('admin');
         }}
-      />
+      />}
 
       {/* Manual Range Modal */}
       <ManualRangeModal

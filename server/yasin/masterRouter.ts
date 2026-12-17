@@ -45,3 +45,44 @@ yasinMasterRouter.get('/master31',async(req,res)=>{
   else if(!res.destroyed)res.destroy();
  }finally{client.destroy();}
 });
+
+// Render only the trusted, fixed storage master; no client-supplied PDFs or photos.
+let printBusy=false;
+let cachedPDF:Buffer|undefined;
+yasinMasterRouter.get('/master31/render/:page',async(req,res)=>{
+ res.set('Cache-Control','private, no-store');
+ if(!await authorizeMaster(req)){res.status(403).json({error:'Akses master khusus admin terverifikasi.'});return;}
+ const page=Number(req.params.page);
+ if(!Number.isInteger(page)||page<1||page>31){res.status(400).json({error:'Nomor desain tidak valid.'});return;}
+ if(printBusy){res.status(429).json({error:'Renderer sedang digunakan. Coba kembali.'});return;}
+ const accessKeyId=process.env.YASIN_NEON_STORAGE_ACCESS_KEY_ID,secretAccessKey=process.env.YASIN_NEON_STORAGE_SECRET_ACCESS_KEY;
+ if(!accessKeyId||!secretAccessKey){res.status(503).json({error:'Storage belum dikonfigurasi.'});return;}
+ printBusy=true;
+ let dir:string|undefined;
+ let client:S3Client|undefined;
+ try{
+  const [{mkdtemp,writeFile,readFile,rm},{tmpdir},{join},{execFile},{promisify},{default:JSZip}]=await Promise.all([import('node:fs/promises'),import('node:os'),import('node:path'),import('node:child_process'),import('node:util'),import('jszip')]);
+  if(!cachedPDF){
+   client=new S3Client({endpoint:ENDPOINT,region:'ap-southeast-1',forcePathStyle:true,credentials:{accessKeyId,secretAccessKey},maxAttempts:2});
+   const object=await client.send(new GetObjectCommand({Bucket:BUCKET,Key:KEY}),{abortSignal:AbortSignal.timeout(45000)});
+   if(!object.ContentLength||object.ContentLength>MAX||!object.Body)throw Error('Master tidak valid.');
+   const zip=await JSZip.loadAsync(await object.Body.transformToByteArray());
+   const pdf=zip.file('master.pdf');if(!pdf)throw Error('PDF master tidak ditemukan.');
+   const bytes=await pdf.async('nodebuffer');if(bytes.length>MAX)throw Error('PDF terlalu besar.');
+   cachedPDF=bytes;
+  }
+  dir=await mkdtemp(join(tmpdir(),'yasin-render-'));
+  const input=join(dir,'master.pdf'),output=join(dir,'page');
+  await writeFile(input,cachedPDF);
+  await promisify(execFile)('pdftoppm',['-f',String(page),'-l',String(page),'-r','300','-png','-singlefile',input,output],{timeout:30000,maxBuffer:1024*1024});
+  const png=await readFile(output+'.png');
+  if(png.length>20*1024*1024)throw Error('Gambar terlalu besar.');
+  if(!res.destroyed)res.set({'Content-Type':'image/png','X-Content-Type-Options':'nosniff'}).send(png);
+ }catch{
+  if(!res.headersSent&&!res.destroyed)res.status(503).json({error:'Render 300 DPI gagal. Silakan coba kembali.'});
+ }finally{
+  client?.destroy();
+  if(dir){const {rm}=await import('node:fs/promises');await rm(dir,{recursive:true,force:true}).catch(()=>{});}
+  printBusy=false;
+ }
+});

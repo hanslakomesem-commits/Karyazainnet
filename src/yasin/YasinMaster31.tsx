@@ -1,4 +1,5 @@
 import React,{useEffect,useRef,useState} from 'react';
+import {database} from '../storage/client';
 import JSZip from 'jszip';
 import {PDFDocument} from 'pdf-lib';
 
@@ -67,10 +68,37 @@ function overlay(canvas:HTMLCanvasElement,pack:Pack,index:number,values:Values,f
  }
 }
 function save(blob:Blob,name:string){const u=URL.createObjectURL(blob);const a=document.createElement('a');a.href=u;a.download=name;document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(u),60000);}
-export default function YasinMaster31({recoveryDocumentOnly=false,onExportComplete}:{recoveryDocumentOnly?:boolean;onExportComplete?:(name:string)=>Promise<void>}={}){
+export default function YasinMaster31({recoveryDocumentOnly=false,onExportComplete,masterToken}:{recoveryDocumentOnly?:boolean;onExportComplete?:(name:string)=>Promise<void>;masterToken?:()=>Promise<string>}={}){
  const [pack,setPack]=useState<Pack|null>(null),[index,setIndex]=useState(0),[values,setValues]=useState<Values>(defaults),[female,setFemale]=useState(false),[photo,setPhoto]=useState<HTMLImageElement|null>(null),[zoom,setZoom]=useState(1),[dx,setDx]=useState(0),[dy,setDy]=useState(0),[width,setWidth]=useState(originalWidth),[height,setHeight]=useState(originalHeight),[busy,setBusy]=useState(false),[status,setStatus]=useState(''),[loading,setLoading]=useState(true);
  const canvas=useRef<HTMLCanvasElement>(null);
- useEffect(()=>{let active=true;(async()=>{try{if(!recoveryDocumentOnly){const b=await cache('readonly').catch(()=>undefined);if(b){const p=await parse(b);if(active){setPack(p);setStatus('Master 31 desain tersimpan di perangkat ini.');}return;}}if(active)setStatus('Impor ZIP master 31 desain sekali pada perangkat ini.');}catch(e){if(active)setStatus(String(e));}finally{if(active)setLoading(false);}})();return()=>{active=false;};},[recoveryDocumentOnly]);
+ const [retry,setRetry]=useState(0);
+ const tokenRef=useRef(masterToken);
+ tokenRef.current=masterToken;
+ useEffect(()=>{
+  let active=true;const controller=new AbortController();
+  setLoading(true);setStatus('Menghubungkan master 31 desain ke server…');
+  const timer=window.setTimeout(()=>controller.abort(),180000);
+  (async()=>{
+   try{
+    const token=recoveryDocumentOnly?await tokenRef.current?.():(await database().auth.getSession()).data.session?.access_token;
+    if(!token)throw Error('Sesi admin belum tersedia.');
+    const endpoint='https://zainnet-api.onrender.com/api/yasin/master31';
+    const response=await fetch(endpoint,{headers:{Authorization:'Bearer '+token,'X-Zain-Auth-Provider':recoveryDocumentOnly?'neon':'supabase'},cache:'no-store',redirect:'error',signal:controller.signal});
+    if(!response.ok)throw Error('Master server belum tersedia ('+response.status+').');
+    const blob=await response.blob();
+    const p=await parse(blob);
+    if(!active)return;
+    setPack(p);setIndex(0);setStatus('31 desain asli siap — tersimpan permanen di Neon Storage.');
+   }catch(e){
+    if(!active)return;
+    if(!recoveryDocumentOnly){
+     try{const b=await cache('readonly');if(b){const p=await parse(b);if(active){setPack(p);setStatus('Server belum tersedia; menggunakan master cadangan perangkat.');}return;}}catch{}
+    }
+    if(active)setStatus('Master server belum dapat dimuat. Coba lagi atau impor ZIP sebagai cadangan.');
+   }finally{window.clearTimeout(timer);if(active)setLoading(false);}
+  })();
+  return()=>{active=false;window.clearTimeout(timer);controller.abort();};
+ },[recoveryDocumentOnly,retry]);
  useEffect(()=>{if(pack&&canvas.current)overlay(canvas.current,pack,index,values,female,photo,zoom,dx,dy,1000,674,true);},[pack,index,values,female,photo,zoom,dx,dy]);
  async function load(file?:File){if(!file||busy)return;setBusy(true);try{const p=await parse(file);setPack(p);setIndex(0);if(recoveryDocumentOnly)setStatus('Master siap selama sesi cadangan.');else{try{await cache('readwrite',file);setStatus('Master 31 desain tersimpan di perangkat ini.');}catch{setStatus('Master siap, tetapi penyimpanan browser gagal; impor kembali bila diperlukan.');}}}catch(e){setStatus(String(e));}finally{setBusy(false);}}
  async function uploadPhoto(file?:File){if(!file||busy)return;if(!/^image\/(jpeg|png|webp)$/.test(file.type)||file.size>20*1024*1024){setStatus('Pilih JPG, PNG atau WEBP maksimal 20 MB.');return;}setBusy(true);try{setPhoto(await img(file));setZoom(1);setDx(0);setDy(0);}catch{setStatus('Foto tidak dapat dibuka.');}finally{setBusy(false);}}
@@ -85,8 +113,8 @@ export default function YasinMaster31({recoveryDocumentOnly=false,onExportComple
  const limits:Record<string,number>={};for(const f of pack?.manifest.templates[index].fields||[])limits[f.k]=(limits[f.k]||0)+1;
  const overflow=['children','inlaws','address'].filter(k=>keys.has(k)&&values[k].split(/\r?\n/).length>limits[k]);
  return <main className="min-h-full bg-slate-100 p-4 text-slate-900"><div className="mx-auto max-w-6xl space-y-4">
- <header className="rounded-2xl bg-emerald-950 p-5 text-white"><p className="text-xs font-bold">ZAIN.NET · MENU 12 LINK 3</p><h1 className="text-2xl font-black">Cover Yasin — 31 Desain Asli</h1><p className="text-sm">Master 230 × 155 mm · Pratinjau integrasi</p></header>
- <section className="rounded-xl bg-white p-4"><p role="status" className="text-sm">{loading?'Memuat master…':status}</p><label className="mt-2 block text-sm font-bold">Impor paket master ZIP<input type="file" accept=".zip,application/zip" disabled={busy||loading} className={field} onChange={e=>{void load(e.target.files?.[0]);e.target.value='';}}/></label></section>
+ <header className="rounded-2xl bg-emerald-950 p-5 text-white"><p className="text-xs font-bold">ZAIN.NET · MENU 12 LINK 3</p><h1 className="text-2xl font-black">Cover Yasin — 31 Desain Asli</h1><p className="text-sm">Master 230 × 155 mm · Penyimpanan terpusat</p></header>
+ <section className="rounded-xl bg-white p-4"><p role="status" className="text-sm">{loading?'Memuat 31 desain dari Neon Storage…':status}</p>{!pack&&!loading&&<><button type="button" disabled={busy} onClick={()=>setRetry(v=>v+1)} className="mt-2 rounded-lg bg-emerald-700 px-4 py-2 text-sm font-bold text-white">Coba muat kembali</button><details className="mt-3"><summary className="cursor-pointer text-sm">Impor master ZIP (cadangan jika server tidak tersedia)</summary><label className="mt-2 block text-sm font-bold">Pilih ZIP<input type="file" accept=".zip,application/zip" disabled={busy||loading} className={field} onChange={e=>{void load(e.target.files?.[0]);e.target.value='';}}/></label></details></>}</section>
  {pack&&<><div className="grid grid-cols-3 gap-2 sm:grid-cols-6 lg:grid-cols-8">{pack.thumbs.map((im,i)=><button type="button" disabled={busy} key={i} onClick={()=>setIndex(i)} aria-pressed={index===i} className={'rounded-lg border-2 bg-white p-1 text-xs '+(index===i?'border-emerald-600':'border-transparent')}><Thumb im={im}/><span>Desain {String(i+1).padStart(2,'0')}</span></button>)}</div>
  <div className="grid gap-4 lg:grid-cols-2"><section className="space-y-3 rounded-xl bg-white p-4"><label className="block font-bold">Jenis kelamin<select className={field} value={female?'female':'male'} onChange={e=>setFemale(e.target.value==='female')}><option value="male">Laki-laki — Almarhum</option><option value="female">Perempuan — Almarhumah</option></select></label>
  {Object.entries(labels).filter(([k])=>keys.has(k)).map(([k,label])=><label key={k} className="block text-sm font-bold">{label}{['children','inlaws','address'].includes(k)?<textarea rows={k==='address'?2:5} className={field} value={values[k]} onChange={e=>setValues(v=>({...v,[k]:e.target.value}))}/>:<input className={field} value={values[k]} maxLength={160} onChange={e=>setValues(v=>({...v,[k]:e.target.value}))}/>}</label>)}

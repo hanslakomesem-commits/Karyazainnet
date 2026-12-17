@@ -10,7 +10,7 @@ const heading=(s:string)=>/^BAB\s+(?:I{1,3}|IV|V|VI{0,3}|[1-8])\b/i.test(s)||/^(
 const table=(s:string)=>s.startsWith('[[ZAIN_TABLE]]');
 const bare=(s:string)=>s.replace(/\[\^\d+\]/g,'').trim();
 const quote=(s:string)=>/^[“"‘]/.test(s.trim());
-export const interviewLead=(s:string)=>/\b(?:mengatakan|menyatakan|menuturkan|mengungkapkan|menjelaskan|menjawab|menyebutkan|bahwasanya|sebagai berikut|berikut ini)\s*(?:bahwa(?:sanya)?)?\s*[.:：]?\s*$/i.test(bare(s))&&/\b(?:wawancara|informan|narasumber|bapak|ibu|beliau|responden|kepala cabang)\b/i.test(s);
+export const interviewLead=(s:string)=>/^(?:menurut|sebagaimana dijelaskan oleh)\s+(?:informan|narasumber|tokoh adat|pelaku tradisi)\s*[:：]\s*$/i.test(bare(s))||/\b(?:mengatakan|menyatakan|menuturkan|mengungkapkan|menjelaskan|menjawab|menyebutkan|menyampaikan|bahwasanya|sebagai berikut|berikut ini)\s*(?:bahwa(?:sanya)?)?\s*[.:：]?\s*$/i.test(bare(s))&&/\b(?:wawancara|informan|narasumber|bapak|ibu|beliau|responden|kepala cabang|tokoh adat|pelaku tradisi)\b/i.test(s);
 export const verseLead=(s:string)=>/\b(?:ayat|surah|surat|hadis|hadits|al.qur.an)\b/i.test(s)&&(/[:：]$/.test(s)||/\bayat\s+\d+$/i.test(s));
 export const brokenEnding=(s:string)=>/(?:\b(?:di|ke|dari|dan|atau|yang|dengan|untuk|terhadap|dalam|kabupaten|kecamatan|desa|data primer|jual|beli)|,)\s*$/i.test(bare(s));
 export function reconstructLayout(blocks:LayoutBlock[]){
@@ -62,7 +62,7 @@ export function samplePublicationMetadata(text:string,part:'header'|'footer'|'fr
 
 export function qualitativeTopic(s:string){
  const h=s.trim().replace(/^(?:[A-Z][.)]|\d+[.)])\s+/i,'');
- return h.split(/\s+/).length>=4&&h.split(/\s+/).length<=24&&!/[.!?;:]$/.test(h)&&!/\[\^\d+\]/.test(h)&&/^(?:tinjauan hukum|praktik jual beli|jual beli|pelaksanaan akad)\b/i.test(h)&&!/\b(?:merupakan|adalah|dilakukan|menunjukkan|dapat|terdapat|telah|bahwa|karena)\b/i.test(h);
+ return h.split(/\s+/).length>=4&&h.split(/\s+/).length<=30&&!/[.!?;:]$/.test(h)&&!/\[\^\d+\]/.test(h)&&/^(?:tinjauan hukum|praktik jual beli|jual beli|pelaksanaan akad|praktik sosial|makna simbolik|kedudukan tradisi|kedudukan hukum|praktik perceraian|bentuk perlindungan)\b/i.test(h)&&!/\b(?:merupakan|adalah|dilakukan|menunjukkan|dapat|terdapat|telah|bahwa|karena)\b/i.test(h);
 }
 export function noteContinuation(text:string,sizes:string[],previous:string){
  if(!previous||!sizes.length||sizes.some(s=>Number(s)>20||Number(s)<12))return null;

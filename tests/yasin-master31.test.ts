@@ -71,3 +71,24 @@ test('both directions export correct single-cover and four-cover PDF media sizes
  }
  await assert.rejects(()=>layoutYasinPDF(src,'terjemah','print4',231,155),/Ukuran cover tidak sesuai/);
 });
+
+import {PDFName,PDFDict} from 'pdf-lib';
+import {layoutOpaqueYasinPDF} from '../src/yasin/printLayout';
+test('clean print uses only a reused opaque image, never nested PDF forms',async()=>{
+ const png=Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAQAAAACCAIAAADwyuo0AAAAGUlEQVR4nGNk6WxnYGB4aD2TgYGBiQEJAAA4rQLNGF7RbgAAAABJRU5ErkJggg==','base64');
+ for(const output of ['single','print4'] as const){
+  const result=await PDFDocument.load(await layoutOpaqueYasinPDF(png,output,230,155));
+  const page=result.getPage(0),size=page.getSize();
+  assert.ok(Math.abs(size.width-mmToPt(output==='single'?230:475))<.01);
+  assert.ok(Math.abs(size.height-mmToPt(output==='single'?155:320))<.01);
+  const objects=page.node.Resources()!.lookup(PDFName.of('XObject'),PDFDict);
+  const refs=objects.entries().map(([,v])=>v);
+  assert.equal(new Set(refs.map(v=>v.toString())).size,1);
+  for(const ref of refs){
+   const stream=result.context.lookup(ref) as {dict:PDFDict};
+   assert.equal(stream.dict.get(PDFName.of('Subtype'))?.toString(),'/Image');
+   assert.equal(stream.dict.has(PDFName.of('SMask')),false);
+  }
+ }
+ await assert.rejects(()=>layoutOpaqueYasinPDF(png,'print4',240,155),/tidak muat/);
+});

@@ -33,7 +33,8 @@ function arrayBufferToBase64(buffer: ArrayBuffer): string {
 export async function extractPdfText(
   pdfBuffer: ArrayBuffer,
   onProgress?: (current: number, total: number) => void,
-  onFallback?: () => void
+  onFallback?: () => void,
+  localOnly = false
 ): Promise<{ pages: PageTextInfo[]; pdfDoc: any }> {
   let browserError: unknown = null;
 
@@ -94,8 +95,9 @@ export async function extractPdfText(
     return { pages, pdfDoc };
   } catch (error) {
     browserError = error;
-    console.warn('[ZAIN.NET Link 3] PDF.js browser gagal; mencoba Render:', error);
+    console.warn('[ZAIN.NET Link 3] PDF.js browser gagal:', error);
     try { if (loadingTask) void loadingTask.destroy().catch(() => {}); } catch { /* ignore cleanup failure */ }
+    if(localOnly)throw Error('PDF tidak dapat dibaca di perangkat: '+String((error as Error)?.message||error));
     onFallback?.();
   }
 

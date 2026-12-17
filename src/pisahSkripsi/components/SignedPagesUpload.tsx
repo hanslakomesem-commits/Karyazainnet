@@ -7,8 +7,8 @@ import type {PageTextInfo,SectionRange,ThesisMetadata} from '../types';
 
 type Choice=SignedPageKind|'ignore'|'';
 type Candidate={id:string;name:string;buffer:ArrayBuffer;sourcePage:number;isPhoto:boolean;text:string;preview:string;kind:Choice;target:number;reason:string;identity:'match'|'conflict'|'unknown';confirmed:boolean};
-type Props={buffer:ArrayBuffer;pages:PageTextInfo[];sections:SectionRange[];metadata:ThesisMetadata;onBusy:(value:boolean)=>void;onApplied:(buffer:ArrayBuffer,pages:PageTextInfo[],sections:SectionRange[])=>Promise<void>};
-export function SignedPagesUpload({buffer,pages,sections,metadata,onBusy,onApplied}:Props){
+type Props={recoveryLocalOnly?:boolean;buffer:ArrayBuffer;pages:PageTextInfo[];sections:SectionRange[];metadata:ThesisMetadata;onBusy:(value:boolean)=>void;onApplied:(buffer:ArrayBuffer,pages:PageTextInfo[],sections:SectionRange[])=>Promise<void>};
+export function SignedPagesUpload({buffer,pages,sections,metadata,onBusy,onApplied,recoveryLocalOnly=false}:Props){
  const [rows,setRows]=useState<Candidate[]>([]);
  const [scannedMain,setScannedMain]=useState<PageTextInfo[]>([]);
  const [status,setStatus]=useState('');
@@ -47,7 +47,7 @@ export function SignedPagesUpload({buffer,pages,sections,metadata,onBusy,onAppli
        const bytes=isPhoto?await convertImagesToPdfBuffer([file]):await file.arrayBuffer();
        const count=(await PDFDocument.load(bytes.slice(0))).getPageCount();
        if(!count)throw Error('Berkas tambahan kosong: '+file.name);
-       const result=await extractPdfText(bytes).catch(()=>({pages:[] as PageTextInfo[],pdfDoc:null}));
+       const result=await extractPdfText(bytes,undefined,undefined,recoveryLocalOnly).catch(()=>({pages:[] as PageTextInfo[],pdfDoc:null}));
        const byPage=new Map(result.pages.map(p=>[p.pageNumber,p.text]));
        const needOcr=Array.from({length:count},(_,i)=>i+1).filter(p=>isPhoto||detectSignedPageKinds(byPage.get(p)||'').length!==1||signedIdentity(byPage.get(p)||'',metadata)==='unknown');
        if(needOcr.length){

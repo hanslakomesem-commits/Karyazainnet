@@ -1,5 +1,5 @@
 // These routes only process local files; no paid API, wallet or production admin session.
-export const localRecoveryTools=Object.freeze(['art-6','art-7','label-103']);
+export const localRecoveryTools=Object.freeze(['art-6','art-7','label-103','split-1','split-2','split-3']);
 export function canOpenLocalRecovery(account,toolId){
  return account?.account_role==='admin'&&account.transactions_enabled===false&&localRecoveryTools.includes(toolId);
 }

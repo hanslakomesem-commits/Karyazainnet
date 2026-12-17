@@ -26,6 +26,7 @@ import { splitPdfSections } from '../lib/pdfSplitter';
 
 interface BatchSplitterViewProps {
   files: File[];
+  recoveryLocalOnly?:boolean;
   onSelectSingleFile: (
     file: File,
     buffer: ArrayBuffer,
@@ -39,6 +40,7 @@ interface BatchSplitterViewProps {
 
 export const BatchSplitterView: React.FC<BatchSplitterViewProps> = ({
   files,
+  recoveryLocalOnly=false,
   onSelectSingleFile,
   onResetBatch,
   onExportComplete,
@@ -104,6 +106,7 @@ export const BatchSplitterView: React.FC<BatchSplitterViewProps> = ({
       );
 
       try {
+        if(recoveryLocalOnly&&currentItem.fileType==='docx')throw Error('Gunakan PDF asli untuk pemisahan halaman fisik.');
         let pdfBuffer: ArrayBuffer;
         let pagesText: any[] = [];
         let pdfDocProxy: any = null;
@@ -116,7 +119,7 @@ export const BatchSplitterView: React.FC<BatchSplitterViewProps> = ({
             )
           );
           pdfBuffer = await convertImagesToPdfBuffer([currentItem.file]);
-          const extracted = await extractPdfText(pdfBuffer);
+          const extracted = await extractPdfText(pdfBuffer,undefined,undefined,recoveryLocalOnly);
           pagesText = extracted.pages;
           pdfDocProxy = extracted.pdfDoc;
         } else if (currentItem.fileType === 'docx') {
@@ -137,7 +140,7 @@ export const BatchSplitterView: React.FC<BatchSplitterViewProps> = ({
             )
           );
           pdfBuffer = await currentItem.file.arrayBuffer();
-          const extracted = await extractPdfText(pdfBuffer);
+          const extracted = await extractPdfText(pdfBuffer,undefined,undefined,recoveryLocalOnly);
           pagesText = extracted.pages;
           pdfDocProxy = extracted.pdfDoc;
         }

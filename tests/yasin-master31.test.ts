@@ -92,3 +92,22 @@ test('clean print uses only a reused opaque image, never nested PDF forms',async
  }
  await assert.rejects(()=>layoutOpaqueYasinPDF(png,'print4',240,155),/tidak muat/);
 });
+
+import {readFileSync} from 'node:fs';
+test('Yasin export uses authenticated server rasterization and bounded waits',()=>{
+ const router=readFileSync('server/yasin/masterRouter.ts','utf8');
+ const render=router.slice(router.indexOf("yasinMasterRouter.get('/master31/render/:page'"));
+ assert.ok(render.includes('await authorizeMaster(req)'));
+ assert.ok(render.includes("page<1||page>31"));
+ assert.ok(render.includes("'pdftoppm'"));
+ assert.ok(render.includes("'-r','300'"));
+ assert.ok(render.includes('timeout:30000'));
+ assert.ok(render.includes('printBusy=false'));
+ const ui=readFileSync('src/yasin/YasinMaster31.tsx','utf8');
+ assert.ok(ui.includes('/api/yasin/master31/render/'));
+ assert.ok(ui.includes('controller.abort(),105000'));
+ assert.ok(ui.includes('layoutOpaqueYasinPDF'));
+ assert.ok(ui.includes('Verifikasi unduhan terlalu lama'));
+ assert.ok(!ui.includes('await document.fonts.ready;'));
+ assert.ok(!ui.includes('await renderYasinMaster('));
+});

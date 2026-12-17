@@ -3,7 +3,9 @@ import {database} from '../storage/client';
 import JSZip from 'jszip';
 import {PDFDocument} from 'pdf-lib';
 import {drawCoverPanels,layoutOpaqueYasinPDF,printLayout,type YasinDirection,type YasinOutput} from './printLayout';
-import {renderYasinMaster} from './renderMaster';
+function withDeadline<T>(promise:Promise<T>,ms:number,message:string):Promise<T>{
+ return new Promise((resolve,reject)=>{const timer=window.setTimeout(()=>reject(Error(message)),ms);promise.then(v=>{clearTimeout(timer);resolve(v);},e=>{clearTimeout(timer);reject(e);});});
+}
 import {canvasFont,loadYasinFonts,missingFonts,hasOriginalShadow,memorialOptions} from './typography';
 
 type Field={k:string;b:number[];size:number;color:number;font:string;t?:string};
@@ -122,10 +124,24 @@ export default function YasinMaster31({recoveryDocumentOnly=false,onExportComple
  const valid=Number.isFinite(width)&&Number.isFinite(height)&&width>=50&&width<=500&&height>=50&&height<=500;
  const sheet=printLayout(width,height);
  async function exportPDF(output:YasinOutput){if(!pack||!fonts||busy||!valid||!values.name.trim()||overflow.length||!values.event.trim()||(output==='print4'&&!sheet))return;setBusy(true);try{
-  await document.fonts.ready;
+  setStatus('Memverifikasi sesi untuk cetak…');
+  const token=await withDeadline(Promise.resolve().then(async()=>recoveryDocumentOnly?await tokenRef.current?.():(await database().auth.getSession()).data.session?.access_token),20000,'Verifikasi sesi terlalu lama. Coba unduh kembali.');
+  if(!token)throw Error('Sesi admin belum tersedia.');
   // Always use an even pixel width so the panel boundary lands on an exact pixel.
   const pixelWidth=Math.ceil(width*300/25.4/2)*2,pixelHeight=Math.ceil(height*300/25.4);
-  const base=await renderYasinMaster(pack.pdf,index,pixelWidth,pixelHeight);
+  setStatus('Menyiapkan background bersih 300 DPI di server…');
+  const controller=new AbortController();
+  const timer=window.setTimeout(()=>controller.abort(),105000);
+  let base:HTMLCanvasElement;
+  try{
+   const response=await fetch('https://zainnet-api.onrender.com/api/yasin/master31/render/'+(index+1),{headers:{Authorization:'Bearer '+token,'X-Zain-Auth-Provider':recoveryDocumentOnly?'neon':'supabase'},signal:controller.signal,redirect:'error',cache:'no-store'});
+   if(!response.ok||!response.headers.get('content-type')?.startsWith('image/png'))throw Error('Render server belum tersedia ('+response.status+'). Coba unduh kembali.');
+   const image=await withDeadline(img(await response.blob()),10000,'Gambar master gagal dibuka.');
+   base=document.createElement('canvas');base.width=pixelWidth;base.height=pixelHeight;
+   const ctx=base.getContext('2d',{alpha:false});if(!ctx)throw Error('Canvas cetak tidak tersedia.');
+   ctx.fillStyle='#ffffff';ctx.fillRect(0,0,pixelWidth,pixelHeight);ctx.drawImage(image,0,0,pixelWidth,pixelHeight);
+  }finally{window.clearTimeout(timer);}
+  setStatus('Menyusun foto dan teks ke PDF…');
   const layer=document.createElement('canvas'),out=document.createElement('canvas');
   let bytes:Uint8Array;
   try{
@@ -139,8 +155,8 @@ export default function YasinMaster31({recoveryDocumentOnly=false,onExportComple
    const blob=await new Promise<Blob>((resolve,reject)=>out.toBlob(b=>b?resolve(b):reject(Error('Gagal membuat gambar cetak')),'image/png'));
    bytes=await layoutOpaqueYasinPDF(new Uint8Array(await blob.arrayBuffer()),output,width,height);
   }finally{for(const c of [base,layer,out]){c.width=1;c.height=1;}}
-  const name='Cover_Yasin_'+values.name.trim().replace(/[^\p{L}\p{N}]+/gu,'_').slice(0,80)+'_'+(direction==='terjemah'?'Terjemah':'Tanpa_Terjemah')+(output==='print4'?'_Cetak_4up_475x320mm':'_Asli')+'.pdf';await onExportComplete?.(name);save(new Blob([new Uint8Array(bytes)],{type:'application/pdf'}),name);setStatus(output==='print4'?'PDF cetak 4 cover (475 × 320 mm) berhasil dibuat. Cetak pada skala 100%.':'PDF asli dibuat. Periksa ukuran, teks dan bingkai sebelum mencetak.'); 
- }catch(e){setStatus(String(e));}finally{setBusy(false);}}
+  const name='Cover_Yasin_'+values.name.trim().replace(/[^\p{L}\p{N}]+/gu,'_').slice(0,80)+'_'+(direction==='terjemah'?'Terjemah':'Tanpa_Terjemah')+(output==='print4'?'_Cetak_4up_475x320mm':'_Asli')+'.pdf';setStatus('Memverifikasi unduhan…');await withDeadline(Promise.resolve().then(()=>onExportComplete?.(name)),20000,'Verifikasi unduhan terlalu lama. Coba kembali.');save(new Blob([new Uint8Array(bytes)],{type:'application/pdf'}),name);setStatus(output==='print4'?'PDF cetak 4 cover (475 × 320 mm) berhasil dibuat. Cetak pada skala 100%.':'PDF asli dibuat. Periksa ukuran, teks dan bingkai sebelum mencetak.'); 
+ }catch(e){setStatus('Unduhan gagal: '+String(e));}finally{setBusy(false);}}
  const missing=pack&&fonts?missingFonts(pack.manifest.templates[index].fields.map(f=>f.font),fonts):[];
  const keys=pack?new Set(pack.manifest.templates[index].fields.map(f=>f.k)):new Set<string>();
  const limits:Record<string,number>={};for(const f of pack?.manifest.templates[index].fields||[])limits[f.k]=(limits[f.k]||0)+1;
@@ -156,7 +172,7 @@ export default function YasinMaster31({recoveryDocumentOnly=false,onExportComple
  {photo&&<><button className="rounded border p-2 text-sm" type="button" onClick={()=>setPhoto(null)}>Hapus foto</button>{([['Zoom',zoom,setZoom,1,3,.05],['Geser horizontal',dx,setDx,-100,100,1],['Geser vertikal',dy,setDy,-100,100,1]] as const).map(([label,v,set,min,max,step])=><label key={label} className="block text-sm">{label}<input type="range" className="block w-full" value={v} min={min} max={max} step={step} onChange={e=>set(Number(e.target.value))}/></label>)}</>}
  </section><section className="rounded-xl bg-white p-4 lg:self-start lg:sticky lg:top-3"><h2 className="font-bold">Pratinjau desain {index+1}</h2><div className="mt-2 grid grid-cols-2 text-center text-xs font-bold text-slate-600"><span>{direction==='terjemah'?'Cover belakang':'Cover depan'}</span><span>{direction==='terjemah'?'Cover depan':'Cover belakang'}</span></div><canvas ref={canvas} className="mt-2 block w-full border"/><p className="mt-2 text-xs">{!fonts?'Memuat font master…':missing.length?'Font asli belum tersedia: '+missing.join(', ')+'. Font pengganti digunakan; periksa hasil cetak.':'Font sesuai keluarga font master. Periksa hasil sebelum cetak.'}</p>
  {overflow.length>0&&<p role="alert" className="text-red-700 text-sm">Jumlah baris melebihi kapasitas: {overflow.map(k=>labels[k]+' (maks. '+limits[k]+')').join(', ')}</p>}<div className="mt-3 grid grid-cols-2 gap-2"><label className="text-sm">Lebar (mm)<input className={field} type="number" min={50} max={500} value={width} onChange={e=>setWidth(Number(e.target.value))}/></label><label className="text-sm">Tinggi (mm)<input className={field} type="number" min={50} max={500} value={height} onChange={e=>setHeight(Number(e.target.value))}/></label></div><button type="button" onClick={()=>{setWidth(originalWidth);setHeight(originalHeight);}} className="mt-2 text-sm underline">Kembalikan ukuran asli</button>
- <div className="mt-3 space-y-2"><button type="button" disabled={busy||!fonts||!valid||!values.name.trim()||!values.event.trim()||overflow.length>0} onClick={()=>void exportPDF('single')} className="block w-full rounded-xl border-2 border-emerald-700 p-3 font-bold text-emerald-800 disabled:opacity-40">{busy?'Memproses…':'Unduh PDF Asli (1 Cover)'}</button><button type="button" disabled={busy||!fonts||!valid||!sheet||!values.name.trim()||!values.event.trim()||overflow.length>0} onClick={()=>void exportPDF('print4')} className="block w-full rounded-xl bg-emerald-700 p-3 font-bold text-white disabled:opacity-40">{busy?'Memproses…':'Unduh PDF Proses Cetak (4 Cover)'}</button><p className="text-xs text-slate-600">Lembar 475 × 320 mm landscape • 2 × 2 • ukuran tiap cover tetap {width} × {height} mm • tanpa pengecilan.</p>{!sheet&&<p role="alert" className="text-sm text-red-700">Ukuran ini tidak muat 4 cover pada lembar 475 × 320 mm. Sesuaikan ukuran atau unduh PDF asli.</p>}</div></section></div></>}
+ <div className="mt-3 space-y-2"><p role="status" aria-live="polite" className="text-sm font-medium text-slate-700">{status}</p><button type="button" disabled={busy||!fonts||!valid||!values.name.trim()||!values.event.trim()||overflow.length>0} onClick={()=>void exportPDF('single')} className="block w-full rounded-xl border-2 border-emerald-700 p-3 font-bold text-emerald-800 disabled:opacity-40">{busy?'Memproses…':'Unduh PDF Asli (1 Cover)'}</button><button type="button" disabled={busy||!fonts||!valid||!sheet||!values.name.trim()||!values.event.trim()||overflow.length>0} onClick={()=>void exportPDF('print4')} className="block w-full rounded-xl bg-emerald-700 p-3 font-bold text-white disabled:opacity-40">{busy?'Memproses…':'Unduh PDF Proses Cetak (4 Cover)'}</button><p className="text-xs text-slate-600">Lembar 475 × 320 mm landscape • 2 × 2 • ukuran tiap cover tetap {width} × {height} mm • tanpa pengecilan.</p>{!sheet&&<p role="alert" className="text-sm text-red-700">Ukuran ini tidak muat 4 cover pada lembar 475 × 320 mm. Sesuaikan ukuran atau unduh PDF asli.</p>}</div></section></div></>}
  </div></main>;
 }
 function Thumb({im,direction}:{im:HTMLImageElement;direction:YasinDirection}){const ref=useRef<HTMLCanvasElement>(null);useEffect(()=>{if(ref.current){ref.current.width=212;ref.current.height=143;const ctx=ref.current.getContext('2d');if(ctx)drawCoverPanels(ctx,im,im.naturalWidth,im.naturalHeight,212,143,direction);}},[im,direction]);return <canvas ref={ref} className="block w-full"/>;}

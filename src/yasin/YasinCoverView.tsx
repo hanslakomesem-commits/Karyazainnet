@@ -1,4 +1,9 @@
 import React,{useEffect,useRef,useState} from 'react';
+import YasinMaster31 from './YasinMaster31';
+export default function YasinCoverView(props:{recoveryDocumentOnly?:boolean;onExportComplete?:(name:string)=>Promise<void>}={}){
+ const [legacy,setLegacy]=useState(false);
+ return <><div className="flex flex-wrap gap-2 border-b bg-white p-3 text-sm"><button type="button" aria-pressed={!legacy} onClick={()=>setLegacy(false)} className={'rounded-lg border px-3 py-2 '+(!legacy?'bg-emerald-100 font-bold':'')}>31 Desain Asli</button><button type="button" aria-pressed={legacy} onClick={()=>setLegacy(true)} className={'rounded-lg border px-3 py-2 '+(legacy?'bg-emerald-100 font-bold':'')}>Template Lama (Cadangan)</button></div>{legacy?<LegacyYasinCoverView {...props}/>:<YasinMaster31 {...props}/>}</>;
+}
 import {PDFDocument} from 'pdf-lib';
 import {BookOpen,Camera,Download,Upload,Settings2} from 'lucide-react';
 import {database} from '../storage/client';
@@ -9,7 +14,7 @@ const label='block space-y-1 text-sm font-bold text-slate-700';
 async function decode(blob:Blob){const url=URL.createObjectURL(blob);try{const img=new Image();img.src=url;await img.decode();if(!img.naturalWidth||!img.naturalHeight)throw Error('Gambar tidak valid');return img;}finally{URL.revokeObjectURL(url);}}
 const asBlob=(c:HTMLCanvasElement,type:string)=>new Promise<Blob>((resolve,reject)=>c.toBlob(b=>b?.size?resolve(b):reject(Error('Gagal ekspor gambar')),type,.97));
 function save(b:Blob,name:string){const url=URL.createObjectURL(b);const a=document.createElement('a');a.href=url;a.download=name;document.body.appendChild(a);a.click();a.remove();window.setTimeout(()=>URL.revokeObjectURL(url),60000);}
-export default function YasinCoverView({recoveryDocumentOnly=false,onExportComplete}:{recoveryDocumentOnly?:boolean;onExportComplete?:(name:string)=>Promise<void>}={}){
+export function LegacyYasinCoverView({recoveryDocumentOnly=false,onExportComplete}:{recoveryDocumentOnly?:boolean;onExportComplete?:(name:string)=>Promise<void>}={}){
  const [data,setData]=useState<FixedYasinData>(fixedInitial),[master,setMaster]=useState<HTMLImageElement|null>(null),[photo,setPhoto]=useState<HTMLImageElement|null>(null),[width,setWidth]=useState(210),[loading,setLoading]=useState(true),[busy,setBusy]=useState(false),[photoBusy,setPhotoBusy]=useState(false),[msg,setMsg]=useState(''),[masterMsg,setMasterMsg]=useState(''),[photoName,setPhotoName]=useState(''),[masterStored,setMasterStored]=useState(false);
  const masterBlob=useRef<Blob|null>(null);
  const canvas=useRef<HTMLCanvasElement>(null),masterInput=useRef<HTMLInputElement>(null),photoInput=useRef<HTMLInputElement>(null),operation=useRef(false),photoSeq=useRef(0);

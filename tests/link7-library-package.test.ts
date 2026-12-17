@@ -9,8 +9,8 @@ test('library names and independent output mode',()=>{
  assert.throws(()=>libraryIdentity({...meta,nim:''}));
  assert.throws(()=>libraryIdentity({...meta,prodi:'Tidak diketahui'}));
  assert.equal(articleOutputPlan('zip-split').zip,true);
- assert.equal(matchesArticleOutputs('zip-split',['ZAINNET_Paket_Lengkap_Pisah_File_Nama.zip']),true);
- assert.equal(matchesArticleOutputs('zip-split',['ZAINNET_Paket_Lengkap_Nama.zip']),false);
+ assert.equal(matchesArticleOutputs('zip-split',['Mahasiswa Contoh.zip'],false,meta.nama),true);
+ assert.equal(matchesArticleOutputs('zip-split',['ZAINNET_Paket_Lengkap_Nama.zip'],false,meta.nama),false);
  assert.equal(sanitizePublicServiceText('Gemini Oregon / AI lokal / OpenAI API'),'layanan ZAIN.NET / layanan penyusunan / layanan ZAIN.NET layanan');
 });
 test('split physical pages, no lost pages or fabricated missing chapters',()=>{

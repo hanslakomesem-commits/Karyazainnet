@@ -82,7 +82,7 @@ export default function App({ onGenerationStarted, onArticleComplete, onDownload
   const requestDownloadAssets=async(assets:DownloadAsset[])=>{
     if(!assets.length||assets.some(a=>!a.blob.size))throw new Error('Berkas kosong.');
     const filenames=assets.map(a=>a.filename);
-    if(!outputModeRef.current||!matchesArticleOutputs(outputModeRef.current,filenames,articleCoverRef.current))throw Error('Berkas tidak sesuai pilihan hasil unduhan.');
+    if(!outputModeRef.current||!matchesArticleOutputs(outputModeRef.current,filenames,articleCoverRef.current,zipReadyAssets.current?.article.metadata.nama))throw Error('Berkas tidak sesuai pilihan hasil unduhan.');
     const revision=articleRevision.current;
     await verifyDownloadReservation();
     if(revision!==articleRevision.current)throw Error('Artikel berubah; buat ulang file terbaru.');
@@ -100,7 +100,7 @@ export default function App({ onGenerationStarted, onArticleComplete, onDownload
   };
   const completeRequestedDownload=async(filenames:string[])=>{
     if(!filenames.length||confirmBusy.current||downloadConfirmed)return;
-    if(!outputModeRef.current||!matchesArticleOutputs(outputModeRef.current,filenames,articleCoverRef.current)){setConfirmError('Berkas tidak sesuai pilihan hasil unduhan.');return;}
+    if(!outputModeRef.current||!matchesArticleOutputs(outputModeRef.current,filenames,articleCoverRef.current,zipReadyAssets.current?.article.metadata.nama)){setConfirmError('Berkas tidak sesuai pilihan hasil unduhan.');return;}
     const filename=filenames.join(' + ');
     if(requestedRevision.current!==articleRevision.current){setConfirmError('Artikel telah direvisi. Unduh file terbaru.');return;}
     confirmBusy.current=true;setConfirmingDownload(true);setConfirmError('');
@@ -489,7 +489,7 @@ export default function App({ onGenerationStarted, onArticleComplete, onDownload
 
   const retryReadyDownload=async():Promise<boolean>=>{
     const cached=readyDownload.current;
-    if(!cached||cached.revision!==articleRevision.current||(outputModeRef.current==='zip-split'&&!isAdmin)||!matchesArticleOutputs(outputModeRef.current!,cached.assets.map(a=>a.filename),articleCoverRef.current))return false;
+    if(!cached||cached.revision!==articleRevision.current||(outputModeRef.current==='zip-split'&&!isAdmin)||!matchesArticleOutputs(outputModeRef.current!,cached.assets.map(a=>a.filename),articleCoverRef.current,zipReadyAssets.current?.article.metadata.nama))return false;
     if(confirmBusy.current||wordBusy.current||zipBusy.current)return true;
     try {
       if(!downloadConfirmed)await verifyDownloadReservation();

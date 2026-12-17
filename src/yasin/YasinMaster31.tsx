@@ -11,6 +11,10 @@ const field='w-full rounded-xl border border-slate-300 bg-white p-3 text-sm';
 const defaults:Values={event:'Mengenang wafatnya',name:'',parent:'',birth:'',death:'',family:'',children:'',inlaws:'',address:''};
 const labels:Values={event:'Keterangan acara',name:'Nama lengkap',parent:'Nama ayah',birth:'Tanggal lahir',death:'Tanggal wafat',family:'Nama keluarga',children:'Daftar anak (satu nama per baris)',inlaws:'Daftar menantu (satu nama per baris)',address:'Alamat (satu baris per bagian)'};
 const originalWidth=230,originalHeight=155;
+// Approximate inner contours sampled from the original supplied PDF, 20 rays per design.
+export const frameRadii=["86776867769666585666","31022643225546896533","55555555566665555555","86766866769677686776","86776867769677686666","55555555566666555566","55555555566666555566","52255855335336595623","53354755446446585633","86676767768677786766","01241314011103030321","89889898878998989899","47567676574111342101","66667777777666666666","66667777777666666666","55555556666666665666","56666667666667777666","77777777888877766667","66667777777666666666","56675444687848088636","77777777777777888777","66666666777766666666","66666666767777776666","86776867779776686776","42134855346323453212","55555555566665555556","86776667769677686666","55555555566665555555","86766867769677676766","86766867769677676766","55555555566666555566"];
+export function framePoints(index:number,box:number[]){const [x,y,x1,y1]=box;const radii=frameRadii[index];if(!radii||radii.length!==20)throw Error('Bingkai tidak tersedia');return Array.from({length:20},(_,j)=>{const r=.70+Number(radii[j])*.05,a=j*Math.PI/10;return [(x+x1)/2+(x1-x)/2*Math.cos(a)*r,(y+y1)/2+(y1-y)/2*Math.sin(a)*r];});}
+
 async function img(blob:Blob){const u=URL.createObjectURL(blob);try{const i=new Image();i.src=u;await i.decode();return i;}finally{URL.revokeObjectURL(u);}}
 function cache(mode:'readonly'|'readwrite',blob?:Blob):Promise<Blob|undefined>{
  return new Promise((resolve,reject)=>{const req=indexedDB.open('zain-yasin31',1);req.onupgradeneeded=()=>req.result.createObjectStore('master');req.onerror=()=>reject(req.error);req.onsuccess=()=>{const db=req.result;const tx=db.transaction('master',mode),store=tx.objectStore('master'),r=blob?store.put(blob,'zip'):store.get('zip');tx.oncomplete=()=>{db.close();resolve(blob?undefined:r.result);};tx.onerror=()=>{db.close();reject(tx.error);};tx.onabort=()=>{db.close();reject(tx.error);};};});
@@ -36,10 +40,9 @@ function overlay(canvas:HTMLCanvasElement,pack:Pack,index:number,values:Values,f
  if(background)c.drawImage(pack.thumbs[index],0,0,w,h);
  c.scale(w/m.width,h/m.height);
  if(photo){
-  const [a,b,d,e,shape]=t.photo,x=a*m.width/512,y=b*m.height/512,pw=(d-a)*m.width/512,ph=(e-b)*m.height/512;
-  c.save();c.beginPath();
-  if(shape==='ellipse')c.ellipse(x+pw/2,y+ph/2,pw/2,ph/2,0,0,Math.PI*2);
-  else{const points=shape==='star'?16:24;for(let j=0;j<points;j++){const angle=-Math.PI/2+j*Math.PI*2/points,r=j%2===0?1:shape==='star'?.72:.86;const xx=x+pw/2+Math.cos(angle)*pw/2*r,yy=y+ph/2+Math.sin(angle)*ph/2*r;j?c.lineTo(xx,yy):c.moveTo(xx,yy);}c.closePath();}
+  const points=framePoints(index,t.photo.slice(0,4).map((v,j)=>Number(v)*(j%2?m.height:m.width)/512));
+  const xs=points.map(p=>p[0]),ys=points.map(p=>p[1]),x=Math.min(...xs),y=Math.min(...ys),pw=Math.max(...xs)-x,ph=Math.max(...ys)-y;
+  c.save();c.beginPath();points.forEach(([xx,yy],j)=>j?c.lineTo(xx,yy):c.moveTo(xx,yy));c.closePath();
   c.clip();const scale=Math.max(pw/photo.width,ph/photo.height)*zoom,iw=photo.width*scale,ih=photo.height*scale;
   c.drawImage(photo,x+(pw-iw)/2+dx*Math.max(0,iw-pw)/200,y+(ph-ih)/2+dy*Math.max(0,ih-ph)/200,iw,ih);c.restore();
  }
@@ -56,8 +59,8 @@ function overlay(canvas:HTMLCanvasElement,pack:Pack,index:number,values:Values,f
    case 'children':case 'inlaws':case 'address':text=(values[f.k]||'').split(/\r?\n/)[n]||'';break;
    default:text=values[f.k]||'';
   }
-  if(!text)continue;const [x,y,x1,y1]=f.b,center=(x+x1)/2;let size=Math.min(f.size,(y1-y)*.96);
-  const family=f.font.toLowerCase().includes('lobster')?'Lobster, Georgia, serif':f.font.toLowerCase().includes('poppins')?'Poppins, Arial, sans-serif':'Arial, sans-serif';
+  text=genderText(text,female);if(!text)continue;const [x,y,x1,y1]=f.b,center=(x+x1)/2;let size=Math.min(f.size,(y1-y)*.96);
+  const face=f.font.replace(/-(Bold|Regular|Medium)$/i,'');const family='"'+face+'", '+(/lobster|corsiva|swash|mubarok|almalik/i.test(face)?'Georgia, serif':'Arial, sans-serif');
   const font=(s:number)=> (f.font.toLowerCase().includes('bold')?'bold ':'')+s+'px '+family;
   c.font=font(size);const max=x1-x;const measured=c.measureText(text).width;if(measured>max)size*=max/measured;c.font=font(size);
   c.fillStyle='#'+(f.color&0xffffff).toString(16).padStart(6,'0');c.textBaseline='middle';c.textAlign=f.k==='children'?'left':f.k==='inlaws'?'right':'center';c.fillText(text,f.k==='children'?x:f.k==='inlaws'?x1:center,(y+y1)/2);
@@ -72,13 +75,15 @@ export default function YasinMaster31({recoveryDocumentOnly=false,onExportComple
  async function load(file?:File){if(!file||busy)return;setBusy(true);try{const p=await parse(file);setPack(p);setIndex(0);if(recoveryDocumentOnly)setStatus('Master siap selama sesi cadangan.');else{try{await cache('readwrite',file);setStatus('Master 31 desain tersimpan di perangkat ini.');}catch{setStatus('Master siap, tetapi penyimpanan browser gagal; impor kembali bila diperlukan.');}}}catch(e){setStatus(String(e));}finally{setBusy(false);}}
  async function uploadPhoto(file?:File){if(!file||busy)return;if(!/^image\/(jpeg|png|webp)$/.test(file.type)||file.size>20*1024*1024){setStatus('Pilih JPG, PNG atau WEBP maksimal 20 MB.');return;}setBusy(true);try{setPhoto(await img(file));setZoom(1);setDx(0);setDy(0);}catch{setStatus('Foto tidak dapat dibuka.');}finally{setBusy(false);}}
  const valid=Number.isFinite(width)&&Number.isFinite(height)&&width>=50&&width<=500&&height>=50&&height<=500;
- async function exportPDF(){if(!pack||busy||!valid||!values.name.trim())return;setBusy(true);try{
+ async function exportPDF(){if(!pack||busy||!valid||!values.name.trim()||overflow.length)return;setBusy(true);try{
   await document.fonts.ready;const out=document.createElement('canvas');overlay(out,pack,index,values,female,photo,zoom,dx,dy,Math.ceil(width*300/25.4),Math.ceil(height*300/25.4),false);
   const blob=await new Promise<Blob>((res,rej)=>out.toBlob(b=>b?res(b):rej(Error('Overlay gagal')),'image/png'));
   const source=await PDFDocument.load(pack.pdf),doc=await PDFDocument.create();const [master]=await doc.embedPages([source.getPage(index)]);const w=width*72/25.4,h=height*72/25.4;const page=doc.addPage([w,h]);page.drawPage(master,{x:0,y:0,width:w,height:h});const layer=await doc.embedPng(await blob.arrayBuffer());page.drawImage(layer,{x:0,y:0,width:w,height:h});const bytes=await doc.save();
   const name='Cover_Yasin_'+values.name.trim().replace(/[^\p{L}\p{N}]+/gu,'_').slice(0,80)+'.pdf';await onExportComplete?.(name);save(new Blob([new Uint8Array(bytes)],{type:'application/pdf'}),name);setStatus('PDF dibuat. Periksa ukuran, teks dan bingkai sebelum mencetak.');out.width=1;out.height=1;
  }catch(e){setStatus(String(e));}finally{setBusy(false);}}
  const keys=pack?new Set(pack.manifest.templates[index].fields.map(f=>f.k)):new Set<string>();
+ const limits:Record<string,number>={};for(const f of pack?.manifest.templates[index].fields||[])limits[f.k]=(limits[f.k]||0)+1;
+ const overflow=['children','inlaws','address'].filter(k=>keys.has(k)&&values[k].split(/\r?\n/).length>limits[k]);
  return <main className="min-h-full bg-slate-100 p-4 text-slate-900"><div className="mx-auto max-w-6xl space-y-4">
  <header className="rounded-2xl bg-emerald-950 p-5 text-white"><p className="text-xs font-bold">ZAIN.NET · MENU 12 LINK 3</p><h1 className="text-2xl font-black">Cover Yasin — 31 Desain Asli</h1><p className="text-sm">Master 230 × 155 mm · Pratinjau integrasi</p></header>
  <section className="rounded-xl bg-white p-4"><p role="status" className="text-sm">{loading?'Memuat master…':status}</p><label className="mt-2 block text-sm font-bold">Impor paket master ZIP<input type="file" accept=".zip,application/zip" disabled={busy||loading} className={field} onChange={e=>{void load(e.target.files?.[0]);e.target.value='';}}/></label></section>
@@ -87,9 +92,9 @@ export default function YasinMaster31({recoveryDocumentOnly=false,onExportComple
  {Object.entries(labels).filter(([k])=>keys.has(k)).map(([k,label])=><label key={k} className="block text-sm font-bold">{label}{['children','inlaws','address'].includes(k)?<textarea rows={k==='address'?2:5} className={field} value={values[k]} onChange={e=>setValues(v=>({...v,[k]:e.target.value}))}/>:<input className={field} value={values[k]} maxLength={160} onChange={e=>setValues(v=>({...v,[k]:e.target.value}))}/>}</label>)}
  <label className="block text-sm font-bold">Foto<input type="file" accept="image/jpeg,image/png,image/webp" disabled={busy} className={field} onChange={e=>{void uploadPhoto(e.target.files?.[0]);e.target.value='';}}/></label>
  {photo&&<><button className="rounded border p-2 text-sm" type="button" onClick={()=>setPhoto(null)}>Hapus foto</button>{([['Zoom',zoom,setZoom,1,3,.05],['Geser horizontal',dx,setDx,-100,100,1],['Geser vertikal',dy,setDy,-100,100,1]] as const).map(([label,v,set,min,max,step])=><label key={label} className="block text-sm">{label}<input type="range" className="block w-full" value={v} min={min} max={max} step={step} onChange={e=>set(Number(e.target.value))}/></label>)}</>}
- </section><section className="rounded-xl bg-white p-4 lg:self-start lg:sticky lg:top-3"><h2 className="font-bold">Pratinjau desain {index+1}</h2><canvas ref={canvas} className="mt-2 block w-full border"/><p className="mt-2 text-xs">Font dan bentuk bingkai masih perlu pemeriksaan visual sebelum produksi.</p>
- <div className="mt-3 grid grid-cols-2 gap-2"><label className="text-sm">Lebar (mm)<input className={field} type="number" min={50} max={500} value={width} onChange={e=>setWidth(Number(e.target.value))}/></label><label className="text-sm">Tinggi (mm)<input className={field} type="number" min={50} max={500} value={height} onChange={e=>setHeight(Number(e.target.value))}/></label></div><button type="button" onClick={()=>{setWidth(originalWidth);setHeight(originalHeight);}} className="mt-2 text-sm underline">Kembalikan ukuran asli</button>
- <button type="button" disabled={busy||!valid||!values.name.trim()} onClick={()=>void exportPDF()} className="mt-3 block w-full rounded-xl bg-emerald-700 p-3 font-bold text-white disabled:opacity-40">{busy?'Memproses…':'Unduh PDF'}</button></section></div></>}
+ </section><section className="rounded-xl bg-white p-4 lg:self-start lg:sticky lg:top-3"><h2 className="font-bold">Pratinjau desain {index+1}</h2><canvas ref={canvas} className="mt-2 block w-full border"/><p className="mt-2 text-xs">Bingkai mengikuti perkiraan kontur master; font pengganti dapat digunakan bila font asli tidak tersedia. Periksa hasil sebelum cetak.</p>
+ {overflow.length>0&&<p role="alert" className="text-red-700 text-sm">Jumlah baris melebihi kapasitas: {overflow.map(k=>labels[k]+' (maks. '+limits[k]+')').join(', ')}</p>}<div className="mt-3 grid grid-cols-2 gap-2"><label className="text-sm">Lebar (mm)<input className={field} type="number" min={50} max={500} value={width} onChange={e=>setWidth(Number(e.target.value))}/></label><label className="text-sm">Tinggi (mm)<input className={field} type="number" min={50} max={500} value={height} onChange={e=>setHeight(Number(e.target.value))}/></label></div><button type="button" onClick={()=>{setWidth(originalWidth);setHeight(originalHeight);}} className="mt-2 text-sm underline">Kembalikan ukuran asli</button>
+ <button type="button" disabled={busy||!valid||!values.name.trim()||overflow.length>0} onClick={()=>void exportPDF()} className="mt-3 block w-full rounded-xl bg-emerald-700 p-3 font-bold text-white disabled:opacity-40">{busy?'Memproses…':'Unduh PDF'}</button></section></div></>}
  </div></main>;
 }
 function Thumb({im}:{im:HTMLImageElement}){const ref=useRef<HTMLCanvasElement>(null);useEffect(()=>{if(ref.current){ref.current.width=212;ref.current.height=143;ref.current.getContext('2d')?.drawImage(im,0,0,212,143);}},[im]);return <canvas ref={ref} className="block w-full"/>;}

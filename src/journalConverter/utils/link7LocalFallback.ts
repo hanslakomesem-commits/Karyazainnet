@@ -1,6 +1,6 @@
 import {articleIntegrityWarnings,cleanInstitution} from './documentReconstruction';
-import {applyAcademicV14} from './academicV14';
-import {compactAbstract,correctAcademicSpelling,journalCompatibility} from './academicQuality';
+import {applyAcademicV14,narrativeObjectives,formatProgramName} from './academicV14';
+import {compactAbstract,correctAcademicSpelling,journalCompatibility,isThesisSubheading} from './academicQuality';
 import {syncArticleReferences,assertSelectionDoesNotWorsenReferences} from './referenceSync';
 import {planOrLocal,isEntitlementFailure,type PlanningCandidate,type GeminiSelection} from './geminiPlan';
 import {nextMeasuredBudgetScale,recoverLocalAbstract} from '../../lib/articleFallbackGuards';
@@ -135,14 +135,22 @@ export async function buildLink7LocalFallback(input:SkripsiInput,options:{simple
     return ranges ? [[key,ranges]] : [];
    }));
   }
-  if(options.academicQuality&&!options.simpleExtractive){
+  if(options.academicQuality){
    const edits:string[]=[];
    for(const k of ['pendahuluan','metode','hasil','pembahasan','kesimpulan'] as const){
     a[k]=a[k].split(/\n\s*\n/).map(block=>{const corrected=correctAcademicSpelling(block,!!nativeItalics?.[block.replace(/\[\^\d+\]/g,'')]?.length);edits.push(...corrected.edits);return corrected.text;}).join('\n\n');
    }
    a.qualityEdits=[...new Set(edits)];
   }
-  if(options.academicQuality&&!options.simpleExtractive){warnings.push(...applyAcademicV14(a));}
+  if(options.academicQuality&&options.simpleExtractive){
+   // Source selection has already been verified. Only safe presentation edits:
+   // preserve cited paragraphs, original italic ranges and native tables.
+   a.metadata.prodi=formatProgramName(a.metadata.prodi||'');
+   const narrative=narrativeObjectives(a.pendahuluan,a.sourceItalicRanges,a.abstract.abstrakIndo);
+   a.pendahuluan=narrative.text;
+   if(narrative.changed)warnings.push('Daftar tujuan penelitian dirapikan menjadi narasi berdasarkan sumber asli.');
+   for(const k of ['pendahuluan','metode'] as const)a[k]=a[k].split(/\\n\\s*\\n/).filter(s=>a.sourceItalicRanges?.[s.replace(/\\[\\^\\d+\\]/g,'')]?.length||!isThesisSubheading(s,k)).join('\\n\\n');
+  }else if(options.academicQuality){warnings.push(...applyAcademicV14(a));}
   const synced=syncArticleReferences(a,a.sourceBibliography||a.daftarPustaka);
   a.daftarPustaka=synced.references;
   a.selectedModel=engine;a.translationEngine=translationEngine;

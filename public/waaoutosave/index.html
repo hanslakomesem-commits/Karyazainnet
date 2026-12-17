@@ -52,21 +52,39 @@ footer{border-top:1px solid var(--line);padding:20px 0 26px;color:#596f70;font-s
 .protect-link span{flex:1}
 .protect-link small{display:block;font-size:14px;font-weight:400;color:#e4efed;margin-top:2px}
 .protect-link svg:last-child{width:18px}
-.protect-help{margin:0 0 27px;background:#fffcf5;border:1px solid #e6d7b3;border-radius:20px;display:grid;grid-template-columns:1fr minmax(260px,33%);gap:30px;padding:30px;align-items:center}
+.protect-help{margin:0 0 27px;background:#fffcf5;border:1px solid #e6d7b3;border-radius:20px;padding:28px}
 .protect-help:target{box-shadow:0 0 0 3px #e8b65066}
-.protect-help h2{font-size:clamp(21px,2.3vw,25px);letter-spacing:-.7px;text-wrap:balance}
-.protect-help p{color:#394e50;line-height:1.55;font-size:15px;margin-top:11px}
+.protect-help h2{font-size:clamp(21px,2.3vw,26px);letter-spacing:-.7px;text-wrap:balance}
+.protect-help p{color:#394e50;line-height:1.5;font-size:15px;margin-top:9px}
 .protect-help strong{color:var(--ink)}
-.protect-help .google-help{display:inline-block;margin-top:13px;font-size:14px}
-.protect-contact{border-left:1px solid #e6d7b3;padding-left:27px}
-.protect-contact p{margin:0 0 14px;font-size:14px}
-.protect-contact small{display:block;color:#4c5a5c;font-size:13px;line-height:1.5;margin-top:10px}
+.protect-help .google-help{display:inline-block;font-size:14px}
+.guide-pair{display:grid;grid-template-columns:1fr 1fr;gap:16px;margin:21px 0 18px}
+.guide-step{display:grid;grid-template-columns:1fr minmax(106px,32%);gap:15px;align-items:center;padding:19px;background:white;border:1px solid #e9e3d5;border-radius:16px}
+.guide-step h3,.protect-contact h3{font-size:18px;gap:9px}
+.protect-help h3 b{width:27px;height:27px;font-size:14px}
+.guide-image{display:block;background:#f0f6f4;border-radius:11px;overflow:hidden;text-decoration:none;border:1px solid #cadae0;font-size:13px;text-align:center;cursor:zoom-in}
+.guide-image:hover{border-color:#00856d}
+.guide-image img{display:block;width:100%;height:auto;aspect-ratio:686/1000;object-fit:cover;object-position:50% 50%}
+.guide-image.active-example img{object-position:50% 10%}
+.guide-image span{display:flex;justify-content:center;align-items:center;gap:5px;padding:7px 0}
+.guide-image svg{width:15px;height:15px}
+.protect-contact{display:grid;grid-template-columns:1fr 255px;gap:24px;align-items:center;padding:19px 0 0;border-top:1px solid #e6d7b3}
+.protect-contact small{display:block;color:#4c5a5c;font-size:13px;line-height:1.5;margin-top:7px;text-align:center}
 .contact-admin{background:#006856;color:white;display:flex;align-items:center;justify-content:center;min-height:50px;text-decoration:none;border-radius:12px;font-size:15px;gap:8px;padding:11px 12px;text-align:center}
 .contact-admin:hover{background:#004f43}
 .contact-admin svg{height:20px;width:20px;flex:none}
-@media(max-width:940px){.protect-help{padding:22px;gap:20px}.protect-contact{padding-left:19px}.protect-link{padding:12px;gap:10px}}
-@media(max-width:720px){.protect-help{display:block;padding:20px;margin-bottom:22px}.protect-contact{padding:18px 0 0;margin-top:17px;border-left:0;border-top:1px solid #e6d7b3}.protect-help p,.protect-link{font-size:14px}.protect-link{max-width:none;margin:16px auto 0}.protect-link small{font-size:13px}.protect-link svg{width:19px}.note{margin-top:14px}.protect-contact small{text-align:center}}
-@media(max-width:355px){.protect-link svg:first-child{display:none}.protect-help{padding:17px}}
+#guide-viewer{padding:0;border:none;border-radius:18px;background:white;max-width:94vw;max-height:95vh;color:var(--ink);overflow:auto}
+#guide-viewer:not([open]){display:none}
+#guide-viewer::backdrop{background:#00161bd9}
+#guide-viewer img{display:block;margin:auto;width:100%;height:auto;max-height:calc(93vh - 62px);max-height:calc(93dvh - 62px);object-fit:contain}
+#guide-viewer form{display:flex;align-items:center;justify-content:space-between;gap:16px;padding:8px 12px 8px 16px;background:#edf5f3;font-size:14px;font-weight:650}
+#guide-viewer button{background:#006856;color:white;border:none;border-radius:10px;min-height:44px;padding:0 15px;font:inherit;cursor:pointer}
+#guide-viewer button:focus-visible{outline:3px solid #ecab42;outline-offset:2px}
+@media(min-width:721px){#guide-viewer{width:min(490px,94vw)}}
+@media(max-width:1010px){.guide-pair{grid-template-columns:1fr}.guide-step{grid-template-columns:1fr 105px}.protect-help{padding:22px}.protect-link{padding:12px;gap:10px}}
+@media(max-width:720px){.protect-help{padding:17px;margin:0 0 22px}.protect-contact{display:block;padding-top:16px}.protect-help p,.protect-link{font-size:14px}.protect-link{max-width:none;margin:16px auto 0}.protect-link small{font-size:13px}.protect-link svg{width:19px}.note{margin-top:14px}.guide-pair{gap:12px;margin:16px 0}.guide-step{gap:13px;padding:14px;grid-template-columns:1fr min(27vw,111px)}.guide-step h3,.protect-contact h3{font-size:16px;gap:7px}.protect-help h3 b{width:23px;height:23px;font-size:13px}.guide-image span{font-size:12px;gap:3px}.contact-admin{margin-top:12px}#guide-viewer{width:94vw}}
+@media(max-width:410px){.guide-step{padding:14px 0;background:none;border:none;border-top:1px solid #e6d7b3;border-radius:0}.guide-pair{gap:0;margin-bottom:0}}
+@media(max-width:355px){.protect-link svg:first-child{display:none}.protect-help{padding:14px}.guide-step{gap:9px}.guide-image svg{display:none}}
 </style>
 <noscript><style>.totals{display:none}</style></noscript>
 </head>
@@ -96,7 +114,7 @@ Unduh APK <span id="version">3.4</span>
 <p id="download-status" role="status"></p>
 <a class="protect-link" href="#play-protect">
 <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true"><path d="M12 2 3.5 5.5v6c0 5.1 4.2 8.8 8.5 10.5 4.3-1.7 8.5-5.4 8.5-10.5v-6Z"/><path d="M12 7v5m0 4v.1"/></svg>
-<span>Diblokir Google Play Protect?<small>Ketuk Oke, lalu lihat panduan di sini.</small></span>
+<span>Diblokir Google Play Protect?<small>Ketuk Oke, lalu lihat tutorial bergambar.</small></span>
 <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 4v16m-6-6 6 6 6-6"/></svg>
 </a>
 <p class="note">Sudah pakai versi lama? Pilih <b>Perbarui</b> tanpa menghapus aplikasi.</p>
@@ -111,23 +129,45 @@ Unduh APK <span id="version">3.4</span>
 <h2 id="pasang">Cara pasang</h2>
 <ol>
 <li><h3><b>1</b> Unduh berkas</h3><p>Ketuk <strong>Unduh APK</strong> di HP Android. ZIP cadangan hanya untuk unduhan yang gagal. Ekstrak ZIP untuk mendapatkan APK yang sama.</p></li>
-<li><h3><b>2</b> Buka APK</h3><p>Buka folder Unduhan, pilih berkas ZAINNET, lalu ketuk <strong>Instal</strong> atau <strong>Perbarui</strong>. Jika muncul blokir, <a href="#play-protect">lihat panduan Play Protect</a>.</p></li>
+<li><h3><b>2</b> Buka APK</h3><p>Buka folder Unduhan, pilih berkas ZAINNET, lalu ketuk <strong>Instal</strong> atau <strong>Perbarui</strong>. Jika muncul blokir, <a href="#play-protect">lihat tutorial bergambar</a>.</p></li>
 <li><h3><b>3</b> Mulai simpan kontak</h3><p>Masuk dengan nomor WhatsApp Anda. Pilih sumber nomor dan tujuan kontak, buka WhatsApp, lalu ketuk <strong>Mulai</strong>.</p></li>
 </ol>
 <section class="protect-help" id="play-protect" aria-labelledby="protect-title" tabindex="-1">
-<div>
 <h2 id="protect-title">Diblokir Google Play&nbsp;Protect?</h2>
-<p>Jika muncul pesan <strong>“Aplikasi diblokir untuk melindungi perangkat Anda”</strong>, ketuk <strong>Oke</strong> dan hentikan pemasangan. Biarkan Play Protect tetap aktif.</p>
-<p>Auto Save WA memakai Aksesibilitas untuk membaca layar dan mengetuk tombol saat Anda memulai sesi simpan kontak. Google dapat memblokir pemasangan aplikasi dari web yang menggunakan akses ini.</p>
-<p><strong>Tidak perlu mengunduh ulang.</strong> ZIP berisi APK yang sama. Tunggu informasi dari admin sebelum mencoba lagi.</p>
-<a class="google-help" href="https://support.google.com/googleplay/answer/2812853?hl=id" target="_blank" rel="noopener noreferrer">Panduan resmi Google <span aria-hidden="true">↗</span></a>
+<p>Google dapat memblokir APK dari web yang memakai Aksesibilitas, termasuk Auto Save WA. <a class="google-help" href="https://support.google.com/googleplay/answer/2812853?hl=id" target="_blank" rel="noopener noreferrer">Panduan resmi Google <span aria-hidden="true">↗</span></a></p>
+<div class="guide-pair">
+<div class="guide-step">
+<div>
+<h3><b>1</b> Ketuk Oke</h3>
+<p>Jika muncul pesan <strong>“Aplikasi diblokir untuk melindungi perangkat Anda”</strong>, hentikan pemasangan.</p>
+<p>ZIP berisi APK yang sama. Tidak perlu unduh ulang.</p>
+</div>
+<a class="guide-image" href="peringatan-instalasi.webp" target="_blank" rel="noopener" data-label="Peringatan pemasangan" aria-label="Perbesar gambar peringatan pemasangan Auto Save WA dengan tombol Oke">
+<img src="peringatan-instalasi.webp" width="686" height="1536" alt="peringatan pemasangan Auto Save WA dengan tombol Oke">
+<span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="10" cy="10" r="7"/><path d="m15.5 15.5 5.5 5.5M7 10h6m-3-3v6"/></svg>Perbesar</span></a>
+</div>
+<div class="guide-step">
+<div>
+<h3><b>2</b> Cek perlindungan</h3>
+<p>Biarkan Play Protect tetap aktif. Pilih <strong>Batal</strong> jika diminta menjeda pemindaian.</p>
+<p>Jika pemindaian mati, aktifkan kembali seperti pada gambar.</p>
+</div>
+<a class="guide-image active-example" href="perlindungan-aktif.webp" target="_blank" rel="noopener" data-label="Pemindaian aktif" aria-label="Perbesar gambar setelan Play Protect dengan pemindaian aktif">
+<img src="perlindungan-aktif.webp" width="686" height="1536" alt="setelan Play Protect dengan pemindaian aktif">
+<span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="10" cy="10" r="7"/><path d="m15.5 15.5 5.5 5.5M7 10h6m-3-3v6"/></svg>Perbesar</span></a>
+</div>
 </div>
 <div class="protect-contact">
-<p>Sebutkan <strong>tipe HP</strong> dan <strong>versi Android</strong> jika Anda mengetahuinya. Jangan kirim PIN, OTP, atau kata sandi.</p>
+<div>
+<h3><b>3</b> Hubungi admin ZAIN.NET</h3>
+<p>Sebutkan tipe HP dan versi Android jika tahu. Jangan kirim PIN, OTP, atau kata sandi.</p>
+</div>
+<div>
 <a class="contact-admin" href="https://wa.me/6285231176597?text=Halo%20Admin%20ZAIN.NET%2C%20Google%20Play%20Protect%20memblokir%20pemasangan%20Auto%20Save%20WA%20di%20HP%20saya.%20Mohon%20bantuannya.%0A%0ATipe%20HP%20saya%20%E2%80%A6%0AVersi%20Android%20saya%20%E2%80%A6" target="_blank" rel="noopener noreferrer">
 <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linejoin="round" stroke-linecap="round" stroke-width="1.9" aria-hidden="true"><path d="M21 11.5A9 9 0 0 1 7.9 19.6L3 21l1.4-4.6A9 9 0 1 1 21 11.5Z"/><path d="M8 10h8m-8 4h5"/></svg>
 WhatsApp Admin</a>
-<small>0852 3117 6597 · Periksa pesan di WhatsApp sebelum mengetuk Kirim.</small>
+<small>0852 3117 6597 · Periksa draf sebelum mengirim.</small>
+</div>
 </div>
 </section>
 <section class="detail" aria-label="Bantuan">
@@ -145,6 +185,33 @@ WhatsApp Admin</a>
 </section>
 </main>
 <footer><div class="wrap"><span>© ZAIN.NET · Auto Save WA</span><a href="/">Beranda ZAIN.NET ↗</a></div></footer>
+<dialog id="guide-viewer" aria-labelledby="viewer-title">
+<form method="dialog"><span id="viewer-title"></span><button type="submit" autofocus>Tutup</button></form>
+<img src="peringatan-instalasi.webp" alt="" width="686" height="1536">
+</dialog>
+<script>
+(function(){
+  const viewer=document.getElementById('guide-viewer');
+  if(typeof viewer.showModal!=='function')return;
+  const photo=viewer.querySelector('img');
+  for(const link of document.querySelectorAll('.guide-image')){
+    link.setAttribute('aria-haspopup','dialog');
+    link.addEventListener('click',function(e){
+      if(e.button!==0||e.metaKey||e.ctrlKey||e.shiftKey||e.altKey)return;
+      e.preventDefault();
+      photo.src=link.href;
+      photo.alt=link.querySelector('img').alt;
+      document.getElementById('viewer-title').textContent=link.dataset.label;
+      viewer.showModal();
+    });
+  }
+  viewer.addEventListener('click',function(e){
+    if(e.target!==viewer)return;
+    const box=viewer.getBoundingClientRect();
+    if(e.clientX<box.left||e.clientX>box.right||e.clientY<box.top||e.clientY>box.bottom)viewer.close();
+  });
+})();
+</script>
 <script src="rilis.js" defer></script>
 <script src="unduhan.js" defer></script>
 </body></html>

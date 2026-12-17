@@ -2,7 +2,8 @@ import React,{useEffect,useRef,useState} from 'react';
 import {database} from '../storage/client';
 import JSZip from 'jszip';
 import {PDFDocument} from 'pdf-lib';
-import {drawCoverPanels,layoutYasinPDF,printLayout,type YasinDirection,type YasinOutput} from './printLayout';
+import {drawCoverPanels,layoutOpaqueYasinPDF,printLayout,type YasinDirection,type YasinOutput} from './printLayout';
+import {renderYasinMaster} from './renderMaster';
 import {canvasFont,loadYasinFonts,missingFonts,hasOriginalShadow,memorialOptions} from './typography';
 
 type Field={k:string;b:number[];size:number;color:number;font:string;t?:string};
@@ -121,10 +122,24 @@ export default function YasinMaster31({recoveryDocumentOnly=false,onExportComple
  const valid=Number.isFinite(width)&&Number.isFinite(height)&&width>=50&&width<=500&&height>=50&&height<=500;
  const sheet=printLayout(width,height);
  async function exportPDF(output:YasinOutput){if(!pack||!fonts||busy||!valid||!values.name.trim()||overflow.length||!values.event.trim()||(output==='print4'&&!sheet))return;setBusy(true);try{
-  await document.fonts.ready;const out=document.createElement('canvas');overlay(out,pack,index,values,female,photo,zoom,dx,dy,Math.ceil(width*300/25.4),Math.ceil(height*300/25.4),false,fonts);
-  const blob=await new Promise<Blob>((res,rej)=>out.toBlob(b=>b?res(b):rej(Error('Overlay gagal')),'image/png'));
-  const source=await PDFDocument.load(pack.pdf),doc=await PDFDocument.create();const [master]=await doc.embedPages([source.getPage(index)]);const w=width*72/25.4,h=height*72/25.4;const page=doc.addPage([w,h]);page.drawPage(master,{x:0,y:0,width:w,height:h});const layer=await doc.embedPng(await blob.arrayBuffer());page.drawImage(layer,{x:0,y:0,width:w,height:h});const bytes=await layoutYasinPDF(await doc.save(),direction,output,width,height);
-  const name='Cover_Yasin_'+values.name.trim().replace(/[^\p{L}\p{N}]+/gu,'_').slice(0,80)+'_'+(direction==='terjemah'?'Terjemah':'Tanpa_Terjemah')+(output==='print4'?'_Cetak_4up_475x320mm':'_Asli')+'.pdf';await onExportComplete?.(name);save(new Blob([new Uint8Array(bytes)],{type:'application/pdf'}),name);setStatus(output==='print4'?'PDF cetak 4 cover (475 × 320 mm) berhasil dibuat. Cetak pada skala 100%.':'PDF asli dibuat. Periksa ukuran, teks dan bingkai sebelum mencetak.');out.width=1;out.height=1;
+  await document.fonts.ready;
+  // Always use an even pixel width so the panel boundary lands on an exact pixel.
+  const pixelWidth=Math.ceil(width*300/25.4/2)*2,pixelHeight=Math.ceil(height*300/25.4);
+  const base=await renderYasinMaster(pack.pdf,index,pixelWidth,pixelHeight);
+  const layer=document.createElement('canvas'),out=document.createElement('canvas');
+  let bytes:Uint8Array;
+  try{
+   overlay(layer,pack,index,values,female,photo,zoom,dx,dy,pixelWidth,pixelHeight,false,fonts);
+   const baseCtx=base.getContext('2d');if(!baseCtx)throw Error('Canvas master tidak tersedia.');
+   baseCtx.drawImage(layer,0,0);
+   out.width=pixelWidth;out.height=pixelHeight;
+   const ctx=out.getContext('2d',{alpha:false});if(!ctx)throw Error('Canvas hasil tidak tersedia.');
+   ctx.fillStyle='#ffffff';ctx.fillRect(0,0,pixelWidth,pixelHeight);
+   drawCoverPanels(ctx,base,pixelWidth,pixelHeight,pixelWidth,pixelHeight,direction);
+   const blob=await new Promise<Blob>((resolve,reject)=>out.toBlob(b=>b?resolve(b):reject(Error('Gagal membuat gambar cetak')),'image/png'));
+   bytes=await layoutOpaqueYasinPDF(new Uint8Array(await blob.arrayBuffer()),output,width,height);
+  }finally{for(const c of [base,layer,out]){c.width=1;c.height=1;}}
+  const name='Cover_Yasin_'+values.name.trim().replace(/[^\p{L}\p{N}]+/gu,'_').slice(0,80)+'_'+(direction==='terjemah'?'Terjemah':'Tanpa_Terjemah')+(output==='print4'?'_Cetak_4up_475x320mm':'_Asli')+'.pdf';await onExportComplete?.(name);save(new Blob([new Uint8Array(bytes)],{type:'application/pdf'}),name);setStatus(output==='print4'?'PDF cetak 4 cover (475 × 320 mm) berhasil dibuat. Cetak pada skala 100%.':'PDF asli dibuat. Periksa ukuran, teks dan bingkai sebelum mencetak.'); 
  }catch(e){setStatus(String(e));}finally{setBusy(false);}}
  const missing=pack&&fonts?missingFonts(pack.manifest.templates[index].fields.map(f=>f.font),fonts):[];
  const keys=pack?new Set(pack.manifest.templates[index].fields.map(f=>f.k)):new Set<string>();

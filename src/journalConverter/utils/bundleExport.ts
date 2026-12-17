@@ -1,4 +1,5 @@
 import JSZip from 'jszip';
+import {studentArchiveName} from './outputMode';
 import type { JournalArticle } from '../types/journal';
 import { buildJournalDocx } from './docxExport';
 import { buildCoverCdDocx } from './coverCdExport';
@@ -178,8 +179,7 @@ export async function buildFiveFileBundle(
   if (!thesis.pdf) throw new Error('PDF skripsi asli wajib diunggah sebelum membuat ZIP.');
   await verifyWordFile(thesis.word);
   const layoutWarnings: string[] = [];
-  const student = String(article.metadata?.nama || '').replace(/[\\/:*?"<>|\x00-\x1F]/g, '')
-    .replace(/\s+/g, ' ').trim().slice(0, 80);
+  const student = studentArchiveName(article.metadata?.nama || '');
   if (!student || student.toLowerCase() === 'mahasiswa peneliti') {
     throw new Error('Isi nama mahasiswa asli sebelum membuat ZIP.');
   }
@@ -216,12 +216,13 @@ export async function buildFiveFileBundle(
   onProgress?.('Mengemas 5 file ke ZIP...');
 
   const zip = new JSZip();
-  const cd = prepared?.includeLibrary ? zip.folder('CD')! : zip;
+  const root = prepared?.includeLibrary ? zip.folder(student)! : zip;
+  const cd = prepared?.includeLibrary ? root.folder('CD')! : root;
   const folder = cd.folder(student);
   if (!folder) throw new Error('Gagal membuat folder nama mahasiswa.');
   folder.file(`Skripsi_${fileName}.docx`, thesisWord);
   folder.file(`Skripsi_${fileName}.pdf`, thesisPdf);
-  const articlePrefix=prepared?.draftArticle?'Draf_Artikel':'Artikel';
+  const articlePrefix=prepared?.includeLibrary||prepared?.draftArticle?'Draf_Artikel':'Artikel';
   folder.file(`${articlePrefix}_${fileName}.docx`, articleWord);
   folder.file(`${articlePrefix}_${fileName}.pdf`, articlePdf);
   cd.file(`Cover_CD_${fileName}.docx`, coverWord);
@@ -231,7 +232,7 @@ export async function buildFiveFileBundle(
     onProgress?.('Menyiapkan folder PERPUS dari PDF skripsi yang sama...');
     const {appendPreparedLibraryPackage}=await import('./libraryPackage');
     if(!libraryPlan)throw Error('Pemetaan halaman PERPUS belum tersedia.');
-    const library=await appendPreparedLibraryPackage(zip,thesisPdf,libraryPlan,onProgress);
+    const library=await appendPreparedLibraryPackage(root,thesisPdf,libraryPlan,onProgress);
     if(Object.values(zip.files).filter(entry=>!entry.dir).length!==5+library.count)throw Error('Isi paket CD dan PERPUS tidak lengkap.');
     layoutWarnings.push(...library.warnings);
   }
@@ -244,5 +245,5 @@ export async function buildFiveFileBundle(
     );
     if(blob.size<1000)throw Error('ZIP gagal terbentuk atau kosong.');
   }catch(error){throw Object.assign(new Error('Pengemasan ZIP gagal: '+String((error as Error)?.message||error)),{zipPacking:true});}
-  return { blob, filename: `ZAINNET_Paket_Lengkap_${prepared?.includeLibrary?'Pisah_File_':''}${prepared?.draftArticle?'Draf_':''}${fileName}.zip`, layoutWarnings, autoFixedCount };
+  return { blob, filename: prepared?.includeLibrary ? `${student}.zip` : `ZAINNET_Paket_Lengkap_${prepared?.draftArticle?'Draf_':''}${fileName}.zip`, layoutWarnings, autoFixedCount };
 }

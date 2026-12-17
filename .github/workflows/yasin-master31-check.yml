@@ -1,0 +1,21 @@
+name: Yasin 31 template integration
+on:
+  pull_request:
+    paths:
+      - 'src/yasin/**'
+      - 'tests/yasin-master31.test.ts'
+      - '.github/workflows/yasin-master31-check.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  test-and-build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: npm ci --no-audit --no-fund
+      - run: node --import tsx --test tests/yasin-master31.test.ts
+      - run: npm run build

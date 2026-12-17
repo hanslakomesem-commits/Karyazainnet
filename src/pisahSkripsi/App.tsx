@@ -383,6 +383,7 @@ export default function App({
           <>
             {/* Upload Zone */}
             <FileUpload
+              recoveryLocalOnly={recoveryLocalOnly}
               onFileSelect={handleFileSelect}
               onBatchSelect={handleBatchSelect}
               onSampleSelect={handleSampleSelect}

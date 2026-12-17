@@ -39,3 +39,16 @@ export async function layoutYasinPDF(single:Uint8Array,direction:YasinDirection,
  }
  return doc.save();
 }
+
+// Use a single opaque, high-resolution image of the finalized cover. Reusing
+// the same PDF image object avoids nested transparent forms and duplicate data.
+export async function layoutOpaqueYasinPDF(png:Uint8Array,output:YasinOutput,width:number,height:number):Promise<Uint8Array>{
+ if(!Number.isFinite(width)||!Number.isFinite(height)||width<=0||height<=0)throw Error('Ukuran cover tidak valid.');
+ const layout=output==='print4'?printLayout(width,height):null;
+ if(output==='print4'&&!layout)throw Error('Empat cover tidak muat di lembar 475 × 320 mm.');
+ const doc=await PDFDocument.create(),w=mmToPt(width),h=mmToPt(height);
+ const page=doc.addPage(layout?[mmToPt(layout.width),mmToPt(layout.height)]:[w,h]);
+ const image=await doc.embedPng(png);
+ for(const p of layout?layout.positions:[{x:0,y:0}])page.drawImage(image,{x:mmToPt(p.x),y:mmToPt(p.y),width:w,height:h});
+ return doc.save();
+}

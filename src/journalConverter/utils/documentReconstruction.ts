@@ -62,7 +62,7 @@ export function samplePublicationMetadata(text:string,part:'header'|'footer'|'fr
 
 export function qualitativeTopic(s:string){
  const h=s.trim().replace(/^(?:[A-Z][.)]|\d+[.)])\s+/i,'');
- return h.split(/\s+/).length>=4&&h.split(/\s+/).length<=24&&!/[.!?;:]$/.test(h)&&!/\[\^\d+\]/.test(h)&&/^(?:tinjauan hukum|praktik jual beli|jual beli|pelaksanaan akad)\b/i.test(h)&&!/\b(?:merupakan|adalah|dilakukan|menunjukkan|dapat|terdapat|telah|bahwa|karena)\b/i.test(h);
+ return h.split(/\s+/).length>=4&&h.split(/\s+/).length<=30&&!/[.!?;:]$/.test(h)&&!/\[\^\d+\]/.test(h)&&/^(?:tinjauan hukum|praktik jual beli|jual beli|pelaksanaan akad|praktik sosial|makna simbolik|kedudukan tradisi|kedudukan hukum|praktik perceraian|bentuk perlindungan)\b/i.test(h)&&!/\b(?:merupakan|adalah|dilakukan|menunjukkan|dapat|terdapat|telah|bahwa|karena)\b/i.test(h);
 }
 export function noteContinuation(text:string,sizes:string[],previous:string){
  if(!previous||!sizes.length||sizes.some(s=>Number(s)>20||Number(s)<12))return null;

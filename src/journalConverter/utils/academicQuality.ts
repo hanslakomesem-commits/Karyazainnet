@@ -8,7 +8,7 @@ const norm=(s:string)=>s.normalize('NFKC').toLowerCase().replace(/\s+/g,' ').tri
 const plain=(s:string)=>s.replace(/^\s*(?:[A-Z][.)]|\d+(?:\.\d+)*[.)]|[IVX]+[.)])\s+/i,'').trim();
 const marked=(s:string)=>/\[\^\d+\]/.test(s);
 export const methodGroups:Record<string,RegExp>={
- pendekatan:/\b(?:pendekatan|jenis|desain|rancangan)\s+(?:penelitian|kualitatif|kuantitatif)|\b(?:kualitatif|kuantitatif|mixed methods|studi kasus|field research)\b/i,
+ pendekatan:/\b(?:penelitian hukum empiris|yuridis sosiologis|yuridis empiris|pendekatan|jenis|desain|rancangan)\s+(?:penelitian|kualitatif|kuantitatif)|\b(?:kualitatif|kuantitatif|mixed methods|studi kasus|field research)\b/i,
  lokasi:/\b(?:lokasi|tempat|waktu)\s+penelitian\b|\bpenelitian (?:dilakukan|dilaksanakan|berlangsung) di\b/i,
  informan:/\b(?:sumber data|informan|narasumber|subjek penelitian|populasi|sampel|partisipan|responden|data primer|data sekunder)\b/i,
  pengumpulan:/\b(?:teknik|prosedur|metode)\s+pengumpulan data\b|\b(?:observasi|wawancara|dokumentasi|kuesioner|angket|instrumen)\b/i,
@@ -32,7 +32,7 @@ export function isThesisSubheading(s:string,section:string){
  if(section==='metode'&&removableArticleHeading(s,section))return true;
  const h=plain(s).replace(/[:.]$/,'');
  return section==='pendahuluan'&&/^(?:konteks penelitian|latar belakang(?: masalah)?|rumusan masalah|fokus penelitian|tujuan penelitian|manfaat penelitian|kegunaan penelitian)$/i.test(h)||
- section==='metode'&&/^(?:kehadiran peneliti|jenis dan pendekatan penelitian|pendekatan dan jenis penelitian|lokasi penelitian|sumber data|(?:teknik|prosedur) pengumpulan data|sumber data primer|sumber data sekunder|teknik analisis data|pengecekan keabsahan data|keabsahan data|triangulasi(?: metode| sumber| teknik| waktu)?)$/i.test(h);
+ section==='metode'&&/^(?:kehadiran peneliti|jenis dan pendekatan penelitian|pendekatan dan jenis penelitian|lokasi penelitian|sumber data|(?:teknik|prosedur) pengumpulan data|sumber data primer|sumber data sekunder|teknik analisis data|pengecekan keabsahan data|pengecekan keabsahan temuan|keabsahan data|tahap[- ]tahap penelitian|triangulasi(?: metode| sumber| teknik| waktu)?)$/i.test(h);
 }
 export const dependent=(s:string)=>/^(?:hal (?:tersebut|ini)|temuan (?:tersebut|ini)|hasil (?:tersebut|ini)|pernyataan (?:tersebut|ini))\b.{0,100}\b(?:sejalan|sesuai|selaras|mendukung|bertentangan|berbeda|konsisten)/i.test(s);
 export const theory=(s:string)=>marked(s)||/\b(?:menurut|teori|penelitian terdahulu|penelitian sebelumnya|literatur|konsep)\b/i.test(s);
@@ -94,12 +94,34 @@ export function recoverCoverage<T extends QualityBlock>(pool:T[],selected:T[],se
  if(section==='pembahasan')for(let i=1;i<pool.length;i++)if(keep.has(pool[i].sourceIndex)&&dependent(pool[i].text)){
  for(let j=i-1;j>=Math.max(0,i-4);j--){const prev=pool[j];if(topicHeading(prev.text)||prev.chapter!==pool[i].chapter)break;if(eligible(prev)&&!dependent(prev.text)&&theory(prev.text)){keep.add(prev.sourceIndex);break;}}
  }
- // Preserve short source evidence adjacent to a selected lead-in.
- for(let i=0;i<pool.length-1;i++)if(keep.has(pool[i].sourceIndex)&&pool[i+1].chapter===pool[i].chapter){
-  if(interviewLead(pool[i].text)&&/^[“"‘]/.test(pool[i+1].text))keep.add(pool[i+1].sourceIndex);
-  if(verseLead(pool[i].text)&&/\p{Script=Arabic}/u.test(pool[i+1].text)){keep.add(pool[i+1].sourceIndex);if(/^Artinya\s*:/i.test(pool[i+2]?.text||''))keep.add(pool[i+2].sourceIndex);}
+ // Preserve complete original evidence in both directions. An isolated
+ // quote must recover its own lead, not a different informant's lead.
+ for(let i=0;i<pool.length-1;i++){
+  const a=pool[i],b=pool[i+1];
+  if(a.chapter!==b.chapter||b.sourceIndex!==a.sourceIndex+1)continue;
+  if(interviewLead(a.text)&&/^[“"‘]/.test(b.text)&&
+     (keep.has(a.sourceIndex)||keep.has(b.sourceIndex))){
+   keep.add(a.sourceIndex);keep.add(b.sourceIndex);
+  }
+  if(verseLead(a.text)&&/\\p{Script=Arabic}/u.test(b.text)&&
+     (keep.has(a.sourceIndex)||keep.has(b.sourceIndex)||keep.has(pool[i+2]?.sourceIndex))){
+   keep.add(a.sourceIndex);keep.add(b.sourceIndex);
+   if(/^Artinya\\s*:/i.test(pool[i+2]?.text||'')&&pool[i+2].sourceIndex===b.sourceIndex+1)keep.add(pool[i+2].sourceIndex);
+  }
+ }
+ // Never reintroduce a detached uncited interview lead when its quotation
+ // is absent. Cited passages are retained for manual review.
+ for(let i=0;i<pool.length;i++){
+  const b=pool[i],next=pool[i+1];
+  if(keep.has(b.sourceIndex)&&interviewLead(b.text)&&!marked(b.text)&&!isSourceTable(b.text)&&
+     (!next||next.sourceIndex!==b.sourceIndex+1||!keep.has(next.sourceIndex)||!/^[“"‘]/.test(next.text)))keep.delete(b.sourceIndex);
  }
  if(section==='pembahasan')for(const pattern of [/\b(?:KHES|Kompilasi Hukum Ekonomi Syariah|pasal\s+\d+)\b/i,/\b(?:rukun|syarat)\s+(?:akad|jual beli)\b/i,/\b(?:gharar|tadlis|khiyar)\b/i,/\b(?:kerelaan|an.taradhin|keadilan|keterbukaan)\b/i])pick(prose.filter(b=>pattern.test(b.text)));
+ // Keep the original focus heading when its own evidence has been recovered.
+ if(section==='hasil'||section==='pembahasan')for(let i=0;i<pool.length;i++)if(topicHeading(pool[i].text)){
+  let end=i+1;while(end<pool.length&&!topicHeading(pool[end].text))end++;
+  if(pool.slice(i+1,end).some(b=>keep.has(b.sourceIndex)&&eligible(b)))keep.add(pool[i].sourceIndex);
+ }
  return pool.filter((b,i)=>keep.has(b.sourceIndex)&&!isThesisSubheading(b.text,section)&&(!topicHeading(b.text)||pool.slice(i+1).some((n,j,rest)=>keep.has(n.sourceIndex)&&eligible(n)&&!rest.slice(0,j).some(x=>topicHeading(x.text)))));
 }
 const roles=[/\b(?:latar belakang|dilatarbelakangi|motivated|background|importance|penting)\b/i,/\b(?:bertujuan|tujuan|aims?|objective|purpose)\b/i,/\b(?:metode|method|approach|pendekatan|qualitative|quantitative|kualitatif|kuantitatif|data collection|pengumpulan data)\b/i,/\b(?:hasil penelitian|temuan|results?|findings?|showed|menunjukkan)\b/i,/\b(?:kesimpulan|conclusion|thus|therefore|dengan demikian|oleh karena itu)\b/i];

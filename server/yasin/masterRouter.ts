@@ -9,6 +9,7 @@ export const yasinMasterRouter=express.Router();
 const ENDPOINT='https://br-holy-night-bivwedsq.storage.c-5.ap-southeast-1.aws.neon.tech';
 const BUCKET='zain-yasin-masters';
 const KEY='ZAINNET_Master_Yasin_31.zip';
+const PRINT_KEY='ZAINNET_Master_Yasin_31_Cetak_V2.zip';
 const MAX=65*1024*1024;
 // ZIP and extracted PDF are separate sizes: production master.pdf is 80,797,641 bytes.
 const MAX_EXPANDED_PDF=128*1024*1024;
@@ -37,7 +38,14 @@ yasinMasterRouter.get('/master31',async(req,res)=>{
  if(!accessKeyId||!secretAccessKey){res.status(503).json({error:'Penyimpanan master belum dikonfigurasi.'});return;}
  const client=new S3Client({endpoint:ENDPOINT,region:'ap-southeast-1',forcePathStyle:true,credentials:{accessKeyId,secretAccessKey},maxAttempts:2});
  try{
-  const object=await client.send(new GetObjectCommand({Bucket:BUCKET,Key:KEY}),{abortSignal:AbortSignal.timeout(120000)});
+  // Prefer the pre-rendered print pack; retain the original archive as fallback.
+  const request=(key:string)=>client.send(new GetObjectCommand({Bucket:BUCKET,Key:key}),{abortSignal:AbortSignal.timeout(120000)});
+  let object;
+  try{object=await request(PRINT_KEY);}catch(error){
+   const e=error as {name?:string;$metadata?:{httpStatusCode?:number}};
+   if(e.name!=='NoSuchKey'&&e.$metadata?.httpStatusCode!==404)throw error;
+   object=await request(KEY);
+  }
   const size=object.ContentLength;
   if(!size||size>MAX||!(object.Body instanceof Readable)){if(object.Body instanceof Readable)object.Body.destroy();res.status(502).json({error:'Master tidak valid.'});return;}
   res.set({'Content-Type':'application/zip','Content-Length':String(size),'X-Content-Type-Options':'nosniff'});

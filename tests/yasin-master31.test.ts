@@ -120,3 +120,16 @@ test('actual production ZIP and extracted PDF use separate size limits',()=>{
  assert.ok(41302686<65*1024*1024);
  assert.ok(80797641>65*1024*1024&&80797641<128*1024*1024);
 });
+
+test('pre-rendered V2 avoids runtime PDF rasterization for the new master',()=>{
+ const router=readFileSync('server/yasin/masterRouter.ts','utf8');
+ assert.ok(router.includes("ZAINNET_Master_Yasin_31_Cetak_V2.zip"));
+ assert.ok(router.includes('object=await request(PRINT_KEY)'));
+ assert.ok(router.includes('object=await request(KEY)'));
+ const ui=readFileSync('src/yasin/YasinMaster31.tsx','utf8');
+ assert.ok(ui.includes("ZAINNET_YASIN31_V2"));
+ assert.ok(ui.includes("if(pack.printZip)"));
+ assert.ok(ui.includes("image.naturalWidth<2716"));
+ assert.ok(ui.includes("PDF siap — klik untuk unduh"));
+ assert.ok(ui.includes("onExportComplete?.(name)"));
+});

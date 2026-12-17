@@ -149,7 +149,7 @@ export async function buildLink7LocalFallback(input:SkripsiInput,options:{simple
    const narrative=narrativeObjectives(a.pendahuluan,a.sourceItalicRanges,a.abstract.abstrakIndo);
    a.pendahuluan=narrative.text;
    if(narrative.changed)warnings.push('Daftar tujuan penelitian dirapikan menjadi narasi berdasarkan sumber asli.');
-   for(const k of ['pendahuluan','metode'] as const)a[k]=a[k].split(/\\n\\s*\\n/).filter(s=>a.sourceItalicRanges?.[s.replace(/\\[\\^\\d+\\]/g,'')]?.length||!isThesisSubheading(s,k)).join('\\n\\n');
+   for(const k of ['pendahuluan','metode'] as const)a[k]=a[k].split(/\n\s*\n/).filter(s=>a.sourceItalicRanges?.[s.replace(/\[\^\d+\]/g,'')]?.length||!isThesisSubheading(s,k)).join('\n\n');
   }else if(options.academicQuality){warnings.push(...applyAcademicV14(a));}
   const synced=syncArticleReferences(a,a.sourceBibliography||a.daftarPustaka);
   a.daftarPustaka=synced.references;

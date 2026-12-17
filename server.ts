@@ -65,6 +65,7 @@ import { expandPostTo7000Words } from './src/utils/agcDeepArticleGenerator.ts';
 // @ts-ignore
 import { hardCoverRouter } from './server/hardcover/router.mjs';
 import { journal7Router } from './server/journal7/router.ts';
+import { yasinMasterRouter } from './server/yasin/masterRouter';
 import { translateOffline } from './server/journal7/offlineTranslation';
 import { pisahSkripsiRouter } from './server/pisahSkripsi/router.ts';
 import { plagiarismV2Router } from './server/plagiarismV2/router.ts';
@@ -475,6 +476,7 @@ app.use('/hardcover', express.static(path.join(process.cwd(), 'public', 'hardcov
 app.use(hardCoverRouter);
 
 // Menu No 1 Link 7: Generator Artikel Jurnal Ilmiah (IAIN Madura) + Cover CD (Gemini 3.1 Flash Lite)
+app.use('/api/yasin', yasinMasterRouter);
 app.use('/api/journal7', journal7Router);
 app.use(journal7Router);
 

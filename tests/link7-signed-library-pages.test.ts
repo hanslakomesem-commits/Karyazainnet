@@ -19,7 +19,7 @@ test('optional signed pages synchronize CD Word, CD PDF and PERPUS',()=>{
  const app=fs.readFileSync('src/journalConverter/App.tsx','utf8'),bundle=fs.readFileSync('src/journalConverter/utils/bundleExport.ts','utf8'),uploader=fs.readFileSync('src/journalConverter/components/SkripsiUploader.tsx','utf8');
  assert.ok(app.includes("signedPages:outputModeRef.current==='zip-split'?signedPages:undefined"));
  assert.ok(bundle.includes("folder.file(`Skripsi_${fileName}.pdf`, thesisPdf)"));
- assert.ok(bundle.includes('appendPreparedLibraryPackage(zip,thesisPdf,libraryPlan,onProgress)'));
+ assert.ok(bundle.includes('appendPreparedLibraryPackage(root,thesisPdf,libraryPlan,onProgress)'));
  assert.ok(bundle.includes('replaceSignedThesisWord(thesis.word,prepared.signedPages,onProgress)'));
  assert.ok(bundle.includes('replaceSignedThesisPdf(thesis.pdf,libraryPlan.sections,prepared.signedPages)'));
  assert.ok(bundle.includes('folder.file(`Skripsi_${fileName}.docx`, thesisWord)'));

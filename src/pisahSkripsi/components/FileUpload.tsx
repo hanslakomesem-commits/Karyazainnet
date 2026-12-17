@@ -11,6 +11,7 @@ interface FileUploadProps {
   progress: AnalysisProgress | null;
   onReset: () => void;
   batchCount?: number;
+  recoveryLocalOnly?:boolean;
 }
 
 export const FileUpload: React.FC<FileUploadProps> = ({
@@ -22,6 +23,7 @@ export const FileUpload: React.FC<FileUploadProps> = ({
   progress,
   onReset,
   batchCount = 0,
+  recoveryLocalOnly=false,
 }) => {
   const fileInputRef = useRef<HTMLInputElement>(null);
 
@@ -70,7 +72,7 @@ export const FileUpload: React.FC<FileUploadProps> = ({
           <div className="flex items-center space-x-2">
             <FileText className="w-5 h-5 text-blue-600 dark:text-blue-400" />
             <h2 className="text-base font-bold text-slate-900 dark:text-white">
-              Unggah Skripsi (PDF, Word, atau Gambar JPG/PNG)
+              {recoveryLocalOnly?'Unggah Skripsi (PDF atau Gambar JPG/PNG)':'Unggah Skripsi (PDF, Word, atau Gambar JPG/PNG)'}
             </h2>
           </div>
           <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
@@ -102,7 +104,7 @@ export const FileUpload: React.FC<FileUploadProps> = ({
             ref={fileInputRef}
             type="file"
             multiple
-            accept=".pdf,.docx,.doc,.jpg,.jpeg,.png,.webp,.bmp,application/pdf,application/vnd.openxmlformats-officedocument.wordprocessingml.document,application/msword,image/*"
+            accept={recoveryLocalOnly?".pdf,.jpg,.jpeg,.png,.webp,.bmp,application/pdf,image/*":".pdf,.docx,.doc,.jpg,.jpeg,.png,.webp,.bmp,application/pdf,application/vnd.openxmlformats-officedocument.wordprocessingml.document,application/msword,image/*"}
             className="hidden"
             onChange={handleFileInputChange}
           />
@@ -112,7 +114,7 @@ export const FileUpload: React.FC<FileUploadProps> = ({
           </div>
 
           <p className="text-sm font-medium text-slate-800 dark:text-slate-200 mb-1">
-            Klik untuk memilih atau seret & lepas file <strong>PDF / Word / Gambar JPG-PNG</strong> di sini
+            Klik untuk memilih atau seret & lepas file <strong>{recoveryLocalOnly?'PDF / Gambar JPG-PNG':'PDF / Word / Gambar JPG-PNG'}</strong> di sini
           </p>
           <p className="text-xs text-slate-500 dark:text-slate-400 mb-5">
             Bisa pilih <strong>banyak file sekaligus</strong> (Batch Multi-File), PDF Digital, Scan OCR, maupun foto naskah JPG/PNG.

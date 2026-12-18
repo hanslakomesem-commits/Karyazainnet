@@ -31,6 +31,16 @@ function withDeadline<T>(promise: Promise<T>, ms: number, label: string): Promis
     promise.then(value => { clearTimeout(timer); resolve(value); }, error => { clearTimeout(timer); reject(error); });
   });
 }
+// Reopen the merged PDF for thumbnails without re-reading any page text.
+export async function openSignedPdfPreview(buffer:ArrayBuffer):Promise<any>{
+  const engine=await getLink3PdfEngine();
+  const task=engine.getDocument({
+    data:new Uint8Array(buffer.slice(0)),isEvalSupported:false,disableFontFace:true,
+    standardFontDataUrl:localAsset('link3-pdf-fonts/'),
+  });
+  try{return await withDeadline(task.promise,12000,'Membuka pratinjau PDF pengganti');}
+  catch(error){void task.destroy().catch(()=>{});throw error;}
+}
 function arrayBufferToBase64(buffer: ArrayBuffer): string {
   const bytes = new Uint8Array(buffer);
   let binary = '';
@@ -53,7 +63,8 @@ export async function extractPdfText(
   onProgress?: (current: number, total: number) => void,
   onFallback?: () => void,
   localOnly = false,
-  allowAutomaticRecovery = false
+  allowAutomaticRecovery = false,
+  textOnly = false
 ): Promise<{ pages: PageTextInfo[]; pdfDoc: any; engine?: 'browser' | 'render' | 'ocr' }> {
   let browserError: unknown = null;
 
@@ -114,7 +125,7 @@ export async function extractPdfText(
       page.cleanup();
       onProgress?.(pageNumber, totalPages);
     }
-    if (allowAutomaticRecovery && !pages.some(p => p.text.trim().length >= 30)) {
+    if (!textOnly && allowAutomaticRecovery && !pages.some(p => p.text.trim().length >= 30)) {
       throw Error('Tidak ada teks digital yang terbaca.');
     }
     return { pages, pdfDoc, engine: 'browser' };
@@ -122,6 +133,7 @@ export async function extractPdfText(
     browserError = error;
     console.warn('[ZAIN.NET Link 3] PDF.js browser gagal:', error);
     try { if (loadingTask) void loadingTask.destroy().catch(() => {}); } catch { /* ignore cleanup failure */ }
+    if (textOnly) throw error; // No upload/server/OCR for signed-page text inspection.
     if (localOnly && !allowAutomaticRecovery) {
       throw Error('PDF tidak dapat dibaca di perangkat: '+String((error as Error)?.message||error));
     }

@@ -33,10 +33,18 @@ export function signedIdentity(text:string,meta:ThesisMetadata):'match'|'conflic
 }
 export function automaticSignedTarget(kind:SignedPageKind,pages:PageTextInfo[],sections:SectionRange[]):number{
   const candidates=pages.filter(p=>p.pageNumber>1&&detectSignedPageKinds(p.text).length===1&&detectSignedPageKinds(p.text)[0]===kind);
-  if(candidates.length!==1)return 0;
-  const p=candidates[0].pageNumber;
   const sec=sections.find(s=>s.key===kind&&s.detected);
+  if(candidates.length>1)return 0;
+  // A previously detected single-page section is also a safe target after
+  // replacing its original content with a scanned/photo page without text.
+  const p=candidates[0]?.pageNumber||(
+    sec&&sec.pageCount===1&&sec.startPage===sec.endPage&&
+    (!sec.pageNumbers||sec.pageNumbers.length===1&&sec.pageNumbers[0]===sec.startPage)
+      ?sec.startPage:0);
+  if(p<=1||p>pages.length)return 0;
   if(sec&&sec.startPage!==p)return 0;
+  const page=pages.find(x=>x.pageNumber===p);
+  if(!page||detectSignedPageKinds(page.text).some(k=>k!==kind))return 0;
   if(sections.some(s=>s.detected&&s.key!==kind&&s.startPage===p))return 0;
   return p;
 }
@@ -112,3 +120,4 @@ export async function replaceSignedPages(original:ArrayBuffer,replacements:Signe
   const bytes=await out.save();
   return new Uint8Array(bytes).buffer;
 }
+

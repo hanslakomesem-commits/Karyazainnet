@@ -18,7 +18,7 @@ import {
   SectionRange,
   ThesisMetadata,
 } from './types';
-import { extractPdfText, forceHighPrecisionOcr, recoverSparsePages, recoverOcrPages } from './lib/pdfExtractor';
+import { extractPdfText, forceHighPrecisionOcr, recoverSparsePages, recoverOcrPages, openSignedPdfPreview } from './lib/pdfExtractor';
 import { extractDocxText } from './lib/docxExtractor';
 import { convertImagesToPdfBuffer } from './lib/imageToPdf';
 import {
@@ -390,7 +390,7 @@ export default function App({
       />
 
       <main className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pt-6 space-y-6">
-        {recoveryLocalOnly&&<div className="rounded-xl border border-emerald-200 bg-white p-3 text-sm text-slate-800"><strong>Menu 2 — Link {recoveryLink} {recoveryLink===3?"• V4.15":""}</strong><p>Pemisah PDF internal ZAIN.NET • Admin Neon • Tanpa potongan saldo. Gunakan PDF asli. Pembaca kompatibel dan OCR Indonesia dijalankan di perangkat; Render hanya cadangan apabila diperlukan.</p></div>}
+        {recoveryLocalOnly&&<div className="rounded-xl border border-emerald-200 bg-white p-3 text-sm text-slate-800"><strong>Menu 2 — Link {recoveryLink} {recoveryLink===3?"• V4.16":""}</strong><p>Pemisah PDF internal ZAIN.NET • Admin Neon • Tanpa potongan saldo. Gunakan PDF asli. Pembaca kompatibel dan OCR Indonesia dijalankan di perangkat; Render hanya cadangan apabila diperlukan.</p></div>}
         {!recoveryLocalOnly&&activeTab === 'admin' ? (
           <AdminPanelView
             onLogoutAdmin={handleLogoutAdmin}
@@ -435,16 +435,17 @@ export default function App({
               <SignedPagesUpload recoveryLocalOnly={recoveryLocalOnly} key={sourceKey} buffer={pdfBuffer} pages={pagesText} sections={sections} metadata={metadata} onBusy={setSignedBusy}
                 onApplied={async (merged,nextPages,nextSections)=>{
                   const version=sourceVersion.current;
-                  const loaded=await extractPdfText(merged,undefined,undefined,recoveryLocalOnly,recoveryLocalOnly && recoveryLink===3);
-                  if(version!==sourceVersion.current){if(loaded.pdfDoc)void loaded.pdfDoc.destroy().catch(()=>{});return;}
-                  if(loaded.pages.length!==nextPages.length){if(loaded.pdfDoc)void loaded.pdfDoc.destroy().catch(()=>{});throw Error('Jumlah halaman hasil berbeda; PDF lama dipertahankan.');}
-                  setPdfDoc(loaded.pdfDoc);setPdfBuffer(merged);setFileSize(merged.byteLength);setPagesText(nextPages);setSections(nextSections);setPdfRevision(n=>n+1);
+                  const loaded=await openSignedPdfPreview(merged).catch(()=>null);
+                  if(version!==sourceVersion.current){if(loaded)void loaded.destroy().catch(()=>{});return;}
+                  if(loaded&&loaded.numPages!==nextPages.length){void loaded.destroy().catch(()=>{});throw Error('Jumlah halaman hasil berbeda; PDF lama dipertahankan.');}
+                  if(pdfDoc)void pdfDoc.destroy().catch(()=>{});
+                  setPdfDoc(loaded);setPdfBuffer(merged);setFileSize(merged.byteLength);setPagesText(nextPages);setSections(nextSections);setPdfRevision(n=>n+1);
                 }}/>
             )}
-            {pdfBuffer && signedBusy && <div className="rounded-xl border border-amber-300 bg-amber-50 text-amber-900 p-4 text-sm">Selesaikan deteksi atau abaikan halaman tambahan sebelum memisahkan file. Pratinjau PDF asli tersedia di bawah.</div>}
+            {pdfBuffer && signedBusy && <div className="rounded-xl border border-amber-300 bg-amber-50 text-amber-900 p-4 text-sm">Terapkan atau batalkan halaman tambahan sebelum memisahkan file. Pratinjau PDF asli tersedia di bawah.</div>}
             {pdfBuffer && signedBusy && <ThumbnailGrid pdfDoc={pdfDoc} pagesText={pagesText} sections={sections}/>}
             {recoveryLocalOnly && recoveryLink===3 && progress?.step==='error' && <button type="button" className="rounded-lg border border-blue-300 px-4 py-2 text-sm font-semibold text-blue-700" onClick={()=>{const source=retrySource.current;if(source)void processPdfBuffer(source.buffer,source.name,source.size);}}>Coba analisis otomatis lagi</button>}
-            {recoveryLocalOnly && recoveryLink===3 && pdfBuffer && progress?.step==='done' && <p className="text-sm text-emerald-700">V4.15 — Analisis otomatis: {extractionEngine==='render'?'Server Render ZAIN.NET':extractionEngine==='ocr'?'OCR':'mesin PDF perangkat'} • {pagesText.length} halaman fisik</p>}
+            {recoveryLocalOnly && recoveryLink===3 && pdfBuffer && progress?.step==='done' && <p className="text-sm text-emerald-700">V4.16 — Analisis otomatis: {extractionEngine==='render'?'Server Render ZAIN.NET':extractionEngine==='ocr'?'OCR':'mesin PDF perangkat'} • {pagesText.length} halaman fisik</p>}
             {pdfBuffer && !signedBusy && (
               <>
                 <div className="flex flex-wrap gap-2 mb-2"><AiEngineIndicator engine={metadataEngine} scope="Metadata"/><AiEngineIndicator engine="local" scope="Batas halaman"/></div>

@@ -180,7 +180,8 @@ test('manual, legacy, normal and missing-session-callback routes retain live API
 });
 test('only successful server master response marks a ZIP as authorized',()=>{
  const ui=readFileSync('src/yasin/YasinMaster31.tsx','utf8');
- assert.equal(ui.match(/serverAuthorized:true/g)?.length,1);
+ assert.equal(ui.match(/serverAuthorized:true/g)?.length,2);
+ assert.ok(ui.indexOf("if(!response.ok)throw Error('Katalog")<ui.indexOf('remoteRevision:record.revision,serverAuthorized:true'));
  assert.ok(ui.indexOf("if(!response.ok)throw Error")<ui.indexOf("setPack({...p,serverAuthorized:true})"));
  assert.ok(ui.includes("assertLoadedMasterSession?:"));
  assert.ok(ui.includes("await access.complete(name);assertMounted();"));
@@ -188,4 +189,47 @@ test('only successful server master response marks a ZIP as authorized',()=>{
  assert.ok(dashboard.includes("active!=='cover-3'||!canOpenLocalRecovery(account,'cover-3')"));
  assert.ok(dashboard.includes("onExportComplete={verifyExport} masterToken={documentToken} assertLoadedMasterSession={assertLoadedYasinSession}"));
  assert.match(canvasFont('TimesNewRomanPS-BoldMT',20),/"Times New Roman", "Tinos"/);
+});
+
+import JSZip from 'jszip';
+import {readZipDirectory,readZipEntry} from '../server/yasin/zipRange';
+import {readCatalog} from '../src/yasin/progressiveCatalog';
+test('ZIP range extracts only requested entry, rejects corrupt data and excessive limits',async()=>{
+ const zip=new JSZip();
+ zip.file('manifest.json','{"version":"test"}');
+ zip.file('thumbs/01.jpg',Buffer.from('first thumbnail'));
+ zip.file('print/01.jpg',Buffer.alloc(1024*1024,27));
+ const bytes=await zip.generateAsync({type:'nodebuffer',compression:'STORE'});
+ let transferred=0;
+ const read=async(a:number,b:number)=>{transferred+=b-a+1;return bytes.subarray(a,b+1);};
+ const index=await readZipDirectory(bytes.length,read);
+ assert.equal((await readZipEntry(index,'thumbs/01.jpg',1024,read)).toString(),'first thumbnail');
+ assert.ok(transferred<100000);
+ await assert.rejects(()=>readZipEntry(index,'print/01.jpg',1024,read),/ZIP master/);
+ await assert.rejects(()=>readZipEntry(index,'thumbs/01.jpg',1024,async(a,b)=>{const v=Buffer.from(bytes.subarray(a,b+1));v[v.length-1]^=255;return v;}),/ZIP master/);
+});
+test('catalog stream delivers the first thumbnail before completion, rejects incomplete stream',async()=>{
+ let streamController!:ReadableStreamDefaultController<Uint8Array>;
+ const stream=new ReadableStream<Uint8Array>({start(c){streamController=c;}});
+ const encoder=new TextEncoder(),seen:string[]=[];
+ let first!:()=>void;
+ const received=new Promise<void>(r=>first=r);
+ const result=readCatalog(new Response(stream),r=>{seen.push(r.type);if(r.type==='thumb')first();});
+ streamController.enqueue(encoder.encode('{"type":"manifest"}\n{"type":"th'));
+ streamController.enqueue(encoder.encode('umb"}\n'));
+ await received;assert.deepEqual(seen,['manifest','thumb']);
+ streamController.enqueue(encoder.encode('{"type":"done"}\n'));streamController.close();
+ await result;assert.deepEqual(seen,['manifest','thumb','done']);
+ await assert.rejects(()=>readCatalog(new Response('{"type":"manifest"}\n'),()=>{}),/belum lengkap/);
+});
+test('progressive routes preserve authorization, revision matching and legacy fallback',()=>{
+ const router=readFileSync('server/yasin/masterRouter.ts','utf8'),ui=readFileSync('src/yasin/YasinMaster31.tsx','utf8');
+ for(const route of ["'/master31/catalog'","'/master31/print/:page'"]){
+  const start=router.indexOf(route);assert.ok(start>=0&&router.slice(start,start+500).includes('await authorizeMaster(req)'));
+ }
+ assert.ok(router.includes('data.ETag!==etag'));
+ assert.ok(router.includes('revision!==pack.revision'));
+ assert.ok(ui.includes('disabled={busy||!im}'));
+ assert.ok(ui.includes('preRendered:!!pack.printZip||!!remoteImage'));
+ assert.ok(ui.includes("endpoint+'/print/'+page"));
 });

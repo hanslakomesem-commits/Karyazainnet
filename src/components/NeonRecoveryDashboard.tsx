@@ -98,6 +98,7 @@ export function NeonRecoveryDashboard(){
  };
  // Preload only the static JS module after an authenticated admin enters the dashboard.
  useEffect(()=>{if(canOpenLocalRecovery(account,'art-7'))void import('../journalConverter/App').catch(()=>{});},[account?.email,account?.account_role]);
+ useEffect(()=>{if(!canOpenLocalRecovery(account,'cover-3'))return;void import('../yasin/YasinCoverView').catch(()=>{});const controller=new AbortController();const timer=window.setTimeout(()=>controller.abort(),90000);void fetch('https://zainnet-api.onrender.com/api/health',{signal:controller.signal,cache:'no-store'}).catch(()=>{}).finally(()=>clearTimeout(timer));return()=>{clearTimeout(timer);controller.abort();};},[account?.email,account?.account_role]);
  const openGeneration=generation.current;
  const verifyExport=async()=>{if(openGeneration!==generation.current)throw Error('Sesi modul telah ditutup.');await verify();if(openGeneration!==generation.current)throw Error('Sesi modul telah ditutup.');};
  // Only a previously server-authorized, in-memory Yasin master can use this callback.

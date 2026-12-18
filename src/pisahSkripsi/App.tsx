@@ -18,7 +18,7 @@ import {
   SectionRange,
   ThesisMetadata,
 } from './types';
-import { extractPdfText, forceHighPrecisionOcr, recoverSparsePages, recoverOcrPages } from './lib/pdfExtractor';
+import { extractPdfText, forceHighPrecisionOcr, recoverSparsePages, recoverOcrPages, openSignedPdfPreview } from './lib/pdfExtractor';
 import { extractDocxText } from './lib/docxExtractor';
 import { convertImagesToPdfBuffer } from './lib/imageToPdf';
 import {
@@ -435,10 +435,11 @@ export default function App({
               <SignedPagesUpload recoveryLocalOnly={recoveryLocalOnly} key={sourceKey} buffer={pdfBuffer} pages={pagesText} sections={sections} metadata={metadata} onBusy={setSignedBusy}
                 onApplied={async (merged,nextPages,nextSections)=>{
                   const version=sourceVersion.current;
-                  const loaded=await extractPdfText(merged,undefined,undefined,recoveryLocalOnly,recoveryLocalOnly && recoveryLink===3);
-                  if(version!==sourceVersion.current){if(loaded.pdfDoc)void loaded.pdfDoc.destroy().catch(()=>{});return;}
-                  if(loaded.pages.length!==nextPages.length){if(loaded.pdfDoc)void loaded.pdfDoc.destroy().catch(()=>{});throw Error('Jumlah halaman hasil berbeda; PDF lama dipertahankan.');}
-                  setPdfDoc(loaded.pdfDoc);setPdfBuffer(merged);setFileSize(merged.byteLength);setPagesText(nextPages);setSections(nextSections);setPdfRevision(n=>n+1);
+                  const loaded=await openSignedPdfPreview(merged).catch(()=>null);
+                  if(version!==sourceVersion.current){if(loaded)void loaded.destroy().catch(()=>{});return;}
+                  if(loaded&&loaded.numPages!==nextPages.length){void loaded.destroy().catch(()=>{});throw Error('Jumlah halaman hasil berbeda; PDF lama dipertahankan.');}
+                  if(pdfDoc)void pdfDoc.destroy().catch(()=>{});
+                  setPdfDoc(loaded);setPdfBuffer(merged);setFileSize(merged.byteLength);setPagesText(nextPages);setSections(nextSections);setPdfRevision(n=>n+1);
                 }}/>
             )}
             {pdfBuffer && signedBusy && <div className="rounded-xl border border-amber-300 bg-amber-50 text-amber-900 p-4 text-sm">Terapkan atau batalkan halaman tambahan sebelum memisahkan file. Pratinjau PDF asli tersedia di bawah.</div>}

@@ -65,11 +65,12 @@ export default function App({
   const [fileSize, setFileSize] = useState<number | null>(null);
   const [pdfDoc, setPdfDoc] = useState<any | null>(null);
   const [pagesText, setPagesText] = useState<PageTextInfo[]>([]);
+  const [manualRecovery,setManualRecovery]=useState(false);
   const [signedBusy,setSignedBusy]=useState(false);
   const sourceVersion=useRef(0);
   const [sourceKey,setSourceKey]=useState(0);
   const [pdfRevision,setPdfRevision]=useState(0);
-  const resetSignedState=()=>{sourceVersion.current++;setSourceKey(sourceVersion.current);setSignedBusy(false);setPdfRevision(n=>n+1);};
+  const resetSignedState=()=>{setManualRecovery(false);sourceVersion.current++;setSourceKey(sourceVersion.current);setSignedBusy(false);setPdfRevision(n=>n+1);};
 
   // Batch Multi-File state
   const [batchFiles, setBatchFiles] = useState<File[]>([]);
@@ -125,6 +126,7 @@ export default function App({
       if(recoveryLocalOnly&&isWord)throw Error('Gunakan PDF skripsi asli untuk pemisahan halaman fisik.');
       let pages: PageTextInfo[] = [];
       let loadedDoc: pdfjsLib.PDFDocumentProxy | null = null;
+      let manual = false;
 
       // Step 1: Extract Text Page by Page
       setProgress({
@@ -155,7 +157,8 @@ export default function App({
           });
         }, () => {
           setProgress({ step: 'extracting_text', message: 'Pembacaan browser tidak merespons. Beralih ke server cadangan...', percentage: 31 });
-        }, recoveryLocalOnly);
+        }, recoveryLocalOnly, recoveryLocalOnly && recoveryLink === 3);
+        manual = pdfResult.manualRecovery === true;
         pages = pdfResult.pages;
         loadedDoc = pdfResult.pdfDoc;
       }
@@ -174,11 +177,12 @@ export default function App({
         percentage: 70,
       });
 
-      const detectedMeta = detectMetadataFromText(pages, name);
+      const detectedMeta = manual ? {nama:'',nim:'',prodi:'',prodiCode:'',judul:'',email:''} : detectMetadataFromText(pages, name);
       setMetadata(detectedMeta);setMetadataEngine('local');
 
       const detectedSections = detectSectionsFromText(pages, detectedMeta);
-      setSections(detectedSections);
+      setManualRecovery(manual);
+      setSections(manual ? detectedSections.map(sec => ({...sec,startPage:0,endPage:0,pageCount:0,pageNumbers:undefined,detected:false,notes:'Tentukan rentang halaman secara manual'})) : detectedSections);
 
       if(!recoveryLocalOnly){
       // Step 3: Optional server refinement. Local parsing must not wait indefinitely.
@@ -227,7 +231,7 @@ export default function App({
 
       setProgress({
         step: 'done',
-        message: 'Analisis selesai!',
+        message: manual ? 'PDF terbuka. Ekstraksi teks gagal; gunakan rentang manual atau OCR.' : 'Analisis selesai!',
         percentage: 100,
       });
     } catch (err: any) {
@@ -293,7 +297,9 @@ export default function App({
         });
       });
 
+      if (manualRecovery && !ocrPages.some(p=>p.text.trim())) throw Error('OCR tidak menemukan teks.');
       setPagesText(ocrPages);
+      setManualRecovery(false);
 
       // Re-detect metadata & sections
       const detectedMeta = detectMetadataFromText(ocrPages, fileName || '');
@@ -310,6 +316,7 @@ export default function App({
       alert('Re-Scan OCR Presisi Tinggi selesai! Struktur bab telah diperbarui secara akurat.');
     } catch (err) {
       console.error('Error during forced OCR:', err);
+      setProgress({step:'done',message:'OCR gagal. Hasil sebelumnya tetap tersedia.',percentage:100});
       alert('Gagal melakukan Re-Scan OCR.');
     } finally {
       setIsReScanningOcr(false);
@@ -414,7 +421,7 @@ export default function App({
               />
             )}
 
-            {pdfBuffer && fileName?.toLowerCase().endsWith('.pdf') && (!progress||progress.step==='done') && !isReScanningOcr && (
+            {pdfBuffer && !manualRecovery && fileName?.toLowerCase().endsWith('.pdf') && (!progress||progress.step==='done') && !isReScanningOcr && (
               <SignedPagesUpload recoveryLocalOnly={recoveryLocalOnly} key={sourceKey} buffer={pdfBuffer} pages={pagesText} sections={sections} metadata={metadata} onBusy={setSignedBusy}
                 onApplied={async (merged,nextPages,nextSections)=>{
                   const version=sourceVersion.current;
@@ -426,6 +433,7 @@ export default function App({
             )}
             {pdfBuffer && signedBusy && <div className="rounded-xl border border-amber-300 bg-amber-50 text-amber-900 p-4 text-sm">Selesaikan deteksi atau abaikan halaman tambahan sebelum memisahkan file. Pratinjau PDF asli tersedia di bawah.</div>}
             {pdfBuffer && signedBusy && <ThumbnailGrid pdfDoc={pdfDoc} pagesText={pagesText} sections={sections}/>}
+            {pdfBuffer && manualRecovery && <div role="alert" className="rounded-xl border border-amber-300 bg-amber-50 text-amber-900 p-4 text-sm"><strong>V4.12 — Mode pemisahan manual</strong><p>Teks PDF tidak terbaca. Jumlah halaman fisik: {pagesText.length}. Isi metadata, tentukan rentang setiap bagian berdasarkan PDF asli, atau coba Re-Scan OCR. Tidak ada rentang otomatis yang dianggap benar.</p></div>}
             {pdfBuffer && !signedBusy && (
               <>
                 <div className="flex flex-wrap gap-2 mb-2"><AiEngineIndicator engine={metadataEngine} scope="Metadata"/><AiEngineIndicator engine="local" scope="Batas halaman"/></div>

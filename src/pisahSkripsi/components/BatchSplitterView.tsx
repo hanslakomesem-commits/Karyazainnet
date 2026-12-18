@@ -119,7 +119,7 @@ export const BatchSplitterView: React.FC<BatchSplitterViewProps> = ({
             )
           );
           pdfBuffer = await convertImagesToPdfBuffer([currentItem.file]);
-          const extracted = await extractPdfText(pdfBuffer,undefined,undefined,recoveryLocalOnly);
+          const extracted = await extractPdfText(pdfBuffer,undefined,undefined,recoveryLocalOnly,recoveryLocalOnly);
           pagesText = extracted.pages;
           pdfDocProxy = extracted.pdfDoc;
         } else if (currentItem.fileType === 'docx') {
@@ -140,7 +140,7 @@ export const BatchSplitterView: React.FC<BatchSplitterViewProps> = ({
             )
           );
           pdfBuffer = await currentItem.file.arrayBuffer();
-          const extracted = await extractPdfText(pdfBuffer,undefined,undefined,recoveryLocalOnly);
+          const extracted = await extractPdfText(pdfBuffer,undefined,undefined,recoveryLocalOnly,recoveryLocalOnly);
           pagesText = extracted.pages;
           pdfDocProxy = extracted.pdfDoc;
         }
@@ -154,6 +154,7 @@ export const BatchSplitterView: React.FC<BatchSplitterViewProps> = ({
 
         const metadata = detectMetadataFromText(pagesText, currentItem.fileName);
         const sections = detectSectionsFromText(pagesText, metadata);
+        if(recoveryLocalOnly && pagesText.length>5 && !sections.some(sec=>sec.detected && sec.key==='BAB_I')) throw Error('BAB I belum terdeteksi otomatis. Coba ulang dengan PDF asli yang jelas.');
         const qualityInfo = getScanQualityStatus(
           pagesText,
           currentItem.fileType === 'docx',

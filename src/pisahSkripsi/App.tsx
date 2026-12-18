@@ -65,12 +65,13 @@ export default function App({
   const [fileSize, setFileSize] = useState<number | null>(null);
   const [pdfDoc, setPdfDoc] = useState<any | null>(null);
   const [pagesText, setPagesText] = useState<PageTextInfo[]>([]);
-  const [manualRecovery,setManualRecovery]=useState(false);
+  const [extractionEngine,setExtractionEngine]=useState<'browser'|'render'|'ocr'>('browser');
+  const retrySource=useRef<{buffer:ArrayBuffer;name:string;size:number}|null>(null);
   const [signedBusy,setSignedBusy]=useState(false);
   const sourceVersion=useRef(0);
   const [sourceKey,setSourceKey]=useState(0);
   const [pdfRevision,setPdfRevision]=useState(0);
-  const resetSignedState=()=>{setManualRecovery(false);sourceVersion.current++;setSourceKey(sourceVersion.current);setSignedBusy(false);setPdfRevision(n=>n+1);};
+  const resetSignedState=()=>{setExtractionEngine('browser');sourceVersion.current++;setSourceKey(sourceVersion.current);setSignedBusy(false);setPdfRevision(n=>n+1);};
 
   // Batch Multi-File state
   const [batchFiles, setBatchFiles] = useState<File[]>([]);
@@ -105,6 +106,7 @@ export default function App({
   const processPdfBuffer = async (buffer: ArrayBuffer, name: string, size: number) => {
     resetSignedState();
     const safeBuffer = buffer.slice(0);
+    retrySource.current={buffer:safeBuffer,name,size};
     const isWord = name.toLowerCase().endsWith('.docx') || name.toLowerCase().endsWith('.doc');
 
     // A file is not considered ready until its pages are actually extracted.
@@ -126,7 +128,7 @@ export default function App({
       if(recoveryLocalOnly&&isWord)throw Error('Gunakan PDF skripsi asli untuk pemisahan halaman fisik.');
       let pages: PageTextInfo[] = [];
       let loadedDoc: pdfjsLib.PDFDocumentProxy | null = null;
-      let manual = false;
+
 
       // Step 1: Extract Text Page by Page
       setProgress({
@@ -156,9 +158,9 @@ export default function App({
             percentage: pct,
           });
         }, () => {
-          setProgress({ step: 'extracting_text', message: 'Pembacaan browser tidak merespons. Beralih ke server cadangan...', percentage: 31 });
+          setProgress({ step: 'extracting_text', message: 'Pembacaan browser gagal. Membaca otomatis melalui Render ZAIN.NET atau OCR...', percentage: 31 });
         }, recoveryLocalOnly, recoveryLocalOnly && recoveryLink === 3);
-        manual = pdfResult.manualRecovery === true;
+        setExtractionEngine(pdfResult.engine || 'browser');
         pages = pdfResult.pages;
         loadedDoc = pdfResult.pdfDoc;
       }
@@ -177,12 +179,12 @@ export default function App({
         percentage: 70,
       });
 
-      const detectedMeta = manual ? {nama:'',nim:'',prodi:'',prodiCode:'',judul:'',email:''} : detectMetadataFromText(pages, name);
+      const detectedMeta = detectMetadataFromText(pages, name);
       setMetadata(detectedMeta);setMetadataEngine('local');
 
       const detectedSections = detectSectionsFromText(pages, detectedMeta);
-      setManualRecovery(manual);
-      setSections(manual ? detectedSections.map(sec => ({...sec,startPage:0,endPage:0,pageCount:0,pageNumbers:undefined,detected:false,notes:'Tentukan rentang halaman secara manual'})) : detectedSections);
+      if(recoveryLocalOnly && recoveryLink===3 && pages.length>5 && !detectedSections.some(sec=>sec.detected && sec.key==='BAB_I')) throw Error('BAB I belum terdeteksi otomatis. Coba ulang dengan PDF asli yang jelas.');
+      setSections(detectedSections);
 
       if(!recoveryLocalOnly){
       // Step 3: Optional server refinement. Local parsing must not wait indefinitely.
@@ -231,7 +233,7 @@ export default function App({
 
       setProgress({
         step: 'done',
-        message: manual ? 'PDF terbuka. Ekstraksi teks gagal; gunakan rentang manual atau OCR.' : 'Analisis selesai!',
+        message: 'Analisis otomatis selesai!',
         percentage: 100,
       });
     } catch (err: any) {
@@ -297,9 +299,9 @@ export default function App({
         });
       });
 
-      if (manualRecovery && !ocrPages.some(p=>p.text.trim())) throw Error('OCR tidak menemukan teks.');
+      if (!ocrPages.some(p=>p.text.trim())) throw Error('OCR tidak menemukan teks.');
       setPagesText(ocrPages);
-      setManualRecovery(false);
+      setExtractionEngine('ocr');
 
       // Re-detect metadata & sections
       const detectedMeta = detectMetadataFromText(ocrPages, fileName || '');
@@ -330,6 +332,7 @@ export default function App({
   };
 
   const handleReset = () => {
+    retrySource.current=null;
     resetSignedState();
     setPdfBuffer(null);
     setFileName(null);
@@ -380,7 +383,7 @@ export default function App({
       />
 
       <main className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pt-6 space-y-6">
-        {recoveryLocalOnly&&<div className="rounded-xl border border-emerald-200 bg-white p-3 text-sm text-slate-800"><strong>Menu 2 — Link {recoveryLink}</strong><p>Pemisah PDF internal ZAIN.NET • Admin Neon • Tanpa potongan saldo. Gunakan PDF asli; pemrosesan dokumen di perangkat.</p></div>}
+        {recoveryLocalOnly&&<div className="rounded-xl border border-emerald-200 bg-white p-3 text-sm text-slate-800"><strong>Menu 2 — Link {recoveryLink}</strong><p>Pemisah PDF internal ZAIN.NET • Admin Neon • Tanpa potongan saldo. Gunakan PDF asli. Pembacaan otomatis di perangkat; bila gagal, server Render ZAIN.NET atau OCR digunakan otomatis.</p></div>}
         {!recoveryLocalOnly&&activeTab === 'admin' ? (
           <AdminPanelView
             onLogoutAdmin={handleLogoutAdmin}
@@ -421,11 +424,11 @@ export default function App({
               />
             )}
 
-            {pdfBuffer && !manualRecovery && fileName?.toLowerCase().endsWith('.pdf') && (!progress||progress.step==='done') && !isReScanningOcr && (
+            {pdfBuffer && fileName?.toLowerCase().endsWith('.pdf') && (!progress||progress.step==='done') && !isReScanningOcr && (
               <SignedPagesUpload recoveryLocalOnly={recoveryLocalOnly} key={sourceKey} buffer={pdfBuffer} pages={pagesText} sections={sections} metadata={metadata} onBusy={setSignedBusy}
                 onApplied={async (merged,nextPages,nextSections)=>{
                   const version=sourceVersion.current;
-                  const loaded=await extractPdfText(merged,undefined,undefined,recoveryLocalOnly);
+                  const loaded=await extractPdfText(merged,undefined,undefined,recoveryLocalOnly,recoveryLocalOnly && recoveryLink===3);
                   if(version!==sourceVersion.current){if(loaded.pdfDoc)void loaded.pdfDoc.destroy().catch(()=>{});return;}
                   if(loaded.pages.length!==nextPages.length){if(loaded.pdfDoc)void loaded.pdfDoc.destroy().catch(()=>{});throw Error('Jumlah halaman hasil berbeda; PDF lama dipertahankan.');}
                   setPdfDoc(loaded.pdfDoc);setPdfBuffer(merged);setFileSize(merged.byteLength);setPagesText(nextPages);setSections(nextSections);setPdfRevision(n=>n+1);
@@ -433,7 +436,8 @@ export default function App({
             )}
             {pdfBuffer && signedBusy && <div className="rounded-xl border border-amber-300 bg-amber-50 text-amber-900 p-4 text-sm">Selesaikan deteksi atau abaikan halaman tambahan sebelum memisahkan file. Pratinjau PDF asli tersedia di bawah.</div>}
             {pdfBuffer && signedBusy && <ThumbnailGrid pdfDoc={pdfDoc} pagesText={pagesText} sections={sections}/>}
-            {pdfBuffer && manualRecovery && <div role="alert" className="rounded-xl border border-amber-300 bg-amber-50 text-amber-900 p-4 text-sm"><strong>V4.12 — Mode pemisahan manual</strong><p>Teks PDF tidak terbaca. Jumlah halaman fisik: {pagesText.length}. Isi metadata, tentukan rentang setiap bagian berdasarkan PDF asli, atau coba Re-Scan OCR. Tidak ada rentang otomatis yang dianggap benar.</p></div>}
+            {recoveryLocalOnly && recoveryLink===3 && progress?.step==='error' && <button type="button" className="rounded-lg border border-blue-300 px-4 py-2 text-sm font-semibold text-blue-700" onClick={()=>{const source=retrySource.current;if(source)void processPdfBuffer(source.buffer,source.name,source.size);}}>Coba analisis otomatis lagi</button>}
+            {recoveryLocalOnly && recoveryLink===3 && pdfBuffer && progress?.step==='done' && <p className="text-sm text-emerald-700">V4.13 — Analisis otomatis: {extractionEngine==='render'?'Server Render ZAIN.NET':extractionEngine==='ocr'?'OCR':'mesin PDF perangkat'} • {pagesText.length} halaman fisik</p>}
             {pdfBuffer && !signedBusy && (
               <>
                 <div className="flex flex-wrap gap-2 mb-2"><AiEngineIndicator engine={metadataEngine} scope="Metadata"/><AiEngineIndicator engine="local" scope="Batas halaman"/></div>

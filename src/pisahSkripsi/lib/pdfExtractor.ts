@@ -35,8 +35,8 @@ export async function extractPdfText(
   onProgress?: (current: number, total: number) => void,
   onFallback?: () => void,
   localOnly = false,
-  allowManualRecovery = false
-): Promise<{ pages: PageTextInfo[]; pdfDoc: any; manualRecovery?: boolean }> {
+  allowAutomaticRecovery = false
+): Promise<{ pages: PageTextInfo[]; pdfDoc: any; engine?: 'browser' | 'render' | 'ocr' }> {
   let browserError: unknown = null;
 
   // First, use the local Vite-bundled PDF.js worker.
@@ -51,7 +51,7 @@ export async function extractPdfText(
       isImageDecoderSupported: false,
       useSystemFonts: true,
     });
-    const pdfDoc = await withDeadline(loadingTask.promise, localOnly ? 30000 : 12000, 'Inisialisasi PDF worker');
+    const pdfDoc = await withDeadline(loadingTask.promise, allowAutomaticRecovery ? 12000 : localOnly ? 30000 : 12000, 'Inisialisasi PDF worker');
     const totalPages = pdfDoc.numPages;
     if (!totalPages || totalPages < 1) {
       throw new Error('File PDF tidak berisi halaman yang dapat dibaca.');
@@ -59,10 +59,10 @@ export async function extractPdfText(
 
     const pages: PageTextInfo[] = [];
     for (let pageNumber = 1; pageNumber <= totalPages; pageNumber++) {
-      const page = await withDeadline(pdfDoc.getPage(pageNumber), localOnly ? 20000 : 10000, 'Membuka halaman ' + pageNumber);
+      const page = await withDeadline(pdfDoc.getPage(pageNumber), allowAutomaticRecovery ? 10000 : localOnly ? 20000 : 10000, 'Membuka halaman ' + pageNumber);
       let text = '';
       try {
-        const textContent = await withDeadline(page.getTextContent(), localOnly ? 45000 : 25000, 'Ekstraksi halaman ' + pageNumber);
+        const textContent = await withDeadline(page.getTextContent(), allowAutomaticRecovery ? 12000 : localOnly ? 45000 : 25000, 'Ekstraksi halaman ' + pageNumber);
         // Preserve physical lines: a heading must not be confused with a TOC entry or body text.
         const lines: string[] = [];
         let line = '';
@@ -94,24 +94,16 @@ export async function extractPdfText(
       page.cleanup();
       onProgress?.(pageNumber, totalPages);
     }
-    if (localOnly && allowManualRecovery && !pages.some(p => p.text.trim())) {
+    if (allowAutomaticRecovery && !pages.some(p => p.text.trim().length >= 30)) {
       throw Error('Tidak ada teks digital yang terbaca.');
     }
-    return { pages, pdfDoc };
+    return { pages, pdfDoc, engine: 'browser' };
   } catch (error) {
     browserError = error;
     console.warn('[ZAIN.NET Link 3] PDF.js browser gagal:', error);
     try { if (loadingTask) void loadingTask.destroy().catch(() => {}); } catch { /* ignore cleanup failure */ }
-    if (localOnly) {
-      if (!allowManualRecovery) throw Error('PDF tidak dapat dibaca di perangkat: '+String((error as Error)?.message||error));
-      // Independent local parser: preserve actual physical page count, never guess sections.
-      const { PDFDocument } = await import('pdf-lib');
-      const original = await PDFDocument.load(pdfBuffer.slice(0));
-      const total = original.getPageCount();
-      if (!total) throw Error('PDF tidak berisi halaman.');
-      const pages = Array.from({length: total}, (_, index) => ({pageNumber:index+1,text:'',isOcr:false}));
-      onProgress?.(total,total);
-      return {pages,pdfDoc:null,manualRecovery:true};
+    if (localOnly && !allowAutomaticRecovery) {
+      throw Error('PDF tidak dapat dibaca di perangkat: '+String((error as Error)?.message||error));
     }
     onFallback?.();
   }
@@ -120,18 +112,34 @@ export async function extractPdfText(
   const controller = new AbortController();
   const timeoutId = setTimeout(() => controller.abort(), 110000);
   try {
-    const response = await fetch(backendUrl('/api/extract-pdf-text'), {
+    const request = () => fetch(backendUrl('/api/extract-pdf-text'), {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ fileBase64: arrayBufferToBase64(pdfBuffer) }),
       signal: controller.signal,
     });
+    let response = await request();
+    if (allowAutomaticRecovery && response.status === 503) {
+      await new Promise(resolve => setTimeout(resolve, 5000));
+      response = await request();
+    }
     if (!response.ok) {
       throw new Error(`Server pemrosesan PDF mengembalikan HTTP ${response.status}.`);
     }
     const data = await withDeadline(response.json(), 20000, 'Membaca respons server PDF');
     if (!Array.isArray(data.pages) || data.pages.length === 0) {
       throw new Error('Server tidak mengembalikan halaman PDF.');
+    }
+    if (allowAutomaticRecovery) {
+      const { PDFDocument } = await import('pdf-lib');
+      const physical = (await PDFDocument.load(pdfBuffer.slice(0))).getPageCount();
+      if (data.totalPages !== physical || data.pages.length !== physical ||
+          data.pages.some((p: any, i: number) => p?.pageNumber !== i+1 || typeof p.text !== 'string')) {
+        throw Error('Jumlah atau urutan halaman server tidak cocok dengan PDF asli.');
+      }
+      if (!data.pages.some((p: any) => p.text.trim().length >= 30)) {
+        throw Error('PDF tidak memiliki teks digital; mencoba OCR otomatis.');
+      }
     }
     const pages: PageTextInfo[] = data.pages.map((page: any, index: number) => ({
       pageNumber: Number(page.pageNumber) || index + 1,
@@ -143,11 +151,26 @@ export async function extractPdfText(
 
     // The server returns text only, not a PDF.js document. Keep it null rather
     // than providing a fake renderer which would show blank thumbnails.
-    return { pages, pdfDoc: null };
+    return { pages, pdfDoc: null, engine: 'render' };
   } catch (serverError: any) {
     const serverMessage = serverError?.name === 'AbortError'
       ? 'Server cadangan melewati batas waktu 110 detik.'
       : (serverError?.message || 'Gagal menghubungi server cadangan.');
+    if (allowAutomaticRecovery) {
+      clearTimeout(timeoutId);
+      try {
+        const { PDFDocument } = await import('pdf-lib');
+        const physical = (await PDFDocument.load(pdfBuffer.slice(0))).getPageCount();
+        const pages = await forceHighPrecisionOcr(pdfBuffer, onProgress);
+        if (pages.length !== physical || pages.some((p,i) => p.pageNumber !== i+1) ||
+            !pages.some(p => p.text.trim().length >= 30)) {
+          throw Error('OCR tidak menemukan teks yang cukup atau halaman tidak lengkap.');
+        }
+        return { pages, pdfDoc: null, engine: 'ocr' };
+      } catch (ocrError: any) {
+        throw Error('Ekstraksi otomatis gagal. Render: '+serverMessage+'. OCR: '+(ocrError?.message||ocrError)+'. Coba ulang atau gunakan browser terbaru.');
+      }
+    }
     throw new Error(
       `PDF belum dapat dibaca. Browser: ${String((browserError as any)?.message || browserError)}. ` +
       `Render: ${serverMessage}`

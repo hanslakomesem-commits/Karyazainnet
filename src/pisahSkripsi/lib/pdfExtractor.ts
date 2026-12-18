@@ -34,8 +34,9 @@ export async function extractPdfText(
   pdfBuffer: ArrayBuffer,
   onProgress?: (current: number, total: number) => void,
   onFallback?: () => void,
-  localOnly = false
-): Promise<{ pages: PageTextInfo[]; pdfDoc: any }> {
+  localOnly = false,
+  allowManualRecovery = false
+): Promise<{ pages: PageTextInfo[]; pdfDoc: any; manualRecovery?: boolean }> {
   let browserError: unknown = null;
 
   // First, use the local Vite-bundled PDF.js worker.
@@ -50,7 +51,7 @@ export async function extractPdfText(
       isImageDecoderSupported: false,
       useSystemFonts: true,
     });
-    const pdfDoc = await withDeadline(loadingTask.promise, 12000, 'Inisialisasi PDF worker');
+    const pdfDoc = await withDeadline(loadingTask.promise, localOnly ? 30000 : 12000, 'Inisialisasi PDF worker');
     const totalPages = pdfDoc.numPages;
     if (!totalPages || totalPages < 1) {
       throw new Error('File PDF tidak berisi halaman yang dapat dibaca.');
@@ -58,10 +59,10 @@ export async function extractPdfText(
 
     const pages: PageTextInfo[] = [];
     for (let pageNumber = 1; pageNumber <= totalPages; pageNumber++) {
-      const page = await withDeadline(pdfDoc.getPage(pageNumber), 10000, 'Membuka halaman ' + pageNumber);
+      const page = await withDeadline(pdfDoc.getPage(pageNumber), localOnly ? 20000 : 10000, 'Membuka halaman ' + pageNumber);
       let text = '';
       try {
-        const textContent = await withDeadline(page.getTextContent(), localOnly ? 60000 : 25000, 'Ekstraksi halaman ' + pageNumber);
+        const textContent = await withDeadline(page.getTextContent(), localOnly ? 45000 : 25000, 'Ekstraksi halaman ' + pageNumber);
         // Preserve physical lines: a heading must not be confused with a TOC entry or body text.
         const lines: string[] = [];
         let line = '';
@@ -85,20 +86,33 @@ export async function extractPdfText(
         if (line.trim()) lines.push(line.trim());
         text = lines.join('\n');
       } catch (textError) {
-        if (!localOnly) throw textError;
-        console.warn('[ZAIN.NET V4.12] Ekstraksi gagal; halaman fisik dipertahankan:', pageNumber, textError);
+        // Do not pass incomplete text to automatic range detection.
+        throw textError;
       }
 
       pages.push({ pageNumber, text, isOcr: false });
       page.cleanup();
       onProgress?.(pageNumber, totalPages);
     }
+    if (localOnly && allowManualRecovery && !pages.some(p => p.text.trim())) {
+      throw Error('Tidak ada teks digital yang terbaca.');
+    }
     return { pages, pdfDoc };
   } catch (error) {
     browserError = error;
     console.warn('[ZAIN.NET Link 3] PDF.js browser gagal:', error);
     try { if (loadingTask) void loadingTask.destroy().catch(() => {}); } catch { /* ignore cleanup failure */ }
-    if(localOnly)throw Error('PDF tidak dapat dibaca di perangkat: '+String((error as Error)?.message||error));
+    if (localOnly) {
+      if (!allowManualRecovery) throw Error('PDF tidak dapat dibaca di perangkat: '+String((error as Error)?.message||error));
+      // Independent local parser: preserve actual physical page count, never guess sections.
+      const { PDFDocument } = await import('pdf-lib');
+      const original = await PDFDocument.load(pdfBuffer.slice(0));
+      const total = original.getPageCount();
+      if (!total) throw Error('PDF tidak berisi halaman.');
+      const pages = Array.from({length: total}, (_, index) => ({pageNumber:index+1,text:'',isOcr:false}));
+      onProgress?.(total,total);
+      return {pages,pdfDoc:null,manualRecovery:true};
+    }
     onFallback?.();
   }
 

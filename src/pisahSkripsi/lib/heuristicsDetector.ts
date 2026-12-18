@@ -217,10 +217,10 @@ export function detectSectionsFromText(
   let backMatter = false;
   const frontKeys = new Set<SectionKey>(['HALAMAN_PERSETUJUAN','HALAMAN_PENGESAHAN','MOTTO','ABSTRAK','KATA_PENGANTAR','DAFTAR_ISI','DAFTAR_TABEL','DAFTAR_GAMBAR','DAFTAR_LAMPIRAN','PEDOMAN_TRANSLITERASI']);
   const add = (key: SectionKey, startPage: number) => {
-    // An originality declaration may be embedded as a numbered appendix.
+    // A declaration or CV may be embedded as a numbered appendix.
     // Resume LAMPIRAN when a later appendix heading is encountered, without
     // starting duplicate sections for ordinary continuation captions.
-    if (seen.has(key) && !(key==='LAMPIRAN' && sectionStarts.at(-1)?.key==='KEASLIAN_TULISAN')) return;
+    if (seen.has(key) && !(key==='LAMPIRAN' && ['KEASLIAN_TULISAN','RIWAYAT_HIDUP'].includes(sectionStarts.at(-1)?.key||''))) return;
     seen.add(key);
     sectionStarts.push({key,startPage});
   };
@@ -314,8 +314,17 @@ export function detectSectionsFromText(
     // Front/back sections also require a standalone heading at the top.
     // Numbered appendix captions often precede an embedded scan (no other text).
     // Only recognize them after a real chapter; never interpret the front-matter list as an appendix.
-    if (lastChapter>0 && !tocEntry(first) && /^(?:LAMPIRAN|APPENDIX)\s+(?:\d+|[IVXLCDM]+|[A-Z])(?:[.:\-–)]|\s|$)/i.test(first)) {
-      if (/(?:PERNYATAAN\s+(?:KEASLIAN|ORISINALITAS)|KEASLIAN\s+TULISAN)/i.test(first) || top.slice(1,3).some(l => headingRules.some(r => r.key==='KEASLIAN_TULISAN' && r.re.test(l)))) {
+    const appendixCaption=first.match(/^(?:LAMPIRAN|APPENDIX)\s+(?:\d+|[IVXLCDM]+|[A-Z])(?:\s*[.:\-–—)]\s*|\s+|$)(.*)$/i);
+    if (lastChapter>0 && !tocEntry(first) && appendixCaption) {
+      // A numbered appendix can actually be a CV. Check its exact title before
+      // classifying it as generic LAMPIRAN; require a heading, not a TOC entry.
+      const cvRule=headingRules.find(r=>r.key==='RIWAYAT_HIDUP')!;
+      const captionTitle=appendixCaption[1].trim();
+      const isCv=!tocLike && (cvRule.re.test(captionTitle) ||
+        (!captionTitle && top.slice(1,3).some(l=>cvRule.re.test(l))));
+      if (isCv) {
+        add('RIWAYAT_HIDUP',i+1);
+      } else if (/(?:PERNYATAAN\s+(?:KEASLIAN|ORISINALITAS)|KEASLIAN\s+TULISAN)/i.test(first) || top.slice(1,3).some(l => headingRules.some(r => r.key==='KEASLIAN_TULISAN' && r.re.test(l)))) {
         add('KEASLIAN_TULISAN',i+1);
       } else add('LAMPIRAN',i+1);
       backMatter=true;

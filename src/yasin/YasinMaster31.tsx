@@ -8,8 +8,8 @@ function withDeadline<T>(promise:Promise<T>,ms:number,message:string):Promise<T>
 }
 import {canvasFont,loadYasinFonts,missingFonts,hasOriginalShadow,memorialOptions} from './typography';
 
-type Field={k:string;b:number[];size:number;color:number;font:string;t?:string};
-type Template={page:number;fields:Field[];photo:[number,number,number,number,string]};
+type Field={k:string;b:number[];size:number;color:number;font:string;t?:string;format?:string};
+type Template={page:number;fields:Field[];photo:[number,number,number,number,string];photoPolygon?:number[][]};
 type Manifest={version:string;width:number;height:number;templates:Template[]};
 type Pack={manifest:Manifest;pdf?:Uint8Array;printZip?:JSZip;thumbs:HTMLImageElement[]};
 type Values=Record<string,string>;
@@ -26,18 +26,19 @@ function cache(mode:'readonly'|'readwrite',blob?:Blob):Promise<Blob|undefined>{
  return new Promise((resolve,reject)=>{const req=indexedDB.open('zain-yasin31',1);req.onupgradeneeded=()=>req.result.createObjectStore('master');req.onerror=()=>reject(req.error);req.onsuccess=()=>{const db=req.result;const tx=db.transaction('master',mode),store=tx.objectStore('master'),r=blob?store.put(blob,'zip'):store.get('zip');tx.oncomplete=()=>{db.close();resolve(blob?undefined:r.result);};tx.onerror=()=>{db.close();reject(tx.error);};tx.onabort=()=>{db.close();reject(tx.error);};};});
 }
 export function genderText(s:string,female:boolean){return s.replace(/almarhum(?:ah)?/gi,x=>{const y=female?'almarhumah':'almarhum';return x===x.toUpperCase()?y.toUpperCase():x[0]===x[0].toUpperCase()?y[0].toUpperCase()+y.slice(1):y;});}
-async function parse(blob:Blob):Promise<Pack>{
+async function parse(blob:Blob,extra=false):Promise<Pack>{
  if(blob.size>65*1024*1024)throw Error('ZIP melebihi 65 MB.');
  const z=await JSZip.loadAsync(blob);const mf=z.file('manifest.json'),pf=z.file('master.pdf');
  if(!mf)throw Error('ZIP harus berisi manifest.json.');
  const m=JSON.parse(await mf.async('string')) as Manifest;
- if(!['ZAINNET_YASIN31_V1','ZAINNET_YASIN31_V2'].includes(m.version)||!Number.isFinite(m.width)||!Number.isFinite(m.height)||Math.abs(m.width-originalWidth*72/25.4)>1||Math.abs(m.height-originalHeight*72/25.4)>1||!Array.isArray(m.templates)||m.templates.length!==31)throw Error('Manifest 31 desain tidak sesuai.');
+ if(!(extra?['ZAINNET_YASIN_EXTRA_V1']:['ZAINNET_YASIN31_V1','ZAINNET_YASIN31_V2']).includes(m.version)||!Number.isFinite(m.width)||!Number.isFinite(m.height)||Math.abs(m.width-originalWidth*72/25.4)>1||Math.abs(m.height-originalHeight*72/25.4)>1||!Array.isArray(m.templates)||m.templates.length!==(extra?21:31))throw Error('Manifest desain tidak sesuai.');
  for(const [i,t] of m.templates.entries()){
-  if(t.page!==i+1||!Array.isArray(t.fields)||!Array.isArray(t.photo)||t.photo.length!==5||!t.photo.slice(0,4).every(x=>typeof x==='number'&&Number.isFinite(x)&&x>=0&&x<=512)||t.photo[0]>=t.photo[2]||t.photo[1]>=t.photo[3]||!['ellipse','ornate','star'].includes(t.photo[4]))throw Error('Posisi foto/desain tidak valid: '+(i+1));
+  if(t.page!==i+(extra?32:1)||!Array.isArray(t.fields)||!Array.isArray(t.photo)||t.photo.length!==5||!t.photo.slice(0,4).every(x=>typeof x==='number'&&Number.isFinite(x)&&x>=0&&x<=512)||t.photo[0]>=t.photo[2]||t.photo[1]>=t.photo[3]||!['ellipse','ornate','star'].includes(t.photo[4]))throw Error('Posisi foto/desain tidak valid: '+(i+1));
+  if(extra&&(!Array.isArray(t.photoPolygon)||t.photoPolygon.length<3||t.photoPolygon.length>100||t.photoPolygon.some(p=>!Array.isArray(p)||p.length!==2||p.some(v=>!Number.isFinite(v)||v<0||v>512))))throw Error('Kontur foto tidak valid.');
   if(t.fields.some(f=>!Array.isArray(f.b)||f.b.length!==4||!f.b.every(Number.isFinite)||f.b[0]<0||f.b[1]<0||f.b[2]>m.width+1||f.b[3]>m.height+1||f.b[2]<=f.b[0]||f.b[3]<=f.b[1]||!Number.isFinite(f.size)||f.size<=0||!Number.isInteger(f.color)||typeof f.font!=='string'))throw Error('Posisi teks tidak valid: '+(i+1));
  }
  let pdf:Uint8Array|undefined;
- const preRendered=m.version==='ZAINNET_YASIN31_V2';
+ const preRendered=extra||m.version==='ZAINNET_YASIN31_V2';
  if(preRendered){
   if(m.templates.some(t=>!z.file('print/'+String(t.page).padStart(2,'0')+'.jpg')))throw Error('Gambar cetak V2 belum lengkap.');
  }else{
@@ -53,7 +54,7 @@ function overlay(canvas:HTMLCanvasElement,pack:Pack,index:number,values:Values,f
  if(background)c.drawImage(pack.thumbs[index],0,0,w,h);
  c.scale(w/m.width,h/m.height);
  if(photo){
-  const points=framePoints(index,t.photo.slice(0,4).map((v,j)=>Number(v)*(j%2?m.height:m.width)/512));
+  const points=t.photoPolygon?t.photoPolygon.map(([x,y])=>[x*m.width/512,y*m.height/512]):framePoints(index,t.photo.slice(0,4).map((v,j)=>Number(v)*(j%2?m.height:m.width)/512));
   const xs=points.map(p=>p[0]),ys=points.map(p=>p[1]),x=Math.min(...xs),y=Math.min(...ys),pw=Math.max(...xs)-x,ph=Math.max(...ys)-y;
   c.save();c.beginPath();points.forEach(([xx,yy],j)=>j?c.lineTo(xx,yy):c.moveTo(xx,yy));c.closePath();
   c.clip();const scale=Math.max(pw/photo.width,ph/photo.height)*zoom,iw=photo.width*scale,ih=photo.height*scale;
@@ -66,6 +67,15 @@ function overlay(canvas:HTMLCanvasElement,pack:Pack,index:number,values:Values,f
    case 'prayer':text=genderText(f.t||'',female);break;
    case 'honor':case 'backHonor':text=honor;break;
    case 'backName':text=values.name;break;
+   case 'event':text=values.event+(f.format==='withHonor'?' '+honor:'');break;
+   case 'nameParent':text=[values.name,values.parent?relation+' '+values.parent:''].filter(Boolean).join(' ');break;
+   case 'relation':text=values.parent?relation:'';break;
+   case 'parentName':text=values.parent;break;
+   case 'birthLabel':text=values.birth?'Lahir :':'';break;
+   case 'deathLabel':text=values.death?'Wafat :':'';break;
+   case 'birthValue':text=values.birth;break;
+   case 'deathValue':text=values.death;break;
+   case 'dates':text=[values.birth?'Lahir : '+values.birth:'',values.death?'Wafat : '+values.death:''].filter(Boolean).join(' / ');break;
    case 'parent':case 'backParent':text=values.parent?relation+' '+values.parent:'';break;
    case 'birth':text=values.birth?'Lahir : '+values.birth:'';break;
    case 'death':text=values.death?'Wafat : '+values.death:'';break;
@@ -93,33 +103,34 @@ export default function YasinMaster31({recoveryDocumentOnly=false,onExportComple
  const [eventChoice,setEventChoice]=useState<string>('Mengenang 1000 hari wafatnya');
  useEffect(()=>{let active=true;const timer=window.setTimeout(()=>{if(active)setFonts(prev=>prev??new Set());},20000);void loadYasinFonts().then(f=>{if(active)setFonts(f);}).catch(()=>{if(active)setFonts(new Set());}).finally(()=>clearTimeout(timer));return()=>{active=false;clearTimeout(timer);};},[]);
  const [retry,setRetry]=useState(0);
+ const [extra,setExtra]=useState(false);
  const tokenRef=useRef(masterToken);
  tokenRef.current=masterToken;
  useEffect(()=>{
   let active=true;const controller=new AbortController();
-  setLoading(true);setStatus('Menghubungkan master 31 desain ke server…');
+  setLoading(true);setPack(null);setIndex(0);setReadyFile(null);setStatus(extra?'Memuat desain tambahan 32–52…':'Menghubungkan master 31 desain ke server…');
   const timer=window.setTimeout(()=>controller.abort(),180000);
   (async()=>{
    try{
     const token=recoveryDocumentOnly?await tokenRef.current?.():(await database().auth.getSession()).data.session?.access_token;
     if(!token)throw Error('Sesi admin belum tersedia.');
-    const endpoint='https://zainnet-api.onrender.com/api/yasin/master31';
+    const endpoint='https://zainnet-api.onrender.com/api/yasin/master31'+(extra?'?collection=extra':'');
     const response=await fetch(endpoint,{headers:{Authorization:'Bearer '+token,'X-Zain-Auth-Provider':recoveryDocumentOnly?'neon':'supabase'},cache:'no-store',redirect:'error',signal:controller.signal});
     if(!response.ok)throw Error('Master server belum tersedia ('+response.status+').');
     const blob=await response.blob();
-    const p=await parse(blob);
+    const p=await parse(blob,extra);
     if(!active)return;
-    setPack(p);setIndex(0);setStatus(p.printZip?'31 desain asli siap — master cetak V2 300 DPI.':'Master lama dimuat. Master cetak V2 diperlukan untuk ekspor tanpa render server.');
+    setPack(p);setIndex(0);setStatus(extra?'21 desain tambahan siap untuk pengujian.':p.printZip?'31 desain asli siap — master cetak V2 300 DPI.':'Master lama dimuat. Master cetak V2 diperlukan untuk ekspor tanpa render server.');
    }catch(e){
     if(!active)return;
-    if(!recoveryDocumentOnly){
+    if(!extra&&!recoveryDocumentOnly){
      try{const b=await cache('readonly');if(b){const p=await parse(b);if(active){setPack(p);setStatus('Server belum tersedia; menggunakan master cadangan perangkat.');}return;}}catch{}
     }
     if(active)setStatus('Master server belum dapat dimuat. Coba lagi atau impor ZIP sebagai cadangan.');
    }finally{window.clearTimeout(timer);if(active)setLoading(false);}
   })();
   return()=>{active=false;window.clearTimeout(timer);controller.abort();};
- },[recoveryDocumentOnly,retry]);
+ },[recoveryDocumentOnly,retry,extra]);
  useEffect(()=>{
   if(!pack||!canvas.current||!fonts)return;
   const c=canvas.current,original=document.createElement('canvas');
@@ -128,7 +139,7 @@ export default function YasinMaster31({recoveryDocumentOnly=false,onExportComple
   const ctx=c.getContext('2d');if(ctx)drawCoverPanels(ctx,original,original.width,original.height,c.width,c.height,direction);
   original.width=1;original.height=1;
  },[pack,index,values,female,photo,zoom,dx,dy,fonts,direction]);
- async function load(file?:File){if(!file||busy)return;setBusy(true);try{const p=await parse(file);setPack(p);setIndex(0);if(recoveryDocumentOnly)setStatus('Master siap selama sesi cadangan.');else{try{await cache('readwrite',file);setStatus('Master 31 desain tersimpan di perangkat ini.');}catch{setStatus('Master siap, tetapi penyimpanan browser gagal; impor kembali bila diperlukan.');}}}catch(e){setStatus(String(e));}finally{setBusy(false);}}
+ async function load(file?:File){if(!file||busy)return;setBusy(true);try{const p=await parse(file,extra);setPack(p);setIndex(0);if(extra||recoveryDocumentOnly)setStatus('Master siap selama sesi cadangan.');else{try{await cache('readwrite',file);setStatus('Master 31 desain tersimpan di perangkat ini.');}catch{setStatus('Master siap, tetapi penyimpanan browser gagal; impor kembali bila diperlukan.');}}}catch(e){setStatus(String(e));}finally{setBusy(false);}}
  async function uploadPhoto(file?:File){if(!file||busy)return;if(!/^image\/(jpeg|png|webp)$/.test(file.type)||file.size>20*1024*1024){setStatus('Pilih JPG, PNG atau WEBP maksimal 20 MB.');return;}setBusy(true);try{setPhoto(await img(file));setZoom(1);setDx(0);setDy(0);}catch{setStatus('Foto tidak dapat dibuka.');}finally{setBusy(false);}}
  const valid=Number.isFinite(width)&&Number.isFinite(height)&&width>=50&&width<=500&&height>=50&&height<=500;
  const sheet=printLayout(width,height);
@@ -145,7 +156,7 @@ export default function YasinMaster31({recoveryDocumentOnly=false,onExportComple
   try{
    let image:HTMLImageElement;
    if(pack.printZip){
-    const entry=pack.printZip.file('print/'+String(index+1).padStart(2,'0')+'.jpg');
+    const entry=pack.printZip.file('print/'+String(pack.manifest.templates[index].page).padStart(2,'0')+'.jpg');
     if(!entry)throw Error('Gambar cetak tidak tersedia.');
     image=await withDeadline(img(new Blob([await entry.async('arraybuffer')],{type:'image/jpeg'})),10000,'Gambar master V2 gagal dibuka.');
     if(image.naturalWidth<2716||image.naturalHeight<1830)throw Error('Resolusi master V2 tidak sesuai.');
@@ -179,18 +190,22 @@ export default function YasinMaster31({recoveryDocumentOnly=false,onExportComple
  }catch(e){setStatus('Unduhan gagal: '+String(e));}finally{setBusy(false);}}
  const missing=pack&&fonts?missingFonts(pack.manifest.templates[index].fields.map(f=>f.font),fonts):[];
  const keys=pack?new Set(pack.manifest.templates[index].fields.map(f=>f.k)):new Set<string>();
+ if(keys.has('nameParent')){keys.add('name');keys.add('parent');}
+ if(keys.has('parentName'))keys.add('parent');
+ if(keys.has('birthValue')||keys.has('dates'))keys.add('birth');
+ if(keys.has('deathValue')||keys.has('dates'))keys.add('death');
  const limits:Record<string,number>={};for(const f of pack?.manifest.templates[index].fields||[])limits[f.k]=(limits[f.k]||0)+1;
  const overflow=['children','inlaws','address'].filter(k=>keys.has(k)&&values[k].split(/\r?\n/).length>limits[k]);
  return <main className="min-h-full bg-slate-100 p-4 text-slate-900"><div className="mx-auto max-w-6xl space-y-4">
- <header className="rounded-2xl bg-emerald-950 p-5 text-white"><p className="text-xs font-bold">ZAIN.NET · MENU 12 LINK 3</p><h1 className="text-2xl font-black">Cover Yasin — 31 Desain Asli</h1><p className="text-sm">Master 230 × 155 mm · Penyimpanan terpusat</p></header>
- <section className="rounded-xl bg-white p-4"><p role="status" className="text-sm">{loading?'Memuat 31 desain dari Neon Storage…':status}</p>{!pack&&!loading&&<><button type="button" disabled={busy} onClick={()=>setRetry(v=>v+1)} className="mt-2 rounded-lg bg-emerald-700 px-4 py-2 text-sm font-bold text-white">Coba muat kembali</button><details className="mt-3"><summary className="cursor-pointer text-sm">Impor master ZIP (cadangan jika server tidak tersedia)</summary><label className="mt-2 block text-sm font-bold">Pilih ZIP<input type="file" accept=".zip,application/zip" disabled={busy||loading} className={field} onChange={e=>{void load(e.target.files?.[0]);e.target.value='';}}/></label></details></>}</section>
- {pack&&<>{!pack.printZip&&<details className="rounded-xl bg-white p-4"><summary className="cursor-pointer font-bold">Impor master cetak V2 (cadangan admin)</summary><input type="file" accept=".zip,application/zip" disabled={busy||loading} className={field} onChange={e=>{void load(e.target.files?.[0]);e.target.value='';}}/></details>}<section className="rounded-xl bg-white p-4"><h2 className="font-bold">Jenis Yasin</h2><div className="mt-2 grid gap-2 sm:grid-cols-2">{([['terjemah','Yasin Terjemah — buka kiri'],['tanpa-terjemah','Yasin Tanpa Terjemah — buka kanan']] as const).map(([v,label])=><button type="button" disabled={busy} key={v} aria-pressed={direction===v} onClick={()=>setDirection(v)} className={'rounded-xl border-2 p-3 text-sm font-bold '+(direction===v?'border-emerald-600 bg-emerald-50 text-emerald-900':'border-slate-200')}>{label}</button>)}</div><p className="mt-2 text-xs text-slate-600">{direction==='terjemah'?'Cover belakang di kiri, cover depan di kanan.':'Cover depan di kiri, cover belakang di kanan.'} Tulisan dan foto tetap menghadap normal.</p></section><div className="grid grid-cols-3 gap-2 sm:grid-cols-6 lg:grid-cols-8">{pack.thumbs.map((im,i)=><button type="button" disabled={busy} key={i} onClick={()=>setIndex(i)} aria-pressed={index===i} className={'rounded-lg border-2 bg-white p-1 text-xs '+(index===i?'border-emerald-600':'border-transparent')}><Thumb im={im} direction={direction}/><span>Desain {String(i+1).padStart(2,'0')}</span></button>)}</div>
+ <header className="rounded-2xl bg-emerald-950 p-5 text-white"><p className="text-xs font-bold">ZAIN.NET · MENU 12 LINK 3</p><h1 className="text-2xl font-black">Cover Yasin — 52 Desain (uji integrasi)</h1><p className="text-sm">Master 230 × 155 mm · Penyimpanan terpusat</p></header>
+ <section className="rounded-xl bg-white p-4"><div className="flex gap-2 mb-3"><button type="button" disabled={busy||loading} onClick={()=>setExtra(false)} aria-pressed={!extra} className="rounded border p-2">Desain 01–31</button><button type="button" disabled={busy||loading} onClick={()=>setExtra(true)} aria-pressed={extra} className="rounded border p-2">Desain 32–52 (uji)</button></div><p role="status" className="text-sm">{loading?'Memuat desain dari Neon Storage…':status}</p>{!pack&&!loading&&<><button type="button" disabled={busy} onClick={()=>setRetry(v=>v+1)} className="mt-2 rounded-lg bg-emerald-700 px-4 py-2 text-sm font-bold text-white">Coba muat kembali</button><details className="mt-3"><summary className="cursor-pointer text-sm">Impor master ZIP (cadangan jika server tidak tersedia)</summary><label className="mt-2 block text-sm font-bold">Pilih ZIP<input type="file" accept=".zip,application/zip" disabled={busy||loading} className={field} onChange={e=>{void load(e.target.files?.[0]);e.target.value='';}}/></label></details></>}</section>
+ {pack&&<>{!pack.printZip&&<details className="rounded-xl bg-white p-4"><summary className="cursor-pointer font-bold">Impor master cetak V2 (cadangan admin)</summary><input type="file" accept=".zip,application/zip" disabled={busy||loading} className={field} onChange={e=>{void load(e.target.files?.[0]);e.target.value='';}}/></details>}<section className="rounded-xl bg-white p-4"><h2 className="font-bold">Jenis Yasin</h2><div className="mt-2 grid gap-2 sm:grid-cols-2">{([['terjemah','Yasin Terjemah — buka kiri'],['tanpa-terjemah','Yasin Tanpa Terjemah — buka kanan']] as const).map(([v,label])=><button type="button" disabled={busy} key={v} aria-pressed={direction===v} onClick={()=>setDirection(v)} className={'rounded-xl border-2 p-3 text-sm font-bold '+(direction===v?'border-emerald-600 bg-emerald-50 text-emerald-900':'border-slate-200')}>{label}</button>)}</div><p className="mt-2 text-xs text-slate-600">{direction==='terjemah'?'Cover belakang di kiri, cover depan di kanan.':'Cover depan di kiri, cover belakang di kanan.'} Tulisan dan foto tetap menghadap normal.</p></section><div className="grid grid-cols-3 gap-2 sm:grid-cols-6 lg:grid-cols-8">{pack.thumbs.map((im,i)=><button type="button" disabled={busy} key={i} onClick={()=>setIndex(i)} aria-pressed={index===i} className={'rounded-lg border-2 bg-white p-1 text-xs '+(index===i?'border-emerald-600':'border-transparent')}><Thumb im={im} direction={direction}/><span>Desain {String(pack.manifest.templates[i].page).padStart(2,'0')}</span></button>)}</div>
  <div className="grid gap-4 lg:grid-cols-2"><section className="space-y-3 rounded-xl bg-white p-4"><label className="block font-bold">Jenis kelamin<select className={field} value={female?'female':'male'} onChange={e=>setFemale(e.target.value==='female')}><option value="male">Laki-laki — Almarhum</option><option value="female">Perempuan — Almarhumah</option></select></label>
  {keys.has('event')&&<div className="space-y-2"><label className="block text-sm font-bold">Peringatan wafat<select className={field} value={eventChoice} onChange={e=>{const v=e.target.value;setEventChoice(v);if(v!=='custom')setValues(p=>({...p,event:v}));}}>{memorialOptions.map(([label,value])=><option key={value} value={value}>{label}</option>)}<option value="custom">Lainnya / isi sendiri</option></select></label>{eventChoice==='custom'?<label className="block text-sm font-bold">Keterangan acara<input className={field} maxLength={160} value={values.event} onChange={e=>setValues(p=>({...p,event:e.target.value}))}/></label>:<p className="text-xs text-slate-600">{values.event}</p>}</div>}
  {Object.entries(labels).filter(([k])=>k!=='event'&&keys.has(k)).map(([k,label])=><label key={k} className="block text-sm font-bold">{label}{['children','inlaws','address'].includes(k)?<textarea rows={k==='address'?2:5} className={field} value={values[k]} onChange={e=>setValues(v=>({...v,[k]:e.target.value}))}/>:<input className={field} value={values[k]} maxLength={160} onChange={e=>setValues(v=>({...v,[k]:e.target.value}))}/>}</label>)}
  <label className="block text-sm font-bold">Foto<input type="file" accept="image/jpeg,image/png,image/webp" disabled={busy} className={field} onChange={e=>{void uploadPhoto(e.target.files?.[0]);e.target.value='';}}/></label>
  {photo&&<><button className="rounded border p-2 text-sm" type="button" onClick={()=>setPhoto(null)}>Hapus foto</button>{([['Zoom',zoom,setZoom,1,3,.05],['Geser horizontal',dx,setDx,-100,100,1],['Geser vertikal',dy,setDy,-100,100,1]] as const).map(([label,v,set,min,max,step])=><label key={label} className="block text-sm">{label}<input type="range" className="block w-full" value={v} min={min} max={max} step={step} onChange={e=>set(Number(e.target.value))}/></label>)}</>}
- </section><section className="rounded-xl bg-white p-4 lg:self-start lg:sticky lg:top-3"><h2 className="font-bold">Pratinjau desain {index+1}</h2><div className="mt-2 grid grid-cols-2 text-center text-xs font-bold text-slate-600"><span>{direction==='terjemah'?'Cover belakang':'Cover depan'}</span><span>{direction==='terjemah'?'Cover depan':'Cover belakang'}</span></div><canvas ref={canvas} className="mt-2 block w-full border"/><p className="mt-2 text-xs">{!fonts?'Memuat font master…':missing.length?'Font asli belum tersedia: '+missing.join(', ')+'. Font pengganti digunakan; periksa hasil cetak.':'Font sesuai keluarga font master. Periksa hasil sebelum cetak.'}</p>
+ </section><section className="rounded-xl bg-white p-4 lg:self-start lg:sticky lg:top-3"><h2 className="font-bold">Pratinjau desain {pack.manifest.templates[index].page}</h2><div className="mt-2 grid grid-cols-2 text-center text-xs font-bold text-slate-600"><span>{direction==='terjemah'?'Cover belakang':'Cover depan'}</span><span>{direction==='terjemah'?'Cover depan':'Cover belakang'}</span></div><canvas ref={canvas} className="mt-2 block w-full border"/><p className="mt-2 text-xs">{!fonts?'Memuat font master…':missing.length?'Font asli belum tersedia: '+missing.join(', ')+'. Font pengganti digunakan; periksa hasil cetak.':'Font sesuai keluarga font master. Periksa hasil sebelum cetak.'}</p>
  {overflow.length>0&&<p role="alert" className="text-red-700 text-sm">Jumlah baris melebihi kapasitas: {overflow.map(k=>labels[k]+' (maks. '+limits[k]+')').join(', ')}</p>}<div className="mt-3 grid grid-cols-2 gap-2"><label className="text-sm">Lebar (mm)<input className={field} type="number" min={50} max={500} value={width} onChange={e=>setWidth(Number(e.target.value))}/></label><label className="text-sm">Tinggi (mm)<input className={field} type="number" min={50} max={500} value={height} onChange={e=>setHeight(Number(e.target.value))}/></label></div><button type="button" onClick={()=>{setWidth(originalWidth);setHeight(originalHeight);}} className="mt-2 text-sm underline">Kembalikan ukuran asli</button>
  <div className="mt-3 space-y-2">{readyFile&&<a href={readyFile.url} download={readyFile.name} className="block rounded-lg bg-emerald-100 p-3 text-center font-bold text-emerald-900 underline">PDF siap — klik untuk unduh jika belum otomatis</a>}<p role={status.startsWith("Unduhan gagal")?"alert":"status"} aria-live="polite" className={"text-sm font-medium "+(status.startsWith("Unduhan gagal")?"rounded-lg bg-red-50 p-3 text-red-800":"text-slate-700")}>{status}</p><button type="button" disabled={busy||!fonts||!valid||!values.name.trim()||!values.event.trim()||overflow.length>0} onClick={()=>void exportPDF('single')} className="block w-full rounded-xl border-2 border-emerald-700 p-3 font-bold text-emerald-800 disabled:opacity-40">{busy?'Memproses…':'Unduh PDF Asli (1 Cover)'}</button><button type="button" disabled={busy||!fonts||!valid||!sheet||!values.name.trim()||!values.event.trim()||overflow.length>0} onClick={()=>void exportPDF('print4')} className="block w-full rounded-xl bg-emerald-700 p-3 font-bold text-white disabled:opacity-40">{busy?'Memproses…':'Unduh PDF Proses Cetak (4 Cover)'}</button><p className="text-xs text-slate-600">Lembar 475 × 320 mm landscape • 2 × 2 • ukuran tiap cover tetap {width} × {height} mm • tanpa pengecilan.</p>{!sheet&&<p role="alert" className="text-sm text-red-700">Ukuran ini tidak muat 4 cover pada lembar 475 × 320 mm. Sesuaikan ukuran atau unduh PDF asli.</p>}</div></section></div></>}
  </div></main>;

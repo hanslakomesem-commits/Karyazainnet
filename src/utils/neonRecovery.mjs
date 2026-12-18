@@ -10,6 +10,20 @@ class RecoveryError extends Error {
  constructor(message,status=0,retry=false){super(message);this.status=status;this.retry=retry;}
 }
 const transient=status=>status===408||status===425||status===429||status>=500;
+// Diagnostic metadata only; never display the JWT, identity, email or raw server error.
+// The Data API remains the sole authority and any refusal is still fail-closed.
+export function describeNeonDenial(jwt,body,userId){
+ let role='tidak diketahui',subject='tidak diketahui';
+ try{
+  const payload=JSON.parse(atob(jwt.split('.')[1].replace(/-/g,'+').replace(/_/g,'/')));
+  role=payload.role==='authenticated'?'authenticated':payload.role==='user'?'user':payload.role===undefined?'kosong':'lainnya';
+  subject=typeof userId==='string'&&typeof payload.sub==='string'?(payload.sub===userId?'sesuai':'berbeda'):'tidak diketahui';
+ }catch{}
+ const code=typeof body?.code==='string'&&/^(?:[0-9A-Z]{5}|PGRST[0-9]{3})$/.test(body.code)?body.code:'tanpa kode';
+ const m=typeof body?.message==='string'?body.message:'';
+ const detail=m.includes('ACCOUNT_NOT_VERIFIED')?'pemetaan identitas':/permission denied for schema/i.test(m)?'izin skema':/permission denied for function/i.test(m)?'izin fungsi':/permission denied to set role|role .* does not exist/i.test(m)?'izin role':/permission denied/i.test(m)?'izin database':'lainnya';
+ return 'Diagnostik: '+code+' / '+detail+' / role '+role+' / identitas '+subject+'.';
+}
 export function createNeonRecovery(request=fetch,delay=ms=>new Promise(resolve=>setTimeout(resolve,ms))){
  const call=async(url,options)=>{
   try{return await request(url,options);}
@@ -31,7 +45,7 @@ export function createNeonRecovery(request=fetch,delay=ms=>new Promise(resolve=>
   const res=await call(DATA+'/rpc/academic_account_status',{method:'POST',headers:{Authorization:'Bearer '+jwt,'Content-Profile':'nota_recovery','Content-Type':'application/json',Accept:'application/json'},body:'{}',credentials:'omit',cache:'no-store',redirect:'error',signal:AbortSignal.timeout(15000)});
   if(!res.ok){
    const status=res.status;
-   if(status===403)throw new RecoveryError('Akses akun ditolak oleh database Neon (HTTP 403). Hubungi admin.',status,false);
+   if(status===403){const details=await res.json().catch(()=>null);throw new RecoveryError('Akses akun ditolak oleh database Neon (HTTP 403). Hubungi admin. '+describeNeonDenial(jwt,details,session.user.id),status,false);}
    if(status===401)throw new RecoveryError('Token Neon ditolak (HTTP 401). Jika tetap gagal, masuk ulang melalui OTP.',status,true);
    if(transient(status))throw new RecoveryError('Database Neon sementara belum merespons (HTTP '+status+'). Coba lagi tanpa mengunggah ulang.',status,true);
    throw new RecoveryError('Verifikasi database Neon gagal (HTTP '+status+'). Hubungi admin.',status,false);

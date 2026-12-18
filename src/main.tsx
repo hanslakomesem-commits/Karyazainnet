@@ -8,6 +8,7 @@ const NeonRecovery = lazy(() => import('./components/NeonRecoveryDashboard').the
 const recoveryMode = new URLSearchParams(window.location.search).get('neon_recovery') === '1';
 import { ErrorBoundary } from './components/ErrorBoundary';
 import './index.css';
+import '@fontsource/tinos/700.css';
 import './journalConverter/components/ArticleProcessingBanner.css';
 
 createRoot(document.getElementById('root')!).render(

@@ -127,7 +127,8 @@ export function detectMetadataFromText(pages: PageTextInfo[], rawFilename?: stri
  */
 export function detectSectionsFromText(
   pages: PageTextInfo[],
-  meta: ThesisMetadata
+  meta: ThesisMetadata,
+  enhanced = false
 ): SectionRange[] {
   const total = pages.length;
 
@@ -182,6 +183,33 @@ export function detectSectionsFromText(
     {key:'LAMPIRAN', re:/^(?:DAFTAR\s+LAMPIRAN|LAMPIRAN(?:\s*[- ]\s*LAMPIRAN)?|PEDOMAN\s+WAWANCARA|PEDOMAN\s+OBSERVASI|INSTRUMEN\s+PENELITIAN|APPENDICES|APPENDIX)(?:\s+\d+)?$/i},
     {key:'RIWAYAT_HIDUP', re:/^(?:DAFTAR\s+)?(?:RIWAYAT\s+HIDUP|CURRICULUM\s+VITAE|BIODATA\s+PENULIS)$/i}
   ];
+  // Only trust TOC rows inside a real table of contents, including wrapped titles.
+  // They corroborate a physical heading; they never create a chapter by themselves.
+  const tocChapters = new Map<number, {printed:number; title:string}>();
+  let tocAppendix: number | undefined;
+  const titleKey=(s:string)=>normalize(s).toUpperCase().replace(/[^A-Z0-9]/g,'');
+  if(enhanced){
+    let collecting=false;
+    let pending='';
+    for(const page of pages){
+      const rows=linesOf(page.text||'');
+      const first=rows.find(l=>!/^(?:\d+|[ivxlcdm]{1,8})$/i.test(l))||'';
+      if(/^(?:DAFTAR ISI|TABLE OF CONTENTS)$/i.test(first)){collecting=true;pending='';}
+      else if(collecting && /^(?:DAFTAR (?:TABEL|GAMBAR|LAMPIRAN)|BAB\s+(?:I|1)\b)/i.test(first) && !tocEntry(first))break;
+      if(!collecting)continue;
+      for(const line of rows){
+        if(chapterPattern.test(line))pending=line;
+        else if(pending && !/^(?:[A-Z]\.|\d+\.)/.test(line))pending+=' '+line;
+        else pending='';
+        const row=pending.match(/^(?:BAB|CHAPTER)\s+(III|IV|II|I|V|[1-5])\b\s*(.*?)\s*[.·…]{2,}\s*(\d{1,4})$/i);
+        if(row){tocChapters.set(chapterNumber(row[1]),{printed:Number(row[3]),title:row[2]});pending='';}
+        const appendix=line.match(/^LAMPIRAN\s*[.·…]{2,}\s*(\d{1,4})$/i);
+        if(appendix)tocAppendix=Number(appendix[1]);
+      }
+    }
+  }
+  const printedNumber=(lines:string[], n:number)=>lines.slice(0,2).concat(lines.slice(-2)).some(l=>l===String(n));
+  const chapterOffsets=new Set<number>();
   const sectionStarts: {key: SectionKey; startPage: number}[] = total ? [{key:'COVER',startPage:1}] : [];
   const seen = new Set<SectionKey>(total ? ['COVER'] : []);
   let lastChapter = 0;
@@ -227,25 +255,62 @@ export function detectSectionsFromText(
     }
     // A real chapter title must occupy the first meaningful line, with a recognized
     // title on that line or the next; no page-number suffix or leaders.
-    const cm = first.match(chapterPattern);
-    if (cm && !tocEntry(first) && !tocLike && !backMatter) {
+    let chapterLineIndex=lines.indexOf(first);
+    if(enhanced && !tocLike && !backMatter){
+      // A chapter can begin mid-page. Require the exact TOC title and a
+      // printed page number or a previously confirmed physical-page offset.
+      const matched=lines.findIndex((line,idx)=>{
+        const m=line.match(chapterPattern);
+        if(!m||tocEntry(line))return false;
+        const n=chapterNumber(m[1]), entry=tocChapters.get(n);
+        if(!entry||n<=lastChapter)return false;
+        const heading=m[2].trim()||lines[idx+1]||'';
+        return titleKey(heading)===titleKey(entry.title) &&
+          (printedNumber(lines,entry.printed)||chapterOffsets.has(i+1-entry.printed));
+      });
+      if(matched>=0)chapterLineIndex=matched;
+    }
+    const chapterLine=lines[chapterLineIndex]||first;
+    const cm = chapterLine.match(chapterPattern);
+    if (cm && !tocEntry(chapterLine) && !tocLike && !backMatter) {
       const n = chapterNumber(cm[1]);
       const tail = cm[2].trim();
-      const next = top[1] || '';
-      const validTitle = tail ? chapterTitle.test(tail) && tail.length <= 100 : chapterTitle.test(next) && !tocEntry(next) && next.length <= 100;
-      const bodyLines = top.length ? lines.slice(lines.indexOf(first) + (tail ? 1 : 2)) : [];
+      const next = lines[chapterLineIndex+1] || '';
+      const entry=tocChapters.get(n);
+      const heading=tail||next;
+      const tocConfirmed=enhanced && !!entry && titleKey(heading)===titleKey(entry.title) &&
+        (printedNumber(lines,entry.printed)||chapterOffsets.has(i+1-entry.printed));
+      const validTitle = tocConfirmed || (tail ? chapterTitle.test(tail) && tail.length <= 100 : chapterTitle.test(next) && !tocEntry(next) && next.length <= 100);
+      const bodyLines = lines.slice(chapterLineIndex + (tail ? 1 : 2));
       const nextPageLines = linesOf(pages[i+1]?.text || '');
       const hasProse = (ls: string[]) => ls.some(l => l.length >= 55 && !tocEntry(l) && !chapterPattern.test(l) && l.split(' ').length >= 7);
       const nextPageToc = nextPageLines.filter(tocEntry).length >= 2 || nextPageLines.some(l => chapterPattern.test(l) && tocEntry(l));
       const tocExitConfirmed = !inToc || hasProse(bodyLines) || (bodyLines.length <= 2 && !nextPageToc && hasProse(nextPageLines));
       if (validTitle && tocExitConfirmed && n > lastChapter && n <= 5) {
         add(chapterKeys[n-1],i+1);
+        if(enhanced && entry && titleKey(heading)===titleKey(entry.title) &&
+          (printedNumber(lines,entry.printed)||(n===1 && entry.printed===1)))chapterOffsets.add(i+1-entry.printed);
         lastChapter=n;
         inToc=false;
         continue;
       }
     }
     if (inToc && lastChapter===0) continue;
+    if(enhanced && lastChapter>0 && !tocLike){
+      const declaration=top.some(line=>headingRules.some(r=>r.key==='KEASLIAN_TULISAN'&&r.re.test(line)));
+      if(declaration && !seen.has('KEASLIAN_TULISAN') && (backMatter||/^LAMPIRAN/i.test(first))){
+        const previous=linesOf(pages[i-1]?.text||'');
+        if(tocAppendix!==undefined && sectionStarts.at(-1)?.key==='DAFTAR_PUSTAKA' &&
+           printedNumber(previous,tocAppendix) && previous.every(l=>/^(?:\d+|[ivxlcdm]{1,8})$/i.test(l))){
+          add('LAMPIRAN',i);
+        }
+        add('KEASLIAN_TULISAN',i+1);backMatter=true;continue;
+      }
+      if(sectionStarts.at(-1)?.key==='KEASLIAN_TULISAN' &&
+        /^(?:KUESIONER|ANGKET(?: PENELITIAN)?|PEDOMAN WAWANCARA|PEDOMAN OBSERVASI|TABULASI DATA)$/i.test(first)){
+        add('LAMPIRAN',i+1);continue;
+      }
+    }
     // Front/back sections also require a standalone heading at the top.
     // Numbered appendix captions often precede an embedded scan (no other text).
     // Only recognize them after a real chapter; never interpret the front-matter list as an appendix.
@@ -299,3 +364,4 @@ export function detectSectionsFromText(
 
   return results;
 }
+

@@ -18,7 +18,7 @@ import {
 import JSZip from 'jszip';
 import { saveAs } from 'file-saver';
 import { BatchFileItem, SectionRange, ThesisMetadata } from '../types';
-import { extractPdfText, getScanQualityStatus } from '../lib/pdfExtractor';
+import { extractPdfText, getScanQualityStatus, recoverSparsePages } from '../lib/pdfExtractor';
 import { extractDocxText } from '../lib/docxExtractor';
 import { convertImagesToPdfBuffer } from '../lib/imageToPdf';
 import { detectMetadataFromText, detectSectionsFromText } from '../lib/heuristicsDetector';
@@ -152,8 +152,9 @@ export const BatchSplitterView: React.FC<BatchSplitterViewProps> = ({
           )
         );
 
+        if(recoveryLocalOnly && pdfBuffer) pagesText=await recoverSparsePages(pdfBuffer,pagesText);
         const metadata = detectMetadataFromText(pagesText, currentItem.fileName);
-        const sections = detectSectionsFromText(pagesText, metadata);
+        const sections = detectSectionsFromText(pagesText, metadata,recoveryLocalOnly);
         if(recoveryLocalOnly && pagesText.length>5 && !sections.some(sec=>sec.detected && sec.key==='BAB_I')) throw Error('BAB I belum terdeteksi otomatis. Coba ulang dengan PDF asli yang jelas.');
         const qualityInfo = getScanQualityStatus(
           pagesText,
@@ -452,3 +453,4 @@ export const BatchSplitterView: React.FC<BatchSplitterViewProps> = ({
     </div>
   );
 };
+

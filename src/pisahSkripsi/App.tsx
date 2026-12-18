@@ -18,7 +18,7 @@ import {
   SectionRange,
   ThesisMetadata,
 } from './types';
-import { extractPdfText, forceHighPrecisionOcr } from './lib/pdfExtractor';
+import { extractPdfText, forceHighPrecisionOcr, recoverSparsePages, recoverOcrPages } from './lib/pdfExtractor';
 import { extractDocxText } from './lib/docxExtractor';
 import { convertImagesToPdfBuffer } from './lib/imageToPdf';
 import {
@@ -163,6 +163,12 @@ export default function App({
         setExtractionEngine(pdfResult.engine || 'browser');
         pages = pdfResult.pages;
         loadedDoc = pdfResult.pdfDoc;
+        if(recoveryLocalOnly&&recoveryLink===3){
+          setProgress({step:'ocr',message:'Memeriksa halaman scan otomatis...',percentage:61});
+          pages=await recoverSparsePages(safeBuffer,pages,(curr,tot)=>setProgress({
+            step:'ocr',message:`OCR halaman scan ${curr} dari ${tot}...`,percentage:61+Math.floor(curr/tot*8)
+          }));
+        }
       }
 
       if (pages.length === 0) {
@@ -182,7 +188,7 @@ export default function App({
       const detectedMeta = detectMetadataFromText(pages, name);
       setMetadata(detectedMeta);setMetadataEngine('local');
 
-      const detectedSections = detectSectionsFromText(pages, detectedMeta);
+      const detectedSections = detectSectionsFromText(pages, detectedMeta,recoveryLocalOnly&&recoveryLink===3);
       if(recoveryLocalOnly && recoveryLink===3 && pages.length>5 && !detectedSections.some(sec=>sec.detected && sec.key==='BAB_I')) throw Error('BAB I belum terdeteksi otomatis. Coba ulang dengan PDF asli yang jelas.');
       setSections(detectedSections);
 
@@ -290,7 +296,8 @@ export default function App({
         percentage: 20,
       });
 
-      const ocrPages = await forceHighPrecisionOcr(pdfBuffer, (curr, tot) => {
+      const ocrRunner=recoveryLocalOnly&&recoveryLink===3 ? (b:ArrayBuffer,cb:(c:number,t:number)=>void)=>recoverOcrPages(b,undefined,cb) : forceHighPrecisionOcr;
+      const ocrPages = await ocrRunner(pdfBuffer, (curr, tot) => {
         const pct = 20 + Math.floor((curr / tot) * 70);
         setProgress({
           step: 'ocr',
@@ -307,7 +314,7 @@ export default function App({
       const detectedMeta = detectMetadataFromText(ocrPages, fileName || '');
       setMetadata(detectedMeta);
 
-      const detectedSections = detectSectionsFromText(ocrPages, detectedMeta);
+      const detectedSections = detectSectionsFromText(ocrPages, detectedMeta,recoveryLocalOnly&&recoveryLink===3);
       setSections(detectedSections);
 
       setProgress({
@@ -437,7 +444,7 @@ export default function App({
             {pdfBuffer && signedBusy && <div className="rounded-xl border border-amber-300 bg-amber-50 text-amber-900 p-4 text-sm">Selesaikan deteksi atau abaikan halaman tambahan sebelum memisahkan file. Pratinjau PDF asli tersedia di bawah.</div>}
             {pdfBuffer && signedBusy && <ThumbnailGrid pdfDoc={pdfDoc} pagesText={pagesText} sections={sections}/>}
             {recoveryLocalOnly && recoveryLink===3 && progress?.step==='error' && <button type="button" className="rounded-lg border border-blue-300 px-4 py-2 text-sm font-semibold text-blue-700" onClick={()=>{const source=retrySource.current;if(source)void processPdfBuffer(source.buffer,source.name,source.size);}}>Coba analisis otomatis lagi</button>}
-            {recoveryLocalOnly && recoveryLink===3 && pdfBuffer && progress?.step==='done' && <p className="text-sm text-emerald-700">V4.13 — Analisis otomatis: {extractionEngine==='render'?'Server Render ZAIN.NET':extractionEngine==='ocr'?'OCR':'mesin PDF perangkat'} • {pagesText.length} halaman fisik</p>}
+            {recoveryLocalOnly && recoveryLink===3 && pdfBuffer && progress?.step==='done' && <p className="text-sm text-emerald-700">V4.14 — Analisis otomatis: {extractionEngine==='render'?'Server Render ZAIN.NET':extractionEngine==='ocr'?'OCR':'mesin PDF perangkat'} • {pagesText.length} halaman fisik</p>}
             {pdfBuffer && !signedBusy && (
               <>
                 <div className="flex flex-wrap gap-2 mb-2"><AiEngineIndicator engine={metadataEngine} scope="Metadata"/><AiEngineIndicator engine="local" scope="Batas halaman"/></div>
@@ -512,3 +519,4 @@ export default function App({
     </div>
   );
 }
+

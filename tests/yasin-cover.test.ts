@@ -27,3 +27,23 @@ test('fixed master retains original pixels outside editable areas and clips the 
  assert.ok(out.toBuffer('image/png').length>4000);
  assert.deepEqual(fixedPixels(210),{width:2480,height:1671});
 });
+
+import {prayerText,titleFor,validateManifest,drawOverlay,initial,type Manifest,type Field} from '../src/yasin/yasin31Engine';
+test('gender updates every Almarhum/Almarhumah occurrence, not just the name',()=>{
+ const line='ijinkan kami dari keluarga Almarhumah menyampaikan kepada Almarhumah. Semoga Almarhumah ditempatkan di Surga-Nya Allah SWT';
+ assert.equal(titleFor('male'),'Almarhum');
+ assert.equal(titleFor('female'),'Almarhumah');
+ assert.equal((prayerText(line,'male').match(/Almarhum\b/g)||[]).length,3);
+ assert.doesNotMatch(prayerText(line,'male'),/Almarhumah/);
+ assert.equal(prayerText(prayerText(line,'male'),'female'),line);
+});
+test('31-design manifest validation and transparent overlay protect fixed artwork',()=>{
+ const mk=(k:string,y:number):Field=>({k,b:[380,y,590,y+15],size:12,color:0xffffff,font:'Poppins-Bold'});
+ const m:Manifest={version:'ZAINNET_YASIN31_V1',width:651.968,height:439.37,templates:Array.from({length:31},(_,i)=>({page:i+1,fields:['event','name','parent','birth','death'].map((k,j)=>mk(k,300+j*20)),photo:[330,160,438,325,'ellipse']}))};
+ assert.equal(validateManifest(m).templates.length,31);
+ assert.throws(()=>validateManifest({...m,templates:m.templates.slice(1)}));
+ const c=createCanvas(660,440),photo=createCanvas(100,100);photo.getContext('2d').fillRect(0,0,100,100);
+ drawOverlay(c as unknown as HTMLCanvasElement,m,m.templates[0],{...initial,gender:'female',name:'Siti Aminah',relation:'Binti',parent:'Abdullah',birth:'1 Januari 1960',death:'1 Desember 2026'},Object.assign(photo,{naturalWidth:100,naturalHeight:100}) as unknown as HTMLImageElement,660);
+ assert.equal(c.getContext('2d').getImageData(10,10,1,1).data[3],0);
+ assert.equal(c.getContext('2d').getImageData(495,207,1,1).data[3],255);
+});

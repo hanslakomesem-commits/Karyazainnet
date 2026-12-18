@@ -626,7 +626,7 @@ export const categoriesData: ToolCategory[] = [
         badge: "Menu 12 • Hard Cover V4.46",
         priceRp: 0,
       },
-      { id:"cover-3", categoryId:12, number:3, title:"Edit Cover Yasin Otomatis", domain:"www.zainnet.store", url:"internal://yasin-cover", description:"Template 01 master desain tetap. Isi Mengenang, nama, Bin/Binti, Lahir, Wafat dan upload foto. Pratinjau langsung dan ekspor JPG/PNG/PDF.", badge:"Link 3 • Cover Yasin · Template 01", priceRp:0 }
+      { id:"cover-3", categoryId:12, number:3, title:"Edit Cover Yasin Otomatis", domain:"www.zainnet.store", url:"internal://yasin-cover", description:"31 desain asli PDF, pilihan Almarhum/Almarhumah, doa belakang otomatis, foto, pratinjau dan ekspor PDF siap cetak. Impor master satu kali di perangkat.", badge:"Link 3 • Cover Yasin · 31 Desain Asli", priceRp:0 }
     ]
   }
 ];

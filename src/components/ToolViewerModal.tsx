@@ -15,7 +15,7 @@ import { SewaTogaView } from './SewaTogaView';
 import { ArtikelGeminiView } from './ArtikelGeminiView';
 import JournalConverterApp from '../journalConverter/App';
 import PisahSkripsiApp from '../pisahSkripsi/App';
-const YasinCoverView=lazy(()=>import('../yasin/YasinCoverView'));
+const YasinCoverView=lazy(()=>import('../yasin/Yasin31View'));
 const PlagiarismV2App = lazy(() => import('../plagiarismV2/App'));
 
 interface ToolViewerModalProps {

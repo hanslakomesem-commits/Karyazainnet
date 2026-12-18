@@ -23,7 +23,11 @@ test('Menu 2 Link 1/2 use original iframe and Link 3 uses verified native splitt
  assert.ok(app.includes('!recoveryLocalOnly&&<AdminLoginModal'));
  assert.ok(pdf.indexOf('if (localOnly && !allowAutomaticRecovery) {')>=0 && pdf.indexOf('if (localOnly && !allowAutomaticRecovery) {')<pdf.indexOf("fetch(backendUrl('/api/extract-pdf-text')"));
  assert.ok(batch.includes('extractPdfText(pdfBuffer,undefined,undefined,recoveryLocalOnly,recoveryLocalOnly)'));
- assert.ok(signed.includes('extractPdfText(bytes,undefined,undefined,recoveryLocalOnly,recoveryLocalOnly)'));
+ assert.ok(signed.includes('extractPdfText(bytes,undefined,undefined,true,true,true)'));
+ assert.ok(signed.includes('signedPageKinds.map'));
+ assert.ok(signed.includes('grid-cols-1 md:grid-cols-3'));
+ assert.ok(signed.includes('accept=".pdf,.jpg,.jpeg,.png,application/pdf,image/jpeg,image/png"'));
+ assert.ok(!signed.includes('type="file" multiple'));
 });
 
 test('expanded native modules retain export verification and isolate business services',()=>{const dash=readFileSync('src/components/NeonRecoveryDashboard.tsx','utf8');for(const tool of ['num-2','num-3','foto-1','gabung-1','cover-3','nota-1','toga-1']){assert.equal(canOpenLocalRecovery(admin,tool),true);assert.equal(canOpenLocalRecovery({...admin,account_role:'public'},tool),false);assert.equal(canOpenLocalRecovery({...admin,transactions_enabled:true},tool),false);}assert.ok(dash.includes('onCorrectionComplete={verifyExport}'));assert.ok(dash.includes('recoveryDocumentOnly onExportComplete={verifyExport}'));assert.ok(dash.includes('https://zainnet-nota-v8.pages.dev/'));assert.ok(dash.includes('https://sewatoga.pages.dev/'));});

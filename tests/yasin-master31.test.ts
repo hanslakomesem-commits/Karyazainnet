@@ -147,3 +147,45 @@ test('extra collection stays separate from original 31 and supports split fields
  assert.match(canvasFont('TimesNewRomanPS-BoldMT',20),/700 20px "Times New Roman"/);
  assert.match(canvasFont('Lato-Black',10),/900 10px "Lato"/);
 });
+
+import {prepareYasinExport} from '../src/yasin/exportAccess';
+test('authorized local Yasin ZIP exports repeatedly without another Neon query, while session remains open',async()=>{
+ let checks=0,queries=0,open=true;
+ const opts={recoveryDocumentOnly:true,serverAuthorized:true,preRendered:true,
+  assertLocalSession:()=>{checks++;if(!open)throw Error('closed');},
+  getToken:async()=>{queries++;throw Error('HTTP 403');},
+  verifyExport:async()=>{queries++;throw Error('HTTP 403');}};
+ for(const filename of ['one.pdf','four.pdf']){
+  const access=await prepareYasinExport(opts);
+  assert.equal(access.token,undefined);
+  await access.complete(filename);
+ }
+ assert.equal(checks,4);assert.equal(queries,0);
+ const inFlight=await prepareYasinExport(opts);open=false;
+ await assert.rejects(()=>inFlight.complete('cancelled.pdf'),/closed/);
+ await assert.rejects(()=>prepareYasinExport(opts),/closed/);
+});
+test('manual, legacy, normal and missing-session-callback routes retain live API checks',async()=>{
+ const base={recoveryDocumentOnly:true,serverAuthorized:true,preRendered:true,
+  assertLocalSession:()=>assert.fail('not a local export'),
+  getToken:async()=>{throw Error('HTTP 403');},verifyExport:async(_name:string)=>{}};
+ for(const mod of [{serverAuthorized:false},{preRendered:false},{recoveryDocumentOnly:false},{assertLocalSession:undefined}]){
+  await assert.rejects(()=>prepareYasinExport({...base,...mod}),/HTTP 403/);
+ }
+ let called=0;
+ const access=await prepareYasinExport({...base,preRendered:false,getToken:async()=>'verified-token',verifyExport:async name=>{called++;assert.equal(name,'test.pdf');throw Error('HTTP 403');}});
+ assert.equal(access.token,'verified-token');
+ await assert.rejects(()=>access.complete('test.pdf'),/HTTP 403/);
+ assert.equal(called,1);
+});
+test('only successful server master response marks a ZIP as authorized',()=>{
+ const ui=readFileSync('src/yasin/YasinMaster31.tsx','utf8');
+ assert.equal(ui.match(/serverAuthorized:true/g)?.length,1);
+ assert.ok(ui.indexOf("if(!response.ok)throw Error")<ui.indexOf("setPack({...p,serverAuthorized:true})"));
+ assert.ok(ui.includes("assertLoadedMasterSession?:"));
+ assert.ok(ui.includes("await access.complete(name);assertMounted();"));
+ const dashboard=readFileSync('src/components/NeonRecoveryDashboard.tsx','utf8');
+ assert.ok(dashboard.includes("active!=='cover-3'||!canOpenLocalRecovery(account,'cover-3')"));
+ assert.ok(dashboard.includes("onExportComplete={verifyExport} masterToken={documentToken} assertLoadedMasterSession={assertLoadedYasinSession}"));
+ assert.match(canvasFont('TimesNewRomanPS-BoldMT',20),/"Times New Roman", "Tinos"/);
+});

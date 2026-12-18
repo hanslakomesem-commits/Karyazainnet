@@ -9,7 +9,7 @@ export const memorialOptions=[
 ] as const;
 type Face={family:string;weight:number;style?:string;fallback:string;local?:string[];web?:boolean;substitute?:string};
 const faces:Record<string,Face>={
- 'TimesNewRomanPS-BoldMT':{family:'Yasin Times Bold',weight:700,fallback:'Georgia, serif',local:['Times New Roman Bold','TimesNewRomanPS-BoldMT'],substitute:'Times New Roman'},
+ 'TimesNewRomanPS-BoldMT':{family:'Yasin Times Bold',weight:700,fallback:'"Tinos", Georgia, serif',local:['Times New Roman Bold','TimesNewRomanPS-BoldMT'],substitute:'Times New Roman'},
  'Lato-Black':{family:'Lato',weight:900,fallback:'Arial, sans-serif',web:true},
  'Humanist777BT-BlackItali':{family:'Yasin Humanist Black Italic',weight:900,style:'italic',fallback:'Arial, sans-serif',local:['Humanist 777 Black Italic BT','Humanist777BT-BlackItali'],substitute:'Lato'},
  'Lobster1.4':{family:'Lobster',weight:400,fallback:'Georgia, serif',web:true},
@@ -35,6 +35,8 @@ export function loadYasinFonts():Promise<Set<string>>{
  if(loading)return loading;
  loading=(async()=>{
   const available=new Set<string>();
+  // Tinos is bundled with the app; load it explicitly before measuring text.
+  try{await document.fonts.load('700 20px "Tinos"','ABCDEFGHIJKLMNOPQRSTUVWXYZ abcdefghijklmnopqrstuvwxyz 0123456789');}catch{}
   await new Promise<void>(resolve=>{
    const link=document.createElement('link');link.rel='stylesheet';link.href=css;
    const timer=window.setTimeout(resolve,9000);

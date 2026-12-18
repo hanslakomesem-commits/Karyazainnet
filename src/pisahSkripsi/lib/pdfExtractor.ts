@@ -31,6 +31,16 @@ function withDeadline<T>(promise: Promise<T>, ms: number, label: string): Promis
     promise.then(value => { clearTimeout(timer); resolve(value); }, error => { clearTimeout(timer); reject(error); });
   });
 }
+// Reopen the merged PDF for thumbnails without re-reading any page text.
+export async function openSignedPdfPreview(buffer:ArrayBuffer):Promise<any>{
+  const engine=await getLink3PdfEngine();
+  const task=engine.getDocument({
+    data:new Uint8Array(buffer.slice(0)),isEvalSupported:false,disableFontFace:true,
+    standardFontDataUrl:localAsset('link3-pdf-fonts/'),
+  });
+  try{return await withDeadline(task.promise,12000,'Membuka pratinjau PDF pengganti');}
+  catch(error){void task.destroy().catch(()=>{});throw error;}
+}
 function arrayBufferToBase64(buffer: ArrayBuffer): string {
   const bytes = new Uint8Array(buffer);
   let binary = '';

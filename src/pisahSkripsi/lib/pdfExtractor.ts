@@ -1,5 +1,6 @@
 import * as pdfjsLib from 'pdfjs-dist/legacy/build/pdf.mjs';
 import pdfWorker from 'pdfjs-dist/legacy/build/pdf.worker.min.mjs?url';
+import compatWorker from 'pdfjs-compat/legacy/build/pdf.worker.min.mjs?url';
 import { PageTextInfo } from '../types';
 import { backendUrl } from '../../utils/deploymentBridge';
 
@@ -7,6 +8,23 @@ import { backendUrl } from '../../utils/deploymentBridge';
 // Gunakan URL worker hasil build Vite secara langsung.
 // Jangan gunakan URL worker bawaan PDF.js.
 pdfjsLib.GlobalWorkerOptions.workerSrc = pdfWorker;
+// PDF.js 6 worker uses newer platform features than Firefox 115 / Chrome 109.
+// Keep existing engine for other flows; Link 3 uses the pinned legacy worker.
+const localAsset=(p:string)=>new URL((import.meta.env.BASE_URL||'/')+p,window.location.origin).href;
+async function getLink3PdfEngine(){
+  const compat=await import('pdfjs-compat/legacy/build/pdf.mjs');
+  compat.GlobalWorkerOptions.workerSrc=compatWorker;
+  return compat;
+}
+async function createLink3OcrWorker(){
+  const {createWorker}=await import('tesseract.js');
+  return createWorker('ind',1,{
+    workerPath:localAsset('link3-ocr/worker.min.js'),
+    corePath:localAsset('link3-ocr/tesseract-core-lstm.wasm.js'),
+    langPath:localAsset('link3-ocr'),
+    workerBlobURL:false,
+  });
+}
 function withDeadline<T>(promise: Promise<T>, ms: number, label: string): Promise<T> {
   return new Promise<T>((resolve, reject) => {
     const timer = setTimeout(() => reject(new Error(label + ' melewati batas waktu.')), ms);
@@ -40,9 +58,10 @@ export async function extractPdfText(
   let browserError: unknown = null;
 
   // First, use the local Vite-bundled PDF.js worker.
-  let loadingTask: ReturnType<typeof pdfjsLib.getDocument> | null = null;
+  let loadingTask: any = null;
   try {
-    loadingTask = pdfjsLib.getDocument({
+    const engine = allowAutomaticRecovery ? await getLink3PdfEngine() : pdfjsLib;
+    loadingTask = engine.getDocument({
       data: new Uint8Array(pdfBuffer.slice(0)),
       disableFontFace: true,
       isEvalSupported: false,
@@ -50,8 +69,9 @@ export async function extractPdfText(
       isOffscreenCanvasSupported: false,
       isImageDecoderSupported: false,
       useSystemFonts: true,
+      ...(allowAutomaticRecovery?{standardFontDataUrl:localAsset('link3-pdf-fonts/')}:{})
     });
-    const pdfDoc = await withDeadline(loadingTask.promise, allowAutomaticRecovery ? 12000 : localOnly ? 30000 : 12000, 'Inisialisasi PDF worker');
+    const pdfDoc: any = await withDeadline(loadingTask.promise, allowAutomaticRecovery ? 12000 : localOnly ? 30000 : 12000, 'Inisialisasi PDF worker');
     const totalPages = pdfDoc.numPages;
     if (!totalPages || totalPages < 1) {
       throw new Error('File PDF tidak berisi halaman yang dapat dibaca.');
@@ -59,10 +79,10 @@ export async function extractPdfText(
 
     const pages: PageTextInfo[] = [];
     for (let pageNumber = 1; pageNumber <= totalPages; pageNumber++) {
-      const page = await withDeadline(pdfDoc.getPage(pageNumber), allowAutomaticRecovery ? 10000 : localOnly ? 20000 : 10000, 'Membuka halaman ' + pageNumber);
+      const page: any = await withDeadline(pdfDoc.getPage(pageNumber), allowAutomaticRecovery ? 10000 : localOnly ? 20000 : 10000, 'Membuka halaman ' + pageNumber);
       let text = '';
       try {
-        const textContent = await withDeadline(page.getTextContent(), allowAutomaticRecovery ? 12000 : localOnly ? 45000 : 25000, 'Ekstraksi halaman ' + pageNumber);
+        const textContent: any = await withDeadline(page.getTextContent(), allowAutomaticRecovery ? 12000 : localOnly ? 45000 : 25000, 'Ekstraksi halaman ' + pageNumber);
         // Preserve physical lines: a heading must not be confused with a TOC entry or body text.
         const lines: string[] = [];
         let line = '';
@@ -168,7 +188,7 @@ export async function extractPdfText(
         }
         return { pages, pdfDoc: null, engine: 'ocr' };
       } catch (ocrError: any) {
-        throw Error('Ekstraksi otomatis gagal. Render: '+serverMessage+'. OCR: '+(ocrError?.message||ocrError)+'. Coba ulang atau gunakan browser terbaru.');
+        throw Error('Ekstraksi otomatis gagal. Pembaca lokal: '+String((browserError as any)?.message||browserError)+'. Render: '+serverMessage+'. OCR: '+(ocrError?.message||ocrError)+'. Coba lagi setelah koneksi pulih.');
       }
     }
     throw new Error(
@@ -187,21 +207,23 @@ export async function extractPdfText(
 export async function forceHighPrecisionOcr(
   pdfBuffer: ArrayBuffer,
   onProgress?: (current: number, total: number) => void,
-  selectedPages?: number[]
+  selectedPages?: number[],
+  compatMode=false
 ): Promise<PageTextInfo[]> {
-  const loadingTask = pdfjsLib.getDocument({ data: new Uint8Array(pdfBuffer.slice(0)) });
+  const engine=compatMode ? await getLink3PdfEngine() : pdfjsLib;
+  const loadingTask: any = engine.getDocument({ data: new Uint8Array(pdfBuffer.slice(0)), isEvalSupported:false, ...(compatMode?{standardFontDataUrl:localAsset('link3-pdf-fonts/'),disableFontFace:true}: {}) });
   const pages: PageTextInfo[] = [];
   let worker: Awaited<ReturnType<typeof import('tesseract.js')['createWorker']>> | undefined;
   try {
-    const pdfDoc = await withDeadline(loadingTask.promise,15000,'Membuka PDF OCR');
+    const pdfDoc: any = await withDeadline(loadingTask.promise,15000,'Membuka PDF OCR');
     const targets=selectedPages ? [...new Set(selectedPages)].filter(i=>Number.isInteger(i)&&i>=1&&i<=pdfDoc.numPages) : Array.from({length:pdfDoc.numPages},(_,i)=>i+1);
     if(!targets.length)return pages;
     const {createWorker}=await import('tesseract.js');
-    const pending=createWorker('ind');
+    const pending=compatMode ? createLink3OcrWorker() : createWorker('ind');
     try{worker=await withDeadline(pending,45000,'Menyiapkan OCR Indonesia');}
     catch(e){void pending.then(w=>w.terminate()).catch(()=>{});throw e;}
     for (const [index,i] of targets.entries()) {
-      const page=await withDeadline(pdfDoc.getPage(i),10000,'Membuka halaman OCR '+i);
+      const page:any=await withDeadline(pdfDoc.getPage(i),10000,'Membuka halaman OCR '+i);
       const viewport=page.getViewport({scale:Math.min(2,2200/Math.max(page.getViewport({scale:1}).width,page.getViewport({scale:1}).height))});
       const canvas=document.createElement('canvas');
       canvas.width=Math.ceil(viewport.width);canvas.height=Math.ceil(viewport.height);
@@ -230,15 +252,14 @@ export async function forceHighPrecisionOcr(
 export async function recoverOcrPages(
   buffer:ArrayBuffer, selected?:number[], onProgress?:(current:number,total:number)=>void
 ):Promise<PageTextInfo[]>{
-  try{return await forceHighPrecisionOcr(buffer,onProgress,selected);}
+  try{return await forceHighPrecisionOcr(buffer,onProgress,selected,true);}
   catch(error){console.warn('[Link 3] OCR rendering recovery:', (error as Error)?.message);}
   const {PDFDocument}=await import('pdf-lib');
   const original=await PDFDocument.load(buffer.slice(0));
   const targets=(selected||Array.from({length:original.getPageCount()},(_,i)=>i+1))
     .filter((n,i,a)=>Number.isInteger(n)&&n>=1&&n<=original.getPageCount()&&a.indexOf(n)===i);
   if(!targets.length)return [];
-  const {createWorker}=await import('tesseract.js');
-  const pending=createWorker('ind');
+  const pending=createLink3OcrWorker();
   let worker:Awaited<typeof pending>;
   try{worker=await withDeadline(pending,45000,'Menyiapkan OCR Indonesia');}
   catch(e){void pending.then(w=>w.terminate()).catch(()=>{});throw e;}

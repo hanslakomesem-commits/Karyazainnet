@@ -47,7 +47,7 @@ export function SignedPagesUpload({buffer,pages,sections,metadata,onBusy,onAppli
        const bytes=isPhoto?await convertImagesToPdfBuffer([file]):await file.arrayBuffer();
        const count=(await PDFDocument.load(bytes.slice(0))).getPageCount();
        if(!count)throw Error('Berkas tambahan kosong: '+file.name);
-       const result=await extractPdfText(bytes,undefined,undefined,recoveryLocalOnly).catch(()=>({pages:[] as PageTextInfo[],pdfDoc:null}));
+       const result=await extractPdfText(bytes,undefined,undefined,recoveryLocalOnly,recoveryLocalOnly).catch(()=>({pages:[] as PageTextInfo[],pdfDoc:null}));
        const byPage=new Map(result.pages.map(p=>[p.pageNumber,p.text]));
        const needOcr=Array.from({length:count},(_,i)=>i+1).filter(p=>isPhoto||detectSignedPageKinds(byPage.get(p)||'').length!==1||signedIdentity(byPage.get(p)||'',metadata)==='unknown');
        if(needOcr.length){

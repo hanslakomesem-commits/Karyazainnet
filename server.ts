@@ -100,7 +100,10 @@ app.use((req, res, next) => {
   // Do not expand the origin allowlist for unrelated APIs.
   const menu10Origin = req.path === '/api/menu10/convert-pdf' &&
     (origin === 'https://www.zainnet.store' || origin === 'https://zainnet.store');
-  const allowedOrigin = !!origin && (frontendOrigins.has(origin) || menu10Origin);
+  // Scope the public-origin exception to the existing document text extractor only.
+  const link3Origin = req.path === '/api/extract-pdf-text' &&
+    (origin === 'https://www.zainnet.store' || origin === 'https://zainnet.store');
+  const allowedOrigin = !!origin && (frontendOrigins.has(origin) || menu10Origin || link3Origin);
   if (allowedOrigin && origin) {
     res.setHeader('Access-Control-Allow-Origin', origin);
     res.setHeader('Access-Control-Expose-Headers', 'X-Zainnet-AutoFixed');

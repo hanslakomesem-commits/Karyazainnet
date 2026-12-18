@@ -56,3 +56,17 @@ test('Link 3 enhanced detector verifies mid-page chapters with TOC and does not 
  assert.ok(app.includes('await recoverSparsePages(safeBuffer,pages'));
  assert.ok(pdf.includes("backendUrl('/api/menu10/convert-pdf')"));
 });
+
+test('Neon Link 3 uses pinned compatible PDF worker and self-hosted Indonesian OCR',()=>{
+ const config=readFileSync('vite.config.ts','utf8');
+ const deps=JSON.parse(readFileSync('package.json','utf8')).dependencies;
+ const pdf=readFileSync('src/pisahSkripsi/lib/pdfExtractor.ts','utf8');
+ assert.equal(deps['pdfjs-compat'],'npm:pdfjs-dist@4.8.69');
+ assert.equal(deps['@tesseract.js-data/ind'],'1.0.0');
+ assert.ok(pdf.includes('allowAutomaticRecovery ? await getLink3PdfEngine() : pdfjsLib'));
+ assert.ok(pdf.includes("workerPath:localAsset('link3-ocr/worker.min.js')"));
+ assert.ok(pdf.includes("corePath:localAsset('link3-ocr/tesseract-core-lstm.wasm.js')"));
+ assert.ok(pdf.includes("langPath:localAsset('link3-ocr')"));
+ assert.ok(config.includes("link3-ocr/ind.traineddata.gz"));
+ assert.ok(pdf.includes('isEvalSupported: false'));
+});

@@ -24,6 +24,28 @@ function menu10PdfFonts(): Plugin {
   };
 }
 
+// Link 3: publish OCR runtime and Indonesian model on the same origin as
+// the site, eliminating remote CDN fetches on older browsers.
+function link3LocalAssets(): Plugin {
+  const directories = [
+    ['link3-ocr/worker.min.js', 'node_modules/tesseract.js/dist/worker.min.js'],
+    ['link3-ocr/worker.min.js.LICENSE.txt', 'node_modules/tesseract.js/dist/worker.min.js.LICENSE.txt'],
+    ['link3-ocr/core-LICENSE.txt', 'node_modules/tesseract.js-core/LICENSE'],
+    ['link3-ocr/language-README.txt', 'node_modules/@tesseract.js-data/ind/README.md'],
+    ['link3-ocr/tesseract-core-lstm.wasm.js', 'node_modules/tesseract.js-core/tesseract-core-lstm.wasm.js'],
+    ['link3-ocr/ind.traineddata.gz', 'node_modules/@tesseract.js-data/ind/4.0.0_best_int/ind.traineddata.gz'],
+  ];
+  const fonts=path.resolve(__dirname,'node_modules/pdfjs-compat/standard_fonts');
+  return {
+    name:'zain-link3-local-assets',
+    apply:'build',
+    generateBundle(){
+      for(const [fileName, source] of directories)this.emitFile({type:'asset',fileName,source:fs.readFileSync(path.resolve(__dirname,source))});
+      for(const name of fs.readdirSync(fonts))this.emitFile({type:'asset',fileName:'link3-pdf-fonts/'+name,source:fs.readFileSync(path.join(fonts,name))});
+    }
+  };
+}
+
 // Publish a real HTML entry for the direct cover URL on static hosts.
 function coverDirectEntry(): Plugin {
   let output = '';
@@ -44,7 +66,7 @@ function coverDirectEntry(): Plugin {
 
 export default defineConfig(() => {
   return {
-    plugins: [react(), tailwindcss(), menu10PdfFonts(), coverDirectEntry()],
+    plugins: [react(), tailwindcss(), menu10PdfFonts(), link3LocalAssets(), coverDirectEntry()],
     base: process.env.VITE_BASE_PATH || '/',
     build: {
       target: ['chrome109', 'firefox115', 'safari16'],

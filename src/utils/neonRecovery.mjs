@@ -37,7 +37,7 @@ export function createNeonRecovery(request=fetch,delay=ms=>new Promise(resolve=>
  };
  const readAccount=async(expectedEmail,withToken=false)=>{
   const session=await auth('/get-session');
-  if(!session?.user?.email||session.user.emailVerified!==true)throw Error('Sesi Neon belum terverifikasi.');
+  if(!session?.user?.email||session.user.emailVerified!==true)throw Error('Sesi Neon belum terverifikasi. Silakan masuk dengan email dan password.');
   const email=String(session.user.email).trim().toLowerCase();
   if(expectedEmail&&email!==expectedEmail.trim().toLowerCase())throw Error('Email sesi berbeda. Keluar terlebih dahulu.');
   const jwt=(await auth('/token'))?.token;
@@ -46,7 +46,7 @@ export function createNeonRecovery(request=fetch,delay=ms=>new Promise(resolve=>
   if(!res.ok){
    const status=res.status;
    if(status===403){const details=await res.json().catch(()=>null);throw new RecoveryError('Akses akun ditolak oleh database Neon (HTTP 403). Hubungi admin. '+describeNeonDenial(jwt,details,session.user.id),status,false);}
-   if(status===401)throw new RecoveryError('Token Neon ditolak (HTTP 401). Jika tetap gagal, masuk ulang melalui OTP.',status,true);
+   if(status===401)throw new RecoveryError('Token Neon ditolak (HTTP 401). Jika tetap gagal, lanjutkan sesi atau masuk kembali.',status,true);
    if(transient(status))throw new RecoveryError('Database Neon sementara belum merespons (HTTP '+status+'). Coba lagi tanpa mengunggah ulang.',status,true);
    throw new RecoveryError('Verifikasi database Neon gagal (HTTP '+status+'). Hubungi admin.',status,false);
   }
@@ -61,6 +61,25 @@ export function createNeonRecovery(request=fetch,delay=ms=>new Promise(resolve=>
   }
  };
  return {
+  signInPassword:async(email,password,rememberMe=true)=>{
+   const normalized=email.trim().toLowerCase();
+   if(!normalized||typeof password!=='string'||!password)throw Error('Masukkan email dan password Neon.');
+   try{await auth('/sign-in/email',{email:normalized,password,rememberMe:rememberMe===true});}
+   catch(e){if(e.status===401||e.status===403||e.status===400)throw Error('Email atau password Neon tidak dapat diverifikasi. Buat/reset password atau gunakan OTP.');throw e;}
+   return account(normalized);
+  },
+  sendPasswordReset:async email=>{
+   const normalized=email.trim().toLowerCase();
+   if(!normalized)throw Error('Masukkan email akun.');
+   try{return await auth('/email-otp/request-password-reset',{email:normalized});}
+   catch(e){if(e.status!==404&&e.status!==405)throw e;return auth('/forget-password/email-otp',{email:normalized});}
+  },
+  resetPassword:async(email,otp,password)=>{
+   const normalized=email.trim().toLowerCase();
+   if(!normalized||!otp.trim()||typeof password!=='string'||password.length<8||password.length>128)throw Error('Masukkan email, kode OTP, dan password 8–128 karakter.');
+   try{return await auth('/email-otp/reset-password',{email:normalized,otp:otp.trim(),password});}
+   catch(e){if(e.status===400||e.status===401||e.status===403)throw Error('Kode OTP atau password baru tidak dapat diverifikasi. Gunakan kode terbaru.');throw e;}
+  },
   sendOtp:email=>auth('/email-otp/send-verification-otp',{email:email.trim().toLowerCase(),type:'sign-in'}),
   verifyOtp:async(email,otp)=>{try{await auth('/sign-in/email-otp',{email:email.trim().toLowerCase(),otp});}catch{/* A browser response can fail after the server creates a session. Never repeat OTP automatically. */}return account(email);},
   account,documentCredential:async expectedEmail=>readAccount(expectedEmail,true),signOut:()=>auth('/sign-out',{})

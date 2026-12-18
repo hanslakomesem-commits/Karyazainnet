@@ -28,4 +28,31 @@ test('Menu 2 Link 1/2 use original iframe and Link 3 uses verified native splitt
 
 test('expanded native modules retain export verification and isolate business services',()=>{const dash=readFileSync('src/components/NeonRecoveryDashboard.tsx','utf8');for(const tool of ['num-2','num-3','foto-1','gabung-1','cover-3','nota-1','toga-1']){assert.equal(canOpenLocalRecovery(admin,tool),true);assert.equal(canOpenLocalRecovery({...admin,account_role:'public'},tool),false);assert.equal(canOpenLocalRecovery({...admin,transactions_enabled:true},tool),false);}assert.ok(dash.includes('onCorrectionComplete={verifyExport}'));assert.ok(dash.includes('recoveryDocumentOnly onExportComplete={verifyExport}'));assert.ok(dash.includes('https://zainnet-nota-v8.pages.dev/'));assert.ok(dash.includes('https://sewatoga.pages.dev/'));});
 
-test('Link 3 automatically recovers through Render and OCR, never blank manual ranges',()=>{const app=readFileSync('src/pisahSkripsi/App.tsx','utf8');const pdf=readFileSync('src/pisahSkripsi/lib/pdfExtractor.ts','utf8');assert.ok(app.includes('recoveryLocalOnly, recoveryLocalOnly && recoveryLink === 3'));assert.ok(!app.includes('Mode pemisahan manual'));assert.ok(!pdf.includes('manualRecovery'));assert.ok(pdf.includes('data.totalPages !== physical'));assert.ok(pdf.includes('await forceHighPrecisionOcr(pdfBuffer, onProgress)'));assert.ok(app.includes("sec.key==='BAB_I'"));});
+test('Link 3 automatically recovers through Render and OCR, never blank manual ranges',()=>{const app=readFileSync('src/pisahSkripsi/App.tsx','utf8');const pdf=readFileSync('src/pisahSkripsi/lib/pdfExtractor.ts','utf8');assert.ok(app.includes('recoveryLocalOnly, recoveryLocalOnly && recoveryLink === 3'));assert.ok(!app.includes('Mode pemisahan manual'));assert.ok(!pdf.includes('manualRecovery'));assert.ok(pdf.includes('data.totalPages !== physical'));assert.ok(pdf.includes('await recoverOcrPages(pdfBuffer, undefined, onProgress)'));assert.ok(app.includes("sec.key==='BAB_I'"));});
+
+
+// Synthetic fixture mirrors the structural failure without committing student data.
+test('Link 3 enhanced detector verifies mid-page chapters with TOC and does not invent absent sections', async()=>{
+ const {stripTypeScriptTypes}=await import('node:module');
+ const source=readFileSync('src/pisahSkripsi/lib/heuristicsDetector.ts','utf8').replace(/^import .*$/gm,'');
+ const module=await import('data:text/javascript;base64,'+Buffer.from(stripTypeScriptTypes("const getProdiCode=()=> 'TEST';\n"+source)).toString('base64'));
+ const prose='Penelitian ini menguraikan hasil pengamatan dengan data yang lengkap dan dapat diuji.';
+ const pages=Array.from({length:40},(_,i)=>({pageNumber:i+1,text:prose,isOcr:false}));
+ const set=(n,text)=>pages[n-1].text=text;
+ set(1,'SKRIPSI');set(2,'HALAMAN PERSETUJUAN');set(3,'HALAMAN PENGESAHAN');set(4,'ABSTRAK');set(5,'DAFTAR ISI\nBAB I PENDAHULUAN .... 1\nBAB II KAJIAN TEORI .... 5\nBAB III METODE PENELITIAN .... 10\nBAB IV DESKRIPSI DATA DAN\nPEMBAHASAN .... 15\nBAB V PENUTUP .... 25\nLAMPIRAN .... 30');
+ set(6,'DAFTAR TABEL');set(7,'BAB I\nPENDAHULUAN\n'+prose);set(11,'BAB II\nKAJIAN TEORI\n'+prose);
+ set(13,'17\n'+prose+'\nBAB III\nMETODE PENELITIAN\n'+prose); // wrong physical location / printed number; reject
+ set(16,'10\n'+prose+'\nBAB III\nMETODE PENELITIAN\n'+prose);
+ set(21,'BAB IV\nDESKRIPSI DATA DAN PEMBAHASAN\n'+prose);
+ set(31,'25\n'+prose+'\nBAB V\nPENUTUP\n'+prose);set(34,'DAFTAR PUSTAKA');set(36,'30');set(37,'LAMPIRAN\nLampiran 1\nPERNYATAAN KEASLIAN TULISAN\n'+prose+'\nLampiran 2');set(38,'KUESIONER');set(40,'RIWAYAT HIDUP');
+ const result=module.detectSectionsFromText(pages,{nama:'UJIAN',nim:'1',prodiCode:'TEST'},true);
+ for(const [key,start] of Object.entries({HALAMAN_PERSETUJUAN:2,HALAMAN_PENGESAHAN:3,BAB_I:7,BAB_II:11,BAB_III:16,BAB_IV:21,BAB_V:31,KEASLIAN_TULISAN:37,RIWAYAT_HIDUP:40}))assert.equal(result.find(s=>s.key===key).startPage,start,key);
+ assert.equal(result.find(s=>s.key==='MOTTO').detected,false);
+ assert.equal(result.find(s=>s.key==='PEDOMAN_TRANSLITERASI').detected,false);
+ assert.deepEqual(result.find(s=>s.key==='LAMPIRAN').pageNumbers,[36,38,39]);
+ assert.equal(result.reduce((a,s)=>a+s.pageCount,0),40);
+ const app=readFileSync('src/pisahSkripsi/App.tsx','utf8');
+ const pdf=readFileSync('src/pisahSkripsi/lib/pdfExtractor.ts','utf8');
+ assert.ok(app.includes('await recoverSparsePages(safeBuffer,pages'));
+ assert.ok(pdf.includes("backendUrl('/api/menu10/convert-pdf')"));
+});

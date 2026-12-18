@@ -74,3 +74,41 @@ test('Neon Link 3 uses pinned compatible PDF worker and self-hosted Indonesian O
  assert.ok(config.includes("link3-ocr/ind.traineddata.gz"));
  assert.ok(pdf.includes('isEvalSupported: false'));
 });
+
+test('Link 3 separates CV inside numbered appendices without inventing CV from TOC or prose',async()=>{
+ const {stripTypeScriptTypes}=await import('node:module');
+ const source=readFileSync('src/pisahSkripsi/lib/heuristicsDetector.ts','utf8').replace(/^import .*$/gm,'');
+ const mod=await import('data:text/javascript;base64,'+Buffer.from(stripTypeScriptTypes("const getProdiCode=()=> 'TEST';\n"+source)).toString('base64'));
+ const prose='Penelitian ini menguraikan hasil pengamatan dengan data yang lengkap dan dapat diuji.';
+ const sectionsFor=(cv,appendixAfter=false,enhanced=true)=>{
+   const pages=Array.from({length:appendixAfter?104:102},(_,i)=>({pageNumber:i+1,text:prose}));
+   pages[0].text='SKRIPSI';
+   pages[1].text='DAFTAR ISI\nBAB I PENDAHULUAN .... 1\nLAMPIRAN 9 RIWAYAT HIDUP .... 92';
+   pages[10].text='BAB I\nPENDAHULUAN\n'+prose;
+   pages[75].text='DAFTAR PUSTAKA';
+   pages[81].text='Lampiran 1';
+   pages[100].text='91\nLampiran 8 : Dokumentasi Penelitian';
+   pages[101].text=cv;
+   if(appendixAfter){pages[102].text='93\nPenulis melanjutkan uraian riwayat hidup.';pages[103].text='Lampiran 10 : Dokumentasi Tambahan';}
+   return mod.detectSectionsFromText(pages,{nama:'UJIAN',nim:'1',prodiCode:'TEST'},enhanced);
+ };
+ const expectCv=(heading,enhanced=true)=>{
+   const result=sectionsFor(heading,false,enhanced);
+   const cv=result.find(s=>s.key==='RIWAYAT_HIDUP');
+   const appendix=result.find(s=>s.key==='LAMPIRAN');
+   assert.deepEqual([cv.startPage,cv.endPage,cv.pageCount],[102,102,1]);
+   assert.deepEqual([appendix.startPage,appendix.endPage,appendix.pageCount],[82,101,20]);
+   assert.equal(result.reduce((sum,s)=>sum+s.pageCount,0),102);
+ };
+ for(const heading of ['92\nLampiran 9\nRIWAYAT HIDUP\n'+prose,'Lampiran 9: DAFTAR RIWAYAT HIDUP\n'+prose,'Lampiran IX – CURRICULUM VITAE\n'+prose,'Lampiran 9\nBIODATA PENULIS\n'+prose])expectCv(heading);
+ expectCv('92\nLampiran 9\nRIWAYAT HIDUP\n'+prose,false);
+ for(const heading of ['Lampiran 9 : Dokumentasi\nRiwayat hidup disebut dalam wawancara ini.','Lampiran 9 Riwayat Hidup .... 92','Lampiran 9\n'+prose]){
+   const result=sectionsFor(heading);
+   assert.equal(result.find(s=>s.key==='RIWAYAT_HIDUP').detected,false);
+   assert.equal(result.find(s=>s.key==='LAMPIRAN').endPage,102);
+ }
+ const result=sectionsFor('Lampiran 9\nRIWAYAT HIDUP\n'+prose,true);
+ assert.deepEqual([result.find(s=>s.key==='RIWAYAT_HIDUP').startPage,result.find(s=>s.key==='RIWAYAT_HIDUP').endPage],[102,103]);
+ assert.deepEqual(result.find(s=>s.key==='LAMPIRAN').pageNumbers,[...Array.from({length:20},(_,i)=>82+i),104]);
+ assert.equal(result.reduce((sum,s)=>sum+s.pageCount,0),104);
+});

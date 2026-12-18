@@ -44,3 +44,21 @@ test('retry never accepts an account switched in another tab',async()=>{
  },async()=>{});
  await assert.rejects(api.account('test@example.com'),/Email sesi berbeda/);
 });
+
+test('password login sends remember preference, verifies same identity and RPC',async()=>{
+ const calls=[];const api=createNeonRecovery(async(url,options)=>{calls.push([url,options]);if(url.endsWith('/sign-in/email'))return reply({});if(url.endsWith('/get-session'))return reply(session);if(url.endsWith('/token'))return reply({token:'aaa.bbb.ccc'});return reply(a);});
+ assert.equal((await api.signInPassword(' TEST@example.com ','example-new-password',true)).account_role,'admin');
+ assert.deepEqual(JSON.parse(calls[0][1].body),{email:'test@example.com',password:'example-new-password',rememberMe:true});
+ assert.equal(calls[0][1].credentials,'include');assert.equal(calls.length,4);
+});
+test('rejected password does not read an old session',async()=>{
+ let calls=0;const api=createNeonRecovery(async()=>{calls++;return reply({},401);});
+ await assert.rejects(api.signInPassword('test@example.com','incorrect'),/tidak dapat diverifikasi/);assert.equal(calls,1);
+});
+test('reset sends purpose-specific code, submits once, never creates local session',async()=>{
+ const calls=[];const api=createNeonRecovery(async(url,options)=>{calls.push([url,options]);return reply({success:true});});
+ await api.sendPasswordReset(' TEST@example.com ');await api.resetPassword('test@example.com','123456','example-new-password');
+ assert.ok(calls[0][0].endsWith('/email-otp/request-password-reset'));assert.ok(calls[1][0].endsWith('/email-otp/reset-password'));
+ assert.deepEqual(JSON.parse(calls[1][1].body),{email:'test@example.com',otp:'123456',password:'example-new-password'});
+ await assert.rejects(api.resetPassword('test@example.com','123456','short'),/8–128/);assert.equal(calls.length,2);
+});

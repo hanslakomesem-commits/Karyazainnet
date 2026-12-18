@@ -21,9 +21,11 @@ test('Menu 2 Link 1/2 use original iframe and Link 3 uses verified native splitt
  assert.ok(dash.includes('openGeneration!==generation.current'));
  assert.ok(app.includes('if(!recoveryLocalOnly){'));
  assert.ok(app.includes('!recoveryLocalOnly&&<AdminLoginModal'));
- assert.ok(pdf.indexOf('if (localOnly) {')>=0 && pdf.indexOf('if (localOnly) {')<pdf.indexOf("fetch(backendUrl('/api/extract-pdf-text')"));
- assert.ok(batch.includes('extractPdfText(pdfBuffer,undefined,undefined,recoveryLocalOnly)'));
- assert.ok(signed.includes('extractPdfText(bytes,undefined,undefined,recoveryLocalOnly)'));
+ assert.ok(pdf.indexOf('if (localOnly && !allowAutomaticRecovery) {')>=0 && pdf.indexOf('if (localOnly && !allowAutomaticRecovery) {')<pdf.indexOf("fetch(backendUrl('/api/extract-pdf-text')"));
+ assert.ok(batch.includes('extractPdfText(pdfBuffer,undefined,undefined,recoveryLocalOnly,recoveryLocalOnly)'));
+ assert.ok(signed.includes('extractPdfText(bytes,undefined,undefined,recoveryLocalOnly,recoveryLocalOnly)'));
 });
 
 test('expanded native modules retain export verification and isolate business services',()=>{const dash=readFileSync('src/components/NeonRecoveryDashboard.tsx','utf8');for(const tool of ['num-2','num-3','foto-1','gabung-1','cover-3','nota-1','toga-1']){assert.equal(canOpenLocalRecovery(admin,tool),true);assert.equal(canOpenLocalRecovery({...admin,account_role:'public'},tool),false);assert.equal(canOpenLocalRecovery({...admin,transactions_enabled:true},tool),false);}assert.ok(dash.includes('onCorrectionComplete={verifyExport}'));assert.ok(dash.includes('recoveryDocumentOnly onExportComplete={verifyExport}'));assert.ok(dash.includes('https://zainnet-nota-v8.pages.dev/'));assert.ok(dash.includes('https://sewatoga.pages.dev/'));});
+
+test('Link 3 automatically recovers through Render and OCR, never blank manual ranges',()=>{const app=readFileSync('src/pisahSkripsi/App.tsx','utf8');const pdf=readFileSync('src/pisahSkripsi/lib/pdfExtractor.ts','utf8');assert.ok(app.includes('recoveryLocalOnly, recoveryLocalOnly && recoveryLink === 3'));assert.ok(!app.includes('Mode pemisahan manual'));assert.ok(!pdf.includes('manualRecovery'));assert.ok(pdf.includes('data.totalPages !== physical'));assert.ok(pdf.includes('await forceHighPrecisionOcr(pdfBuffer, onProgress)'));assert.ok(app.includes("sec.key==='BAB_I'"));});

@@ -161,7 +161,7 @@ export async function extractPdfText(
       try {
         const { PDFDocument } = await import('pdf-lib');
         const physical = (await PDFDocument.load(pdfBuffer.slice(0))).getPageCount();
-        const pages = await forceHighPrecisionOcr(pdfBuffer, onProgress);
+        const pages = await recoverOcrPages(pdfBuffer, undefined, onProgress);
         if (pages.length !== physical || pages.some((p,i) => p.pageNumber !== i+1) ||
             !pages.some(p => p.text.trim().length >= 30)) {
           throw Error('OCR tidak menemukan teks yang cukup atau halaman tidak lengkap.');
@@ -220,6 +220,68 @@ export async function forceHighPrecisionOcr(
     if(worker)void worker.terminate().catch(()=>{});
     void loadingTask.destroy().catch(()=>{});
   }
+}
+
+/**
+ * OCR fallback for mixed PDFs: render only requested pages. If PDF.js cannot
+ * render them, use the existing Render Poppler converter on a small subset,
+ * then run Indonesian OCR in the browser. No Gemini or database calls.
+ */
+export async function recoverOcrPages(
+  buffer:ArrayBuffer, selected?:number[], onProgress?:(current:number,total:number)=>void
+):Promise<PageTextInfo[]>{
+  try{return await forceHighPrecisionOcr(buffer,onProgress,selected);}
+  catch(error){console.warn('[Link 3] OCR rendering recovery:', (error as Error)?.message);}
+  const {PDFDocument}=await import('pdf-lib');
+  const original=await PDFDocument.load(buffer.slice(0));
+  const targets=(selected||Array.from({length:original.getPageCount()},(_,i)=>i+1))
+    .filter((n,i,a)=>Number.isInteger(n)&&n>=1&&n<=original.getPageCount()&&a.indexOf(n)===i);
+  if(!targets.length)return [];
+  const {createWorker}=await import('tesseract.js');
+  const pending=createWorker('ind');
+  let worker:Awaited<typeof pending>;
+  try{worker=await withDeadline(pending,45000,'Menyiapkan OCR Indonesia');}
+  catch(e){void pending.then(w=>w.terminate()).catch(()=>{});throw e;}
+  const results:PageTextInfo[]=[];
+  try{
+    for(let i=0;i<targets.length;i+=4){
+      const group=targets.slice(i,i+4);
+      const subset=await PDFDocument.create();
+      for(const page of await subset.copyPages(original,group.map(n=>n-1)))subset.addPage(page);
+      const bytes=await subset.save();
+      const controller=new AbortController();
+      const timer=setTimeout(()=>controller.abort(),90000);
+      try{
+        const response=await fetch(backendUrl('/api/menu10/convert-pdf'),{
+          method:'POST',headers:{'Content-Type':'application/json'},
+          body:JSON.stringify({fileBase64:arrayBufferToBase64(new Uint8Array(bytes).buffer),scale:2.4,quality:92}),
+          signal:controller.signal
+        });
+        if(!response.ok)throw Error('Konversi cadangan HTTP '+response.status);
+        const data=await withDeadline(response.json(),20000,'Membaca gambar OCR');
+        if(data.totalPages!==group.length||!Array.isArray(data.pages)||data.pages.length!==group.length||
+           data.pages.some((p:any,j:number)=>p.pageNumber!==j+1||typeof p.dataUrl!=='string'||!p.dataUrl.startsWith('data:image/jpeg;base64,')))throw Error('Urutan gambar OCR tidak cocok.');
+        for(const [j,page] of data.pages.entries()){
+          const ret=await withDeadline(worker.recognize(page.dataUrl),45000,'Membaca OCR halaman '+group[j]);
+          results.push({pageNumber:group[j],text:ret.data.text?.trim()||'',isOcr:true});
+          onProgress?.(results.length,targets.length);
+        }
+      }finally{clearTimeout(timer);}
+    }
+    return results;
+  }finally{void worker.terminate().catch(()=>{});}
+}
+
+/** Keep all digital text; only rescan sparse physical pages automatically. */
+export async function recoverSparsePages(buffer:ArrayBuffer,pages:PageTextInfo[],onProgress?:(current:number,total:number)=>void):Promise<PageTextInfo[]>{
+  const targets=pages.filter(p=>!p.isOcr && p.text.trim().length<120 && p.text.replace(/[^\p{L}]/gu,'').length<30).map(p=>p.pageNumber);
+  if(!targets.length)return pages;
+  const scanned=await recoverOcrPages(buffer,targets,onProgress);
+  const recovered=new Map(scanned.map(p=>[p.pageNumber,p]));
+  return pages.map(p=>{
+    const ocr=recovered.get(p.pageNumber);
+    return ocr && ocr.text.replace(/[^\p{L}]/gu,'').length>p.text.replace(/[^\p{L}]/gu,'').length?ocr:p;
+  });
 }
 
 /**
@@ -295,3 +357,4 @@ export async function renderPageToDataUrl(
     return '';
   }
 }
+

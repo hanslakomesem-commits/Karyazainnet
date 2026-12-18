@@ -61,7 +61,7 @@ export async function extractPdfText(
       const page = await withDeadline(pdfDoc.getPage(pageNumber), 10000, 'Membuka halaman ' + pageNumber);
       let text = '';
       try {
-        const textContent = await withDeadline(page.getTextContent(), 25000, 'Ekstraksi halaman ' + pageNumber);
+        const textContent = await withDeadline(page.getTextContent(), localOnly ? 60000 : 25000, 'Ekstraksi halaman ' + pageNumber);
         // Preserve physical lines: a heading must not be confused with a TOC entry or body text.
         const lines: string[] = [];
         let line = '';
@@ -85,7 +85,8 @@ export async function extractPdfText(
         if (line.trim()) lines.push(line.trim());
         text = lines.join('\n');
       } catch (textError) {
-        throw textError;
+        if (!localOnly) throw textError;
+        console.warn('[ZAIN.NET V4.12] Ekstraksi gagal; halaman fisik dipertahankan:', pageNumber, textError);
       }
 
       pages.push({ pageNumber, text, isOcr: false });
@@ -211,7 +212,7 @@ export function getScanQualityStatus(pages: PageTextInfo[], isDocx = false, isIm
     };
   }
 
-  const ocrPages = pages.filter(p => p.isOcr || (p.text && p.text.length < 30));
+  const ocrPages = pages.filter(p => p.isOcr || p.text.trim().length < 30);
   const ocrCount = ocrPages.length;
 
   if (ocrCount > 0 || pages.length === 0) {

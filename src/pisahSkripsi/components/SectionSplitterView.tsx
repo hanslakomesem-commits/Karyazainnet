@@ -23,6 +23,7 @@ import { saveAs } from 'file-saver';
 import { splitPdfSections, findReusableSplit, validateSplitRanges } from '../lib/pdfSplitter';
 import { getScanQualityStatus } from '../lib/pdfExtractor';
 import { QrisPaymentModal } from './QrisPaymentModal';
+import { OperationTimer,useOperationTimer } from './OperationTimer';
 
 interface SectionSplitterViewProps {
   sections: SectionRange[];
@@ -55,6 +56,7 @@ export const SectionSplitterView: React.FC<SectionSplitterViewProps> = ({
   const [isSplitting, setIsSplitting] = useState(false);
   const [isZipping, setIsZipping] = useState(false);
   const [exportProgress,setExportProgress]=useState('');
+  const exportTimer=useOperationTimer();
   // The parent remounts this view whenever the source PDF changes.
   const urls=useRef(new Set<string>());
   const active=useRef(true);
@@ -92,11 +94,14 @@ export const SectionSplitterView: React.FC<SectionSplitterViewProps> = ({
   const handleExecuteSplit = async () => {
     requireQrisPayment('Proses Pemisahan PDF', async () => {
       if (!pdfBuffer) return;
+      const run=exportTimer.start("Pemisahan PDF");
       setIsSplitting(true);setExportProgress("Menyiapkan PDF...");
       try {
         const results = await splitPdfSections(pdfBuffer, sections, reportSplit, true, splitResults);
         retainResults(results);setSplitResults(results);
+        exportTimer.finish(run,"success",results.length,"file");
       } catch (err) {
+        exportTimer.finish(run,'error');
         console.error('Error splitting PDF:', err);
         alert('Gagal memisahkan PDF. Mohon periksa kembali file PDF.');
       } finally {
@@ -108,23 +113,27 @@ export const SectionSplitterView: React.FC<SectionSplitterViewProps> = ({
   const handleDownloadSingle = async (sec: SectionRange) => {
     requireQrisPayment(`Download ${sec.label}`, async () => {
       if (!pdfBuffer) return;
+      const run=exportTimer.start("Unduh "+sec.label);
+      setIsSplitting(true);setExportProgress("Menyiapkan PDF...");
       try {
         const existing = findReusableSplit(splitResults,sec);
         if (existing) {
           if(!existing.blob.size)throw Error('File kosong.');await onExportComplete?.(existing.filename);
           saveAs(existing.blob, existing.filename);
+          exportTimer.finish(run,"success");
           return;
         }
         // Split on the fly if not yet generated
-        setIsSplitting(true);setExportProgress("Menyiapkan PDF...");
         const results = await splitPdfSections(pdfBuffer, [sec]);
         retainResults(results);
         setSplitResults(prev=>[...prev.filter(r=>r.key!==sec.key),...results]);
         if (results[0]) {
           if(!results[0].blob.size)throw Error('File kosong.');await onExportComplete?.(results[0].filename);
           saveAs(results[0].blob, results[0].filename);
-        }
+          exportTimer.finish(run,"success");
+        }else throw Error("File tidak tersedia.");
       } catch (err) {
+        exportTimer.finish(run,'error');
         console.error('Error downloading single file:', err);
         alert('Gagal mengunduh file.');
       } finally {setIsSplitting(false);}
@@ -134,6 +143,7 @@ export const SectionSplitterView: React.FC<SectionSplitterViewProps> = ({
   const handleDownloadZip = async () => {
     requireQrisPayment('Download Semua Bagian (ZIP)', async () => {
       if (!pdfBuffer) return;
+      const run=exportTimer.start("Pembuatan ZIP");
       setIsZipping(true);setExportProgress("Menyiapkan PDF...");
       try {
         // Ensure we have split results for all detected sections
@@ -157,7 +167,9 @@ export const SectionSplitterView: React.FC<SectionSplitterViewProps> = ({
         const zipBlob = await zip.generateAsync({ type: 'blob', compression: 'STORE', streamFiles: true }, info=>setExportProgress(`Menyusun ZIP ${Math.floor(info.percent)}%`));
         if(!currentResults.length||!zipBlob.size)throw Error('ZIP kosong.');await onExportComplete?.(`${folderName}.zip`);
         saveAs(zipBlob, `${folderName}.zip`);
+        exportTimer.finish(run,"success",currentResults.length,"file");
       } catch (err) {
+        exportTimer.finish(run,'error');
         console.error('Error generating ZIP:', err);
         alert('Gagal membuat file ZIP.');
       } finally {
@@ -227,6 +239,8 @@ export const SectionSplitterView: React.FC<SectionSplitterViewProps> = ({
           </button>
         </div>
       </div>
+
+      <OperationTimer timing={exportTimer.timing}/>
 
       {/* OCR Scan Status & Re-Scan Banner */}
       <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 p-4 shadow-sm flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
@@ -382,4 +396,5 @@ export const SectionSplitterView: React.FC<SectionSplitterViewProps> = ({
     </div>
   );
 };
+
 

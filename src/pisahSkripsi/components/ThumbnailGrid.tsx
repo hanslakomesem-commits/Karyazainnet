@@ -19,25 +19,18 @@ export const ThumbnailGrid: React.FC<ThumbnailGridProps> = ({
 }) => {
   const [searchTerm, setSearchTerm] = useState('');
   const [thumbnails, setThumbnails] = useState<Record<number, string>>({});
-  const [loadingPages, setLoadingPages] = useState<Record<number, boolean>>({});
-
   useEffect(() => {
-    if (!pdfDoc) return;
-
-    // Render first 12 pages thumbnails initially for performance
-    const renderCount = Math.min(12, pdfDoc.numPages);
-    for (let i = 1; i <= renderCount; i++) {
-      if (!thumbnails[i] && !loadingPages[i]) {
-        setLoadingPages(prev => ({ ...prev, [i]: true }));
-        renderPageToDataUrl(pdfDoc, i, 0.3)
-          .then(url => {
-            setThumbnails(prev => ({ ...prev, [i]: url }));
-          })
-          .finally(() => {
-            setLoadingPages(prev => ({ ...prev, [i]: false }));
-          });
+    let cancelled=false;
+    setThumbnails({});
+    if(!pdfDoc)return;
+    // Paint the result first; thumbnails arrive one by one, not 12 canvases at once.
+    const frame=requestAnimationFrame(()=>{void (async()=>{
+      for(let i=1;i<=Math.min(12,pdfDoc.numPages)&&!cancelled;i++){
+        const url=await renderPageToDataUrl(pdfDoc,i,0.3);
+        if(!cancelled&&url)setThumbnails(prev=>({...prev,[i]:url}));
       }
-    }
+    })();});
+    return ()=>{cancelled=true;cancelAnimationFrame(frame);};
   }, [pdfDoc]);
 
   const getSectionBadgeForPage = (pageNumber: number) => {
@@ -129,3 +122,4 @@ export const ThumbnailGrid: React.FC<ThumbnailGridProps> = ({
     </div>
   );
 };
+

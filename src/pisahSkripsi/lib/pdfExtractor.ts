@@ -3,6 +3,8 @@ import pdfWorker from 'pdfjs-dist/legacy/build/pdf.worker.min.mjs?url';
 import compatWorker from 'pdfjs-compat/legacy/build/pdf.worker.min.mjs?url';
 import { PageTextInfo } from '../types';
 import { backendUrl } from '../../utils/deploymentBridge';
+import { mapPdfOrdered, pdfLaneCounts } from './pdfConcurrency';
+const laneCounts=()=>pdfLaneCounts(typeof navigator==='undefined'?2:navigator.hardwareConcurrency||2,typeof navigator==='undefined'?undefined:(navigator as Navigator & {deviceMemory?:number}).deviceMemory);
 
 // ZAIN.NET - Perbaikan PDF Worker GitHub Pages.
 // Gunakan URL worker hasil build Vite secara langsung.
@@ -64,7 +66,8 @@ export async function extractPdfText(
   onFallback?: () => void,
   localOnly = false,
   allowAutomaticRecovery = false,
-  textOnly = false
+  textOnly = false,
+  onOcrProgress?: (current:number,total:number)=>void
 ): Promise<{ pages: PageTextInfo[]; pdfDoc: any; engine?: 'browser' | 'render' | 'ocr' }> {
   let browserError: unknown = null;
 
@@ -88,8 +91,9 @@ export async function extractPdfText(
       throw new Error('File PDF tidak berisi halaman yang dapat dibaca.');
     }
 
-    const pages: PageTextInfo[] = [];
-    for (let pageNumber = 1; pageNumber <= totalPages; pageNumber++) {
+    let completed=0;
+    const physicalPages=Array.from({length:totalPages},(_,i)=>i+1);
+    const pages=await mapPdfOrdered(physicalPages,allowAutomaticRecovery?laneCounts().text:1,async pageNumber=>{
       const page: any = await withDeadline(pdfDoc.getPage(pageNumber), allowAutomaticRecovery ? 10000 : localOnly ? 20000 : 10000, 'Membuka halaman ' + pageNumber);
       let text = '';
       try {
@@ -121,12 +125,16 @@ export async function extractPdfText(
         throw textError;
       }
 
-      pages.push({ pageNumber, text, isOcr: false });
       page.cleanup();
-      onProgress?.(pageNumber, totalPages);
-    }
+      onProgress?.(++completed, totalPages);
+      return {pageNumber,text,isOcr:false};
+    });
     if (!textOnly && allowAutomaticRecovery && !pages.some(p => p.text.trim().length >= 30)) {
-      throw Error('Tidak ada teks digital yang terbaca.');
+      // PDF.js already opened the physical pages: OCR locally immediately,
+      // instead of waiting for a redundant Render text extraction.
+      const scanned=await ocrOpenedDocument(pdfDoc,physicalPages,onOcrProgress||onProgress,true);
+      if(!scanned.some(p=>p.text.trim().length>=30))throw Error('OCR lokal tidak menemukan teks yang cukup.');
+      return {pages:scanned,pdfDoc,engine:'ocr'};
     }
     return { pages, pdfDoc, engine: 'browser' };
   } catch (error) {
@@ -193,7 +201,7 @@ export async function extractPdfText(
       try {
         const { PDFDocument } = await import('pdf-lib');
         const physical = (await PDFDocument.load(pdfBuffer.slice(0))).getPageCount();
-        const pages = await recoverOcrPages(pdfBuffer, undefined, onProgress);
+        const pages = await recoverOcrPages(pdfBuffer, undefined, onOcrProgress||onProgress);
         if (pages.length !== physical || pages.some((p,i) => p.pageNumber !== i+1) ||
             !pages.some(p => p.text.trim().length >= 30)) {
           throw Error('OCR tidak menemukan teks yang cukup atau halaman tidak lengkap.');
@@ -224,36 +232,48 @@ export async function forceHighPrecisionOcr(
 ): Promise<PageTextInfo[]> {
   const engine=compatMode ? await getLink3PdfEngine() : pdfjsLib;
   const loadingTask: any = engine.getDocument({ data: new Uint8Array(pdfBuffer.slice(0)), isEvalSupported:false, ...(compatMode?{standardFontDataUrl:localAsset('link3-pdf-fonts/'),disableFontFace:true}: {}) });
-  const pages: PageTextInfo[] = [];
-  let worker: Awaited<ReturnType<typeof import('tesseract.js')['createWorker']>> | undefined;
   try {
     const pdfDoc: any = await withDeadline(loadingTask.promise,15000,'Membuka PDF OCR');
     const targets=selectedPages ? [...new Set(selectedPages)].filter(i=>Number.isInteger(i)&&i>=1&&i<=pdfDoc.numPages) : Array.from({length:pdfDoc.numPages},(_,i)=>i+1);
-    if(!targets.length)return pages;
-    const {createWorker}=await import('tesseract.js');
-    const pending=compatMode ? createLink3OcrWorker() : createWorker('ind');
-    try{worker=await withDeadline(pending,45000,'Menyiapkan OCR Indonesia');}
-    catch(e){void pending.then(w=>w.terminate()).catch(()=>{});throw e;}
-    for (const [index,i] of targets.entries()) {
+    return await ocrOpenedDocument(pdfDoc,targets,onProgress,compatMode);
+  } finally {
+    void loadingTask.destroy().catch(()=>{});
+  }
+}
+
+/** Reuse the already-open PDF and use at most two Indonesian OCR workers.
+ * The viewport scale and recognition settings are unchanged. */
+async function ocrOpenedDocument(pdfDoc:any,targets:number[],onProgress?: (current:number,total:number)=>void,compatMode=true):Promise<PageTextInfo[]>{
+  if(!targets.length)return [];
+  const {createWorker}=await import('tesseract.js');
+  const count=Math.min(targets.length,compatMode?laneCounts().ocr:1);
+  const starts=await Promise.allSettled(Array.from({length:count},async()=>{
+    const pending=compatMode?createLink3OcrWorker():createWorker('ind');
+    try{return await withDeadline(pending,45000,'Menyiapkan OCR Indonesia');}
+    catch(error){void pending.then(w=>w.terminate()).catch(()=>{});throw error;}
+  }));
+  const workers=starts.flatMap(r=>r.status==='fulfilled'?[r.value]:[]);
+  if(!workers.length)throw Error('OCR Indonesia tidak dapat disiapkan.');
+  let completed=0;
+  try{
+    return await mapPdfOrdered(targets,workers.length,async(i,_index,lane)=>{
       const page:any=await withDeadline(pdfDoc.getPage(i),10000,'Membuka halaman OCR '+i);
       const viewport=page.getViewport({scale:Math.min(2,2200/Math.max(page.getViewport({scale:1}).width,page.getViewport({scale:1}).height))});
       const canvas=document.createElement('canvas');
       canvas.width=Math.ceil(viewport.width);canvas.height=Math.ceil(viewport.height);
+      let renderTask:any;
       try{
         const ctx=canvas.getContext('2d');
         if(!ctx)throw Error('Canvas OCR tidak tersedia.');
         ctx.fillStyle='#FFFFFF';ctx.fillRect(0,0,canvas.width,canvas.height);
-        await withDeadline(page.render({canvasContext:ctx,viewport,canvas} as any).promise,25000,'Render OCR '+i);
-        const ret=await withDeadline(worker.recognize(canvas),30000,'OCR halaman '+i);
-        pages.push({pageNumber:i,text:ret.data.text?.trim()||'',isOcr:true});
-      }finally{page.cleanup();canvas.width=0;canvas.height=0;}
-      onProgress?.(index+1,targets.length);
-    }
-    return pages;
-  } finally {
-    if(worker)void worker.terminate().catch(()=>{});
-    void loadingTask.destroy().catch(()=>{});
-  }
+        renderTask=page.render({canvasContext:ctx,viewport,canvas} as any);
+        await withDeadline(renderTask.promise,25000,'Render OCR '+i);
+        const ret=await withDeadline(workers[lane].recognize(canvas),30000,'OCR halaman '+i);
+        onProgress?.(++completed,targets.length);
+        return {pageNumber:i,text:ret.data.text?.trim()||'',isOcr:true};
+      }finally{try{renderTask?.cancel();}catch{}page.cleanup();canvas.width=0;canvas.height=0;}
+    });
+  }finally{await Promise.allSettled(workers.map(w=>w.terminate()));}
 }
 
 /**
@@ -306,10 +326,14 @@ export async function recoverOcrPages(
 }
 
 /** Keep all digital text; only rescan sparse physical pages automatically. */
-export async function recoverSparsePages(buffer:ArrayBuffer,pages:PageTextInfo[],onProgress?:(current:number,total:number)=>void):Promise<PageTextInfo[]>{
+export async function recoverSparsePages(buffer:ArrayBuffer,pages:PageTextInfo[],onProgress?:(current:number,total:number)=>void,pdfDoc?:any):Promise<PageTextInfo[]>{
   const targets=pages.filter(p=>!p.isOcr && p.text.trim().length<120 && p.text.replace(/[^\p{L}]/gu,'').length<30).map(p=>p.pageNumber);
   if(!targets.length)return pages;
-  const scanned=await recoverOcrPages(buffer,targets,onProgress);
+  let scanned:PageTextInfo[];
+  if(pdfDoc){
+    try{scanned=await ocrOpenedDocument(pdfDoc,targets,onProgress,true);}
+    catch(error){console.warn('[Link 3] OCR dokumen terbuka gagal:',error);scanned=await recoverOcrPages(buffer,targets,onProgress);}
+  }else scanned=await recoverOcrPages(buffer,targets,onProgress);
   const recovered=new Map(scanned.map(p=>[p.pageNumber,p]));
   return pages.map(p=>{
     const ocr=recovered.get(p.pageNumber);
@@ -390,4 +414,5 @@ export async function renderPageToDataUrl(
     return '';
   }
 }
+
 

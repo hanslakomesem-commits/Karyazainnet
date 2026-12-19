@@ -23,6 +23,7 @@ import { extractDocxText } from '../lib/docxExtractor';
 import { convertImagesToPdfBuffer } from '../lib/imageToPdf';
 import { detectMetadataFromText, detectSectionsFromText } from '../lib/heuristicsDetector';
 import { splitPdfSections } from '../lib/pdfSplitter';
+import { OperationTimer,useOperationTimer } from './OperationTimer';
 
 interface BatchSplitterViewProps {
   files: File[];
@@ -49,11 +50,14 @@ export const BatchSplitterView: React.FC<BatchSplitterViewProps> = ({
   const [isProcessingAll, setIsProcessingAll] = useState<boolean>(false);
   const [isZippingAll, setIsZippingAll] = useState<boolean>(false);
   const [zipProgress, setZipProgress] = useState<number>(0);
+  const batchTimer=useOperationTimer();
+  const zipTimer=useOperationTimer();
 
   // Initialize items on mount or when files change
   useEffect(() => {
     if (!files || files.length === 0) return;
 
+    batchTimer.reset();zipTimer.reset();
     const initialItems: BatchFileItem[] = files.map((file, idx) => {
       const ext = file.name.toLowerCase();
       let fileType: 'pdf' | 'docx' | 'image' = 'pdf';
@@ -92,6 +96,8 @@ export const BatchSplitterView: React.FC<BatchSplitterViewProps> = ({
 
   // Process all items sequentially
   const startBatchProcessing = async () => {
+    const run=batchTimer.start("Analisis batch");
+    let successes=0,failures=0;
     setIsProcessingAll(true);
 
     for (let i = 0; i < items.length; i++) {
@@ -180,7 +186,9 @@ export const BatchSplitterView: React.FC<BatchSplitterViewProps> = ({
               : item
           )
         );
+        successes++;
       } catch (err: any) {
+        failures++;
         console.error(`Error processing batch file ${currentItem.fileName}:`, err);
         setItems((prev) =>
           prev.map((item, idx) =>
@@ -197,6 +205,7 @@ export const BatchSplitterView: React.FC<BatchSplitterViewProps> = ({
       }
     }
 
+    batchTimer.finish(run,failures?(successes?"partial":"error"):"success",successes,"file");
     setIsProcessingAll(false);
   };
 
@@ -215,6 +224,7 @@ export const BatchSplitterView: React.FC<BatchSplitterViewProps> = ({
       return;
     }
 
+    const run=zipTimer.start("Pembuatan ZIP batch");
     setIsZippingAll(true);
     setZipProgress(0);
 
@@ -244,7 +254,9 @@ export const BatchSplitterView: React.FC<BatchSplitterViewProps> = ({
       const zipFileName = `BATCH_SKRIPSI_TERPISAH_${new Date().toISOString().split('T')[0]}.zip`;
       if(!zipBlob.size)throw Error('ZIP kosong.');await onExportComplete?.(zipFileName);
       saveAs(zipBlob, zipFileName);
+      zipTimer.finish(run,"success",completedItems.length,"skripsi");
     } catch (err) {
+      zipTimer.finish(run,'error');
       console.error('Error generating master zip:', err);
       alert('Gagal mengunduh ZIP gabungan.');
     } finally {
@@ -335,6 +347,9 @@ export const BatchSplitterView: React.FC<BatchSplitterViewProps> = ({
           </div>
         </div>
       </div>
+
+      <OperationTimer timing={batchTimer.timing}/>
+      <OperationTimer timing={zipTimer.timing}/>
 
       {/* Batch File Cards List */}
       <div className="space-y-3">
@@ -454,5 +469,6 @@ export const BatchSplitterView: React.FC<BatchSplitterViewProps> = ({
     </div>
   );
 };
+
 
 

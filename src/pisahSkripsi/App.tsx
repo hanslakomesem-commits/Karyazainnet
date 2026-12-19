@@ -422,7 +422,7 @@ export default function App({
       />
 
       <main className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pt-6 space-y-6">
-        {recoveryLocalOnly&&<div className="rounded-xl border border-emerald-200 bg-white p-3 text-sm text-slate-800"><strong>Menu 2 — Link {recoveryLink} {recoveryLink===3?"• V4.21":""}</strong><p>Pemisah PDF internal ZAIN.NET • Admin Neon • Tanpa potongan saldo. Gunakan PDF asli. Pembaca PDF paralel; OCR halaman scan pada HP diprioritaskan melalui server Render ZAIN.NET, sedangkan PC menggunakan OCR lokal dengan cadangan server.</p></div>}
+        {recoveryLocalOnly&&<div className="rounded-xl border border-emerald-200 bg-white p-3 text-sm text-slate-800"><strong>Menu 2 — Link {recoveryLink} {recoveryLink===3?"• V4.22":""}</strong><p>Pemisah PDF internal ZAIN.NET • Admin Neon • Tanpa potongan saldo. Gunakan PDF asli. Pembaca PDF paralel; OCR halaman scan pada HP menggunakan unggahan ringkas ke server Render ZAIN.NET, sedangkan PC menggunakan OCR lokal dengan cadangan server.</p></div>}
         {!recoveryLocalOnly&&activeTab === 'admin' ? (
           <AdminPanelView
             onLogoutAdmin={handleLogoutAdmin}
@@ -478,7 +478,7 @@ export default function App({
             {pdfBuffer && signedBusy && <div className="rounded-xl border border-amber-300 bg-amber-50 text-amber-900 p-4 text-sm">Terapkan atau batalkan halaman tambahan sebelum memisahkan file. Pratinjau PDF asli tersedia di bawah.</div>}
             {pdfBuffer && signedBusy && <ThumbnailGrid pdfDoc={pdfDoc} pagesText={pagesText} sections={sections}/>}
             {recoveryLocalOnly && recoveryLink===3 && progress?.step==='error' && <button type="button" className="rounded-lg border border-blue-300 px-4 py-2 text-sm font-semibold text-blue-700" onClick={()=>{const source=retrySource.current;if(source)void processPdfBuffer(source.buffer,source.name,source.size);}}>Coba analisis otomatis lagi</button>}
-            {recoveryLocalOnly && recoveryLink===3 && pdfBuffer && progress?.step==='done' && <p className="text-sm text-emerald-700">V4.21 — Analisis otomatis: {extractionEngine==='render'?'Render ZAIN.NET (pembacaan/OCR)':extractionEngine==='ocr'?'OCR':'mesin PDF perangkat'} • {pagesText.length} halaman fisik</p>}
+            {recoveryLocalOnly && recoveryLink===3 && pdfBuffer && progress?.step==='done' && <p className="text-sm text-emerald-700">V4.22 — Analisis otomatis: {extractionEngine==='render'?'Render ZAIN.NET (pembacaan/OCR)':extractionEngine==='ocr'?'OCR':'mesin PDF perangkat'} • {pagesText.length} halaman fisik</p>}
             {pdfBuffer && !signedBusy && (
               <>
                 <div className="flex flex-wrap gap-2 mb-2"><AiEngineIndicator engine={metadataEngine} scope="Metadata"/><AiEngineIndicator engine="local" scope="Batas halaman"/></div>

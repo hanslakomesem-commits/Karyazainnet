@@ -137,8 +137,8 @@ test('V4.18 bounded PDF lanes preserve page order and drain pending work before 
  assert.equal(active,0);
  const pdf=readFileSync('src/pisahSkripsi/lib/pdfExtractor.ts','utf8');
  assert.ok(pdf.indexOf('ocrOpenedDocument(pdfDoc,physicalPages')<pdf.indexOf("fetch(backendUrl('/api/extract-pdf-text')"));
- assert.ok(pdf.includes('ocrOpenedDocument(pdfDoc,missing(),undefined,true,add)'));
- assert.ok(pdf.includes('Math.min(2,2200/'));
+ assert.ok(pdf.includes('ocrOpenedDocument(pdfDoc,missing(),undefined,true,add,true)'));
+ assert.ok(pdf.includes('Math.min(2,(fastAutomatic?1650:2200)/'));
 });
 
 test('V4.19 reuses matching exports only and keeps full ZIP coverage checks',async()=>{
@@ -201,4 +201,30 @@ test('V4.21 mobile sends only sparse PDF subsets to native server OCR and preser
  assert.ok(native.includes('finally{await rm(dir'));
  assert.ok(readFileSync('Dockerfile','utf8').includes('tesseract-ocr'));
  assert.ok(readFileSync('server.ts','utf8').includes("req.body?.mode==='link3-native-ocr'"));
+});
+
+test('V4.22 mobile OCR sends compact full-page transport and retains original PDFs',()=>{
+ const pdf=readFileSync('src/pisahSkripsi/lib/pdfExtractor.ts','utf8');
+ assert.ok(pdf.includes("fetch(backendUrl('/api/health')"));
+ assert.ok(pdf.includes('1600/Math.max(base.width,base.height)'));
+ assert.ok(pdf.includes('dst.drawImage(image,{x:0,y:0,width:base.width,height:base.height})'));
+ assert.ok(pdf.includes('compact.byteLength<bytes.byteLength*0.85'));
+ assert.ok(pdf.includes('nativeDeadline=Date.now()+120000'));
+ assert.ok(pdf.includes('fastAutomatic?1650:2200'));
+ assert.ok(pdf.includes('},pdfDoc);'));
+ assert.ok(readFileSync('src/pisahSkripsi/App.tsx','utf8').includes('V4.22'));
+});
+
+test('V4.22 recognizes BAB IV Deskripsi Data and resumes appendix after declaration signature',async()=>{
+ const {stripTypeScriptTypes}=await import('node:module');
+ const source=readFileSync('src/pisahSkripsi/lib/heuristicsDetector.ts','utf8').replace(/^import .*$/gm,'');
+ const {detectSectionsFromText}=await import('data:text/javascript;base64,'+Buffer.from(stripTypeScriptTypes("const getProdiCode=()=> 'TEST';\n"+source)).toString('base64'));
+ const prose='Penelitian ini menguraikan hasil pengamatan dengan data yang lengkap dan dapat diuji.';
+ const texts=['SKRIPSI','BAB I\nPENDAHULUAN\n'+prose,'BAB II\nKAJIAN TEORI\n'+prose,'BAB III\nMETODE PENELITIAN\n'+prose,'BAB IV\nDESKRIPSI DATA, PEMBUKTIAN HIPOTESIS DAN PEMBAHASAN\n'+prose,'BAB V\nPENUTUP\n'+prose,'DAFTAR PUSTAKA','LAMPIRAN 1\nPERNYATAAN KEASLIAN TULISAN','8\nNama Mahasiswa\nNIM : 123456789\nLAMPIRAN 2\nKUESIONER\n'+prose,'RIWAYAT HIDUP\n'+prose];
+ const sections=detectSectionsFromText(texts.map((text,i)=>({pageNumber:i+1,text,isOcr:false})),{nama:'TEST',nim:'123',prodiCode:'TEST'},true);
+ const range=key=>sections.find(s=>s.key===key);
+ assert.equal(range('BAB_IV').startPage,5);
+ assert.equal(range('KEASLIAN_TULISAN').endPage,8);
+ assert.equal(range('LAMPIRAN').startPage,9);
+ assert.equal(range('RIWAYAT_HIDUP').startPage,10);
 });

@@ -94,6 +94,7 @@ export async function extractPdfText(
     }
 
     let completed=0;
+    let warmedOcrServer=false;
     const physicalPages=Array.from({length:totalPages},(_,i)=>i+1);
     const pages=await mapPdfOrdered(physicalPages,allowAutomaticRecovery?laneCounts().text:1,async pageNumber=>{
       const page: any = await withDeadline(pdfDoc.getPage(pageNumber), allowAutomaticRecovery ? 10000 : localOnly ? 20000 : 10000, 'Membuka halaman ' + pageNumber);
@@ -127,6 +128,14 @@ export async function extractPdfText(
         throw textError;
       }
 
+      // Wake the free Render service while the remaining digital pages are read.
+      // No PDF data is transmitted by this health request.
+      if(allowAutomaticRecovery&&!textOnly&&isMobileOcrDevice()&&!warmedOcrServer&&text.trim().length<120&&text.replace(/[^\p{L}]/gu,'').length<30){
+        warmedOcrServer=true;
+        const wake=new AbortController();
+        const wakeTimer=setTimeout(()=>wake.abort(),45000);
+        void fetch(backendUrl('/api/health'),{signal:wake.signal,cache:'no-store'}).catch(()=>{}).finally(()=>clearTimeout(wakeTimer));
+      }
       page.cleanup();
       onProgress?.(++completed, totalPages);
       return {pageNumber,text,isOcr:false};
@@ -134,7 +143,7 @@ export async function extractPdfText(
     if (!textOnly && allowAutomaticRecovery && !pages.some(p => p.text.trim().length >= 30)) {
       // PDF.js already opened the physical pages: OCR locally immediately,
       // instead of waiting for a redundant Render text extraction.
-      const scanned=isMobileOcrDevice()?await recoverSparsePages(pdfBuffer,pages,onOcrProgress||onProgress,pdfDoc):await ocrOpenedDocument(pdfDoc,physicalPages,onOcrProgress||onProgress,true);
+      const scanned=await recoverSparsePages(pdfBuffer,pages,onOcrProgress||onProgress,pdfDoc);
       if(!scanned.some(p=>p.text.trim().length>=30))throw Error('OCR lokal tidak menemukan teks yang cukup.');
       return {pages:scanned.map(p=>({...p,isOcr:true})),pdfDoc,engine:'ocr'};
     }
@@ -246,10 +255,10 @@ export async function forceHighPrecisionOcr(
 
 /** Reuse the already-open PDF and use bounded Indonesian OCR workers.
  * The viewport scale and recognition settings are unchanged. */
-async function ocrOpenedDocument(pdfDoc:any,targets:number[],onProgress?: (current:number,total:number)=>void,compatMode=true,onPage?:(page:PageTextInfo)=>void):Promise<PageTextInfo[]>{
+async function ocrOpenedDocument(pdfDoc:any,targets:number[],onProgress?: (current:number,total:number)=>void,compatMode=true,onPage?:(page:PageTextInfo)=>void,fastAutomatic=false):Promise<PageTextInfo[]>{
   if(!targets.length)return [];
   const {createWorker}=await import('tesseract.js');
-  const count=Math.min(targets.length,compatMode&&!isMobileOcrDevice()?laneCounts().ocr:1);
+  const count=Math.min(targets.length,compatMode?(!isMobileOcrDevice()?laneCounts().ocr:fastAutomatic?Math.min(2,laneCounts().ocr):1):1);
   const starts=await Promise.allSettled(Array.from({length:count},async()=>{
     const pending=compatMode?createLink3OcrWorker():createWorker('ind');
     try{return await withDeadline(pending,45000,'Menyiapkan OCR Indonesia');}
@@ -262,7 +271,7 @@ async function ocrOpenedDocument(pdfDoc:any,targets:number[],onProgress?: (curre
   try{
     return await mapPdfOrdered(targets,workers.length,async(i,_index,lane)=>{
       const page:any=await withDeadline(pdfDoc.getPage(i),10000,'Membuka halaman OCR '+i);
-      const viewport=page.getViewport({scale:Math.min(2,2200/Math.max(page.getViewport({scale:1}).width,page.getViewport({scale:1}).height))});
+      const viewport=page.getViewport({scale:Math.min(2,(fastAutomatic?1650:2200)/Math.max(page.getViewport({scale:1}).width,page.getViewport({scale:1}).height))});
       const canvas=document.createElement('canvas');
       canvas.width=Math.ceil(viewport.width);canvas.height=Math.ceil(viewport.height);
       let renderTask:any;
@@ -288,20 +297,60 @@ class PartialOcrError extends Error {
   }
 }
 
+/** Make a transport-only raster PDF; original PDF always remains the export source.
+ * Grayscale and compact JPEG limit mobile upload cost. Keep the full page, not
+ * only its header, so signatures, originality statements and CV remain readable. */
+async function compactOcrSubset(pdfDoc:any,group:number[],PDFDocument:any):Promise<Uint8Array>{
+  const subset=await PDFDocument.create();
+  for(const n of group){
+    const page=await withDeadline(pdfDoc.getPage(n),10000,'Membuka scan '+n);
+    const base=page.getViewport({scale:1});
+    const viewport=page.getViewport({scale:1600/Math.max(base.width,base.height)});
+    const canvas=document.createElement('canvas');
+    canvas.width=Math.ceil(viewport.width);canvas.height=Math.ceil(viewport.height);
+    let task:any;
+    try{
+      const ctx=canvas.getContext('2d',{willReadFrequently:true});
+      if(!ctx)throw Error('Canvas tidak tersedia');
+      ctx.fillStyle='#fff';ctx.fillRect(0,0,canvas.width,canvas.height);
+      task=page.render({canvasContext:ctx,viewport,canvas} as any);
+      await withDeadline(task.promise,12000,'Menyiapkan scan '+n);
+      const pixels=ctx.getImageData(0,0,canvas.width,canvas.height);
+      for(let i=0;i<pixels.data.length;i+=4){
+        const gray=(pixels.data[i]*77+pixels.data[i+1]*150+pixels.data[i+2]*29)>>8;
+        pixels.data[i]=pixels.data[i+1]=pixels.data[i+2]=gray;
+      }
+      ctx.putImageData(pixels,0,0);
+      const image=await subset.embedJpg(canvas.toDataURL('image/jpeg',0.62));
+      const dst=subset.addPage([base.width,base.height]);
+      dst.drawImage(image,{x:0,y:0,width:base.width,height:base.height});
+    }finally{try{task?.cancel();}catch{}page.cleanup();canvas.width=0;canvas.height=0;}
+  }
+  return subset.save({objectsPerTick:1000});
+}
+
 /** Send only sparse pages to the approved ZAIN.NET Render endpoint.
  * Older servers returning Poppler-only data are not mistaken for successful OCR. */
-async function nativeOcrPages(buffer:ArrayBuffer,targets:number[],onPage:(page:PageTextInfo)=>void):Promise<void>{
+async function nativeOcrPages(buffer:ArrayBuffer,targets:number[],onPage:(page:PageTextInfo)=>void,pdfDoc?:any):Promise<void>{
   if(!targets.length)return;
   const {PDFDocument,ParseSpeeds}=await import('pdf-lib');
   const original=await PDFDocument.load(buffer,{parseSpeed:ParseSpeeds.Fast});
+  const nativeDeadline=Date.now()+120000;
   for(let i=0;i<targets.length;i+=3){
+    if(Date.now()>=nativeDeadline)throw Error('Beralih ke OCR lokal setelah batas waktu server.');
     const group=targets.slice(i,i+3);
     const subset=await PDFDocument.create();
     for(const page of await subset.copyPages(original,group.map(n=>n-1)))subset.addPage(page);
-    const bytes=await subset.save({objectsPerTick:1000});
+    let bytes=await subset.save({objectsPerTick:1000});
+    // Small original subsets remain lossless. For large ones prefer compressed
+    // full-page transport on mobile; use the original if rendering fails.
+    if(pdfDoc&&isMobileOcrDevice()&&bytes.byteLength>120*1024){
+      try{const compact=await compactOcrSubset(pdfDoc,group,PDFDocument);if(compact.byteLength<bytes.byteLength*0.85)bytes=compact;}
+      catch(error){console.warn('[Link 3] Kompresi OCR dilewati:',error);}
+    }
     if(bytes.byteLength>8*1024*1024)throw Error('Subset OCR server terlalu besar.');
     const controller=new AbortController();
-    const timer=setTimeout(()=>controller.abort(),100000);
+    const timer=setTimeout(()=>controller.abort(),Math.max(1,Math.min(nativeDeadline-Date.now(),i===0?65000:45000)));
     try{
       const request=()=>fetch(backendUrl('/api/extract-pdf-text'),{
         method:'POST',headers:{'Content-Type':'application/json'},
@@ -309,7 +358,7 @@ async function nativeOcrPages(buffer:ArrayBuffer,targets:number[],onPage:(page:P
         signal:controller.signal
       });
       let response=await request();
-      if(response.status===503){await new Promise(r=>setTimeout(r,5000));response=await request();}
+      if(response.status===503&&i===0){await new Promise(r=>setTimeout(r,3000));response=await request();}
       if(!response.ok)throw Error('OCR server HTTP '+response.status);
       const data=await withDeadline(response.json(),10000,'Membaca OCR server');
       if(data.engine!=='native-ocr'||data.totalPages!==group.length||!Array.isArray(data.pages)||data.pages.length!==group.length||data.pages.some((p:any,j:number)=>p.pageNumber!==j+1||typeof p.text!=='string'))throw Error('OCR server belum tersedia atau urutan halaman tidak cocok.');
@@ -384,12 +433,12 @@ export async function recoverSparsePages(buffer:ArrayBuffer,pages:PageTextInfo[]
   const add=(p:PageTextInfo)=>{if(!recovered.has(p.pageNumber)){recovered.set(p.pageNumber,p);onProgress?.(recovered.size,targets.length);}};
   const missing=()=>targets.filter(n=>!recovered.has(n));
   let lastError:unknown;
-  const tryNative=async()=>{try{await nativeOcrPages(buffer,missing(),p=>{add(p);onNative?.();});}catch(error){lastError=error;console.warn('[Link 3] OCR server:',error);}};
+  const tryNative=async()=>{try{await nativeOcrPages(buffer,missing(),p=>{add(p);onNative?.();},pdfDoc);}catch(error){lastError=error;console.warn('[Link 3] OCR server:',error);}};
   // Mobile/low-memory devices should not spend minutes recognizing scans in JavaScript.
   if(isMobileOcrDevice())await tryNative();
   if(missing().length){
     try{
-      const local=pdfDoc?await ocrOpenedDocument(pdfDoc,missing(),undefined,true,add):await forceHighPrecisionOcr(buffer,undefined,missing(),true,add);
+      const local=pdfDoc?await ocrOpenedDocument(pdfDoc,missing(),undefined,true,add,true):await forceHighPrecisionOcr(buffer,undefined,missing(),true,add);
       local.forEach(add);
     }catch(error){lastError=error;if(error instanceof PartialOcrError)error.pages.forEach(add);}
   }

@@ -22,7 +22,7 @@ test('Menu 2 Link 1/2 use original iframe and Link 3 uses verified native splitt
  assert.ok(app.includes('if(!recoveryLocalOnly){'));
  assert.ok(app.includes('!recoveryLocalOnly&&<AdminLoginModal'));
  assert.ok(pdf.indexOf('if (localOnly && !allowAutomaticRecovery) {')>=0 && pdf.indexOf('if (localOnly && !allowAutomaticRecovery) {')<pdf.indexOf("fetch(backendUrl('/api/extract-pdf-text')"));
- assert.ok(batch.includes('extractPdfText(pdfBuffer,undefined,undefined,recoveryLocalOnly,recoveryLocalOnly)'));
+ assert.ok(batch.includes('extractPdfText(pdfBuffer,undefined,undefined,recoveryLocalOnly,true)'));
  assert.ok(signed.includes('extractPdfText(bytes,undefined,undefined,true,true,true)'));
  assert.ok(signed.includes('signedPageKinds.map'));
  assert.ok(signed.includes('grid-cols-1 md:grid-cols-3'));
@@ -32,7 +32,7 @@ test('Menu 2 Link 1/2 use original iframe and Link 3 uses verified native splitt
 
 test('expanded native modules retain export verification and isolate business services',()=>{const dash=readFileSync('src/components/NeonRecoveryDashboard.tsx','utf8');for(const tool of ['num-2','num-3','foto-1','gabung-1','cover-3','nota-1','toga-1']){assert.equal(canOpenLocalRecovery(admin,tool),true);assert.equal(canOpenLocalRecovery({...admin,account_role:'public'},tool),false);assert.equal(canOpenLocalRecovery({...admin,transactions_enabled:true},tool),false);}assert.ok(dash.includes('onCorrectionComplete={verifyExport}'));assert.ok(dash.includes('recoveryDocumentOnly onExportComplete={verifyExport}'));assert.ok(dash.includes('https://zainnet-nota-v8.pages.dev/'));assert.ok(dash.includes('https://sewatoga.pages.dev/'));});
 
-test('Link 3 automatically recovers through Render and OCR, never blank manual ranges',()=>{const app=readFileSync('src/pisahSkripsi/App.tsx','utf8');const pdf=readFileSync('src/pisahSkripsi/lib/pdfExtractor.ts','utf8');assert.ok(app.includes('recoveryLocalOnly, recoveryLocalOnly && recoveryLink === 3'));assert.ok(!app.includes('Mode pemisahan manual'));assert.ok(!pdf.includes('manualRecovery'));assert.ok(pdf.includes('data.totalPages !== physical'));assert.ok(pdf.includes('await recoverOcrPages(pdfBuffer, undefined, onProgress)'));assert.ok(app.includes("sec.key==='BAB_I'"));});
+test('Link 3 automatically recovers through Render and OCR, never blank manual ranges',()=>{const app=readFileSync('src/pisahSkripsi/App.tsx','utf8');const pdf=readFileSync('src/pisahSkripsi/lib/pdfExtractor.ts','utf8');assert.ok(app.includes('recoveryLocalOnly, recoveryLink === 3'));assert.ok(!app.includes('Mode pemisahan manual'));assert.ok(!pdf.includes('manualRecovery'));assert.ok(pdf.includes('data.totalPages !== physical'));assert.ok(pdf.includes('await recoverOcrPages(pdfBuffer, undefined, onOcrProgress||onProgress)'));assert.ok(app.includes("sec.key==='BAB_I'"));});
 
 
 // Synthetic fixture mirrors the structural failure without committing student data.
@@ -111,4 +111,27 @@ test('Link 3 separates CV inside numbered appendices without inventing CV from T
  assert.deepEqual([result.find(s=>s.key==='RIWAYAT_HIDUP').startPage,result.find(s=>s.key==='RIWAYAT_HIDUP').endPage],[102,103]);
  assert.deepEqual(result.find(s=>s.key==='LAMPIRAN').pageNumbers,[...Array.from({length:20},(_,i)=>82+i),104]);
  assert.equal(result.reduce((sum,s)=>sum+s.pageCount,0),104);
+});
+
+
+test('V4.18 bounded PDF lanes preserve page order and drain pending work before cleanup',async()=>{
+ const {stripTypeScriptTypes}=await import('node:module');
+ const source=readFileSync('src/pisahSkripsi/lib/pdfConcurrency.ts','utf8');
+ const {mapPdfOrdered,pdfLaneCounts}=await import('data:text/javascript;base64,'+Buffer.from(stripTypeScriptTypes(source)).toString('base64'));
+ assert.deepEqual(pdfLaneCounts(2,8),{text:2,ocr:1});
+ assert.deepEqual(pdfLaneCounts(8,2),{text:2,ocr:1});
+ assert.deepEqual(pdfLaneCounts(4,8),{text:4,ocr:2});
+ let active=0,max=0;
+ const out=await mapPdfOrdered([1,2,3,4,5,6],2,async n=>{
+  active++;max=Math.max(max,active);await new Promise(r=>setTimeout(r,n%2?12:2));active--;return n;
+ });
+ assert.deepEqual(out,[1,2,3,4,5,6]);assert.equal(max,2);
+ await assert.rejects(mapPdfOrdered([1,2,3,4],2,async n=>{
+   active++;try{await new Promise(r=>setTimeout(r,n===1?2:15));if(n===1)throw Error('test');return n;}finally{active--;}
+ }),/test/);
+ assert.equal(active,0);
+ const pdf=readFileSync('src/pisahSkripsi/lib/pdfExtractor.ts','utf8');
+ assert.ok(pdf.indexOf('ocrOpenedDocument(pdfDoc,physicalPages')<pdf.indexOf("fetch(backendUrl('/api/extract-pdf-text')"));
+ assert.ok(pdf.includes('ocrOpenedDocument(pdfDoc,targets,onProgress,true)'));
+ assert.ok(pdf.includes('Math.min(2,2200/'));
 });

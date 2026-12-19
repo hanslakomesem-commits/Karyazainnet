@@ -33,6 +33,8 @@ function link3LocalAssets(): Plugin {
     ['link3-ocr/core-LICENSE.txt', 'node_modules/tesseract.js-core/LICENSE'],
     ['link3-ocr/language-README.txt', 'node_modules/@tesseract.js-data/ind/README.md'],
     ['link3-ocr/tesseract-core-lstm.wasm.js', 'node_modules/tesseract.js-core/tesseract-core-lstm.wasm.js'],
+    ['link3-ocr/tesseract-core-simd-lstm.wasm.js', 'node_modules/tesseract.js-core/tesseract-core-simd-lstm.wasm.js'],
+    ['link3-ocr/tesseract-core-relaxedsimd-lstm.wasm.js', 'node_modules/tesseract.js-core/tesseract-core-relaxedsimd-lstm.wasm.js'],
     ['link3-ocr/ind.traineddata.gz', 'node_modules/@tesseract.js-data/ind/4.0.0_best_int/ind.traineddata.gz'],
   ];
   const fonts=path.resolve(__dirname,'node_modules/pdfjs-compat/standard_fonts');
@@ -86,3 +88,4 @@ export default defineConfig(() => {
     },
   };
 });
+

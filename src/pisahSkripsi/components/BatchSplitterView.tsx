@@ -233,13 +233,14 @@ export const BatchSplitterView: React.FC<BatchSplitterViewProps> = ({
           const splitResults = await splitPdfSections(item.buffer, item.sections, undefined, true);
           splitResults.forEach((secRes) => {
             folder.file(secRes.filename, secRes.blob);
+            URL.revokeObjectURL(secRes.url);
           });
         }
 
         setZipProgress(Math.round(((i + 1) / completedItems.length) * 100));
       }
 
-      const zipBlob = await masterZip.generateAsync({ type: 'blob' });
+      const zipBlob = await masterZip.generateAsync({ type: 'blob', compression: 'STORE', streamFiles: true });
       const zipFileName = `BATCH_SKRIPSI_TERPISAH_${new Date().toISOString().split('T')[0]}.zip`;
       if(!zipBlob.size)throw Error('ZIP kosong.');await onExportComplete?.(zipFileName);
       saveAs(zipBlob, zipFileName);

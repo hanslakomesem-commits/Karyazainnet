@@ -64,6 +64,7 @@ export default function App({
   const [fileName, setFileName] = useState<string | null>(null);
   const [fileSize, setFileSize] = useState<number | null>(null);
   const [pdfDoc, setPdfDoc] = useState<any | null>(null);
+  useEffect(()=>()=>{if(pdfDoc)void pdfDoc.destroy().catch(()=>{});},[pdfDoc]);
   const [pagesText, setPagesText] = useState<PageTextInfo[]>([]);
   const [extractionEngine,setExtractionEngine]=useState<'browser'|'render'|'ocr'>('browser');
   const retrySource=useRef<{buffer:ArrayBuffer;name:string;size:number}|null>(null);
@@ -105,7 +106,8 @@ export default function App({
   // Process loaded PDF or Word ArrayBuffer
   const processPdfBuffer = async (buffer: ArrayBuffer, name: string, size: number) => {
     resetSignedState();
-    const safeBuffer = buffer.slice(0);
+    // Owned file buffer: PDF.js copies before transfer, so no second full-file clone.
+    const safeBuffer = buffer;
     retrySource.current={buffer:safeBuffer,name,size};
     const isWord = name.toLowerCase().endsWith('.docx') || name.toLowerCase().endsWith('.doc');
 
@@ -390,7 +392,7 @@ export default function App({
       />
 
       <main className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pt-6 space-y-6">
-        {recoveryLocalOnly&&<div className="rounded-xl border border-emerald-200 bg-white p-3 text-sm text-slate-800"><strong>Menu 2 — Link {recoveryLink} {recoveryLink===3?"• V4.18":""}</strong><p>Pemisah PDF internal ZAIN.NET • Admin Neon • Tanpa potongan saldo. Gunakan PDF asli. Pembaca PDF paralel dan OCR Indonesia maksimum dua worker; Render hanya cadangan apabila diperlukan.</p></div>}
+        {recoveryLocalOnly&&<div className="rounded-xl border border-emerald-200 bg-white p-3 text-sm text-slate-800"><strong>Menu 2 — Link {recoveryLink} {recoveryLink===3?"• V4.19":""}</strong><p>Pemisah PDF internal ZAIN.NET • Admin Neon • Tanpa potongan saldo. Gunakan PDF asli. Pembaca PDF paralel dan OCR Indonesia adaptif hingga tiga worker; Render hanya cadangan apabila diperlukan.</p></div>}
         {!recoveryLocalOnly&&activeTab === 'admin' ? (
           <AdminPanelView
             onLogoutAdmin={handleLogoutAdmin}
@@ -445,7 +447,7 @@ export default function App({
             {pdfBuffer && signedBusy && <div className="rounded-xl border border-amber-300 bg-amber-50 text-amber-900 p-4 text-sm">Terapkan atau batalkan halaman tambahan sebelum memisahkan file. Pratinjau PDF asli tersedia di bawah.</div>}
             {pdfBuffer && signedBusy && <ThumbnailGrid pdfDoc={pdfDoc} pagesText={pagesText} sections={sections}/>}
             {recoveryLocalOnly && recoveryLink===3 && progress?.step==='error' && <button type="button" className="rounded-lg border border-blue-300 px-4 py-2 text-sm font-semibold text-blue-700" onClick={()=>{const source=retrySource.current;if(source)void processPdfBuffer(source.buffer,source.name,source.size);}}>Coba analisis otomatis lagi</button>}
-            {recoveryLocalOnly && recoveryLink===3 && pdfBuffer && progress?.step==='done' && <p className="text-sm text-emerald-700">V4.18 — Analisis otomatis: {extractionEngine==='render'?'Server Render ZAIN.NET':extractionEngine==='ocr'?'OCR':'mesin PDF perangkat'} • {pagesText.length} halaman fisik</p>}
+            {recoveryLocalOnly && recoveryLink===3 && pdfBuffer && progress?.step==='done' && <p className="text-sm text-emerald-700">V4.19 — Analisis otomatis: {extractionEngine==='render'?'Server Render ZAIN.NET':extractionEngine==='ocr'?'OCR':'mesin PDF perangkat'} • {pagesText.length} halaman fisik</p>}
             {pdfBuffer && !signedBusy && (
               <>
                 <div className="flex flex-wrap gap-2 mb-2"><AiEngineIndicator engine={metadataEngine} scope="Metadata"/><AiEngineIndicator engine="local" scope="Batas halaman"/></div>

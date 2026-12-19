@@ -22,7 +22,8 @@ async function createLink3OcrWorker(){
   const {createWorker}=await import('tesseract.js');
   return createWorker('ind',1,{
     workerPath:localAsset('link3-ocr/worker.min.js'),
-    corePath:localAsset('link3-ocr/tesseract-core-lstm.wasm.js'),
+    // Directory lets Tesseract select SIMD / relaxed SIMD when supported, or scalar on old CPUs.
+    corePath:localAsset('link3-ocr/'),
     langPath:localAsset('link3-ocr'),
     workerBlobURL:false,
   });
@@ -241,7 +242,7 @@ export async function forceHighPrecisionOcr(
   }
 }
 
-/** Reuse the already-open PDF and use at most two Indonesian OCR workers.
+/** Reuse the already-open PDF and use bounded Indonesian OCR workers.
  * The viewport scale and recognition settings are unchanged. */
 async function ocrOpenedDocument(pdfDoc:any,targets:number[],onProgress?: (current:number,total:number)=>void,compatMode=true):Promise<PageTextInfo[]>{
   if(!targets.length)return [];

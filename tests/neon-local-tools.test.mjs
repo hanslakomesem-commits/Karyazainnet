@@ -69,9 +69,12 @@ test('Neon Link 3 uses pinned compatible PDF worker and self-hosted Indonesian O
  assert.equal(deps['@tesseract.js-data/ind'],'1.0.0');
  assert.ok(pdf.includes('allowAutomaticRecovery ? await getLink3PdfEngine() : pdfjsLib'));
  assert.ok(pdf.includes("workerPath:localAsset('link3-ocr/worker.min.js')"));
- assert.ok(pdf.includes("corePath:localAsset('link3-ocr/tesseract-core-lstm.wasm.js')"));
+ assert.ok(pdf.includes("corePath:localAsset('link3-ocr/')"));
  assert.ok(pdf.includes("langPath:localAsset('link3-ocr')"));
  assert.ok(config.includes("link3-ocr/ind.traineddata.gz"));
+ assert.ok(config.includes('link3-ocr/tesseract-core-simd-lstm.wasm.js'));
+ assert.ok(config.includes('link3-ocr/tesseract-core-relaxedsimd-lstm.wasm.js'));
+ assert.ok(config.includes('link3-ocr/tesseract-core-lstm.wasm.js'));
  assert.ok(pdf.includes('isEvalSupported: false'));
 });
 
@@ -121,6 +124,8 @@ test('V4.18 bounded PDF lanes preserve page order and drain pending work before 
  assert.deepEqual(pdfLaneCounts(2,8),{text:2,ocr:1});
  assert.deepEqual(pdfLaneCounts(8,2),{text:2,ocr:1});
  assert.deepEqual(pdfLaneCounts(4,8),{text:4,ocr:2});
+ assert.deepEqual(pdfLaneCounts(8,8),{text:4,ocr:3});
+ assert.deepEqual(pdfLaneCounts(8,undefined),{text:4,ocr:2});
  let active=0,max=0;
  const out=await mapPdfOrdered([1,2,3,4,5,6],2,async n=>{
   active++;max=Math.max(max,active);await new Promise(r=>setTimeout(r,n%2?12:2));active--;return n;
@@ -134,4 +139,20 @@ test('V4.18 bounded PDF lanes preserve page order and drain pending work before 
  assert.ok(pdf.indexOf('ocrOpenedDocument(pdfDoc,physicalPages')<pdf.indexOf("fetch(backendUrl('/api/extract-pdf-text')"));
  assert.ok(pdf.includes('ocrOpenedDocument(pdfDoc,targets,onProgress,true)'));
  assert.ok(pdf.includes('Math.min(2,2200/'));
+});
+
+test('V4.19 reuses matching exports only and keeps full ZIP coverage checks',async()=>{
+ const {stripTypeScriptTypes}=await import('node:module');
+ const source=readFileSync('src/pisahSkripsi/lib/pdfSplitter.ts','utf8').replace(/^import .*$/gm,'');
+ const mod=await import('data:text/javascript;base64,'+Buffer.from(stripTypeScriptTypes(source)).toString('base64'));
+ const a={key:'A',label:'Cover',filename:'a.pdf',startPage:1,endPage:2,pageCount:2,detected:true};
+ const cached={...a,blob:new Blob(['pdf']),url:'blob:sample'};
+ assert.equal(mod.findReusableSplit([cached],a),cached);
+ assert.equal(mod.findReusableSplit([cached],{...a,filename:'b.pdf'}),undefined);
+ assert.equal(mod.findReusableSplit([cached],{...a,startPage:2}),undefined);
+ assert.throws(()=>mod.validateSplitRanges([a],3,true),/belum terpetakan/);
+ assert.doesNotThrow(()=>mod.validateSplitRanges([a],2,true));
+ const view=readFileSync('src/pisahSkripsi/components/SectionSplitterView.tsx','utf8');
+ assert.ok(view.includes('validateSplitRanges(sections.filter(s=>s.detected),pagesText.length,true)'));
+ assert.ok(view.includes("compression: 'STORE', streamFiles: true"));
 });

@@ -1,6 +1,8 @@
 import React, { useRef } from 'react';
 import { UploadCloud, FileCheck, RefreshCw, Sparkles, ShieldCheck, FileText, Play } from 'lucide-react';
 import { AnalysisProgress } from '../types';
+import { OperationTimer } from './OperationTimer';
+import type { OperationTiming } from '../lib/operationTimer';
 
 interface FileUploadProps {
   onFileSelect: (file: File) => void;
@@ -9,6 +11,7 @@ interface FileUploadProps {
   fileName: string | null;
   fileSize: number | null;
   progress: AnalysisProgress | null;
+  timing?:OperationTiming|null;
   onReset: () => void;
   batchCount?: number;
   recoveryLocalOnly?:boolean;
@@ -21,6 +24,7 @@ export const FileUpload: React.FC<FileUploadProps> = ({
   fileName,
   fileSize,
   progress,
+  timing=null,
   onReset,
   batchCount = 0,
   recoveryLocalOnly=false,
@@ -194,6 +198,7 @@ export const FileUpload: React.FC<FileUploadProps> = ({
               </div>
             </div>
           )}
+          <OperationTimer timing={timing}/>
           {progress?.step === 'error' && (
             <div role="alert" className="mt-3 rounded-lg border border-red-300 bg-red-50 p-3 text-xs text-red-800 break-words">
               <strong>Pembacaan file gagal.</strong> {progress.message}
@@ -205,3 +210,4 @@ export const FileUpload: React.FC<FileUploadProps> = ({
     </div>
   );
 };
+

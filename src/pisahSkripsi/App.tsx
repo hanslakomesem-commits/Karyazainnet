@@ -3,6 +3,8 @@ import React, { useState, useEffect, useRef } from 'react';
 import { SignedPagesUpload } from './components/SignedPagesUpload';
 import { Navbar } from './components/Navbar';
 import { FileUpload } from './components/FileUpload';
+import { useOperationTimer } from './components/OperationTimer';
+import type { OperationRun } from './lib/operationTimer';
 import { MetadataEditor } from './components/MetadataEditor';
 import { SectionSplitterView } from './components/SectionSplitterView';
 import { ThumbnailGrid } from './components/ThumbnailGrid';
@@ -86,6 +88,7 @@ export default function App({
   const [sections, setSections] = useState<SectionRange[]>([]);
   const [metadataEngine,setMetadataEngine]=useState<AiEngine>('local');
   const [progress, setProgress] = useState<AnalysisProgress | null>(null);
+  const analysisTimer=useOperationTimer();
 
   // Modals state
   const [previewModal, setPreviewModal] = useState<{ url: string | null; title: string }>({
@@ -104,7 +107,9 @@ export default function App({
   }, [darkMode]);
 
   // Process loaded PDF or Word ArrayBuffer
-  const processPdfBuffer = async (buffer: ArrayBuffer, name: string, size: number) => {
+  const processPdfBuffer = async (buffer: ArrayBuffer, name: string, size: number, existingRun?:OperationRun) => {
+    const run=existingRun??analysisTimer.start("Analisis otomatis");
+    const updateProgress=(next:AnalysisProgress)=>{if(analysisTimer.isCurrent(run))setProgress(next);};
     resetSignedState();
     // Owned file buffer: PDF.js copies before transfer, so no second full-file clone.
     const safeBuffer = buffer;
@@ -120,7 +125,7 @@ export default function App({
     setFileSize(size);
     setMetadata({ nama: '', nim: '', prodi: '', prodiCode: '', judul: '', email: '' });
 
-    setProgress({
+    updateProgress({
       step: 'reading',
       message: isWord ? 'Membaca dokumen Word (.docx)...' : 'Membaca dokumen PDF...',
       percentage: 10,
@@ -133,7 +138,7 @@ export default function App({
 
 
       // Step 1: Extract Text Page by Page
-      setProgress({
+      updateProgress({
         step: 'extracting_text',
         message: isWord
           ? 'Mengekstrak naskah dari file Word...'
@@ -143,7 +148,7 @@ export default function App({
 
       if (isWord) {
         const docxResult = await extractDocxText(safeBuffer, (curr, tot) => {
-          setProgress({
+          updateProgress({
             step: 'extracting_text',
             message: `Memproses struktur naskah Word (${curr} bagian)...`,
             percentage: 50,
@@ -154,25 +159,27 @@ export default function App({
       } else {
         const pdfResult = await extractPdfText(safeBuffer, (curr, tot) => {
           const pct = 30 + Math.floor((curr / tot) * 30);
-          setProgress({
+          updateProgress({
             step: 'extracting_text',
             message: `Membaca halaman ${curr} dari ${tot}...`,
             percentage: pct,
           });
         }, () => {
-          setProgress({ step: 'extracting_text', message: 'Pembacaan browser gagal. Membaca otomatis melalui Render ZAIN.NET atau OCR...', percentage: 31 });
-        }, recoveryLocalOnly, recoveryLink === 3, false, (curr,tot)=>setProgress({step:"ocr",message:`OCR halaman scan ${curr} dari ${tot}...`,percentage:60+Math.floor(curr/tot*9)}));
+          updateProgress({ step: 'extracting_text', message: 'Pembacaan browser gagal. Membaca otomatis melalui Render ZAIN.NET atau OCR...', percentage: 31 });
+        }, recoveryLocalOnly, recoveryLink === 3, false, (curr,tot)=>updateProgress({step:"ocr",message:`OCR halaman scan ${curr} dari ${tot}...`,percentage:60+Math.floor(curr/tot*9)}));
+        if(!analysisTimer.isCurrent(run)){if(pdfResult.pdfDoc)void pdfResult.pdfDoc.destroy().catch(()=>{});return;}
         setExtractionEngine(pdfResult.engine || 'browser');
         pages = pdfResult.pages;
         loadedDoc = pdfResult.pdfDoc;
         if(recoveryLink===3){
-          setProgress({step:'ocr',message:'Memeriksa halaman scan otomatis...',percentage:61});
-          pages=await recoverSparsePages(safeBuffer,pages,(curr,tot)=>setProgress({
+          updateProgress({step:'ocr',message:'Memeriksa halaman scan otomatis...',percentage:61});
+          pages=await recoverSparsePages(safeBuffer,pages,(curr,tot)=>updateProgress({
             step:'ocr',message:`OCR halaman scan ${curr} dari ${tot}...`,percentage:61+Math.floor(curr/tot*8)
           }),loadedDoc);
         }
       }
 
+      if(!analysisTimer.isCurrent(run)){if(loadedDoc)void loadedDoc.destroy().catch(()=>{});return;}
       if (pages.length === 0) {
         throw new Error('Tidak ada halaman yang berhasil diekstrak dari dokumen.');
       }
@@ -181,7 +188,7 @@ export default function App({
       setPdfBuffer(safeBuffer);
 
       // Step 2: Instant Client-side Heuristic Detection
-      setProgress({
+      updateProgress({
         step: 'ai_analysis',
         message: 'Menganalisis struktur skripsi dan metadata cover...',
         percentage: 70,
@@ -209,8 +216,10 @@ export default function App({
           }),
         });
 
+        if(!analysisTimer.isCurrent(run))return;
         if (aiRes.ok) {
           const aiData = await aiRes.json();
+          if(!analysisTimer.isCurrent(run))return;
           if (aiData.metadata&&aiData.success!==false&&['nama','nim','prodi','judul','email'].some(k=>typeof aiData.metadata[k]==='string'&&aiData.metadata[k].trim())) {
             setMetadataEngine('hybrid');
             const updatedJudul = aiData.metadata.judul || detectedMeta.judul;
@@ -239,18 +248,22 @@ export default function App({
       }
       }
 
-      setProgress({
+      if(!analysisTimer.isCurrent(run))return;
+      analysisTimer.finish(run,'success',pages.length,isWord?'bagian':'halaman');
+      updateProgress({
         step: 'done',
         message: 'Analisis otomatis selesai!',
         percentage: 100,
       });
     } catch (err: any) {
+      if(!analysisTimer.isCurrent(run))return;
+      analysisTimer.finish(run,'error');
       console.error('Error processing PDF:', err);
       setPdfBuffer(null);
       setPdfDoc(null);
       setPagesText([]);
       setSections([]);
-      setProgress({
+      updateProgress({
         step: 'error',
         message: `Gagal membaca dokumen: ${err?.message || 'Format file tidak didukung'}`,
         percentage: 0,
@@ -260,6 +273,10 @@ export default function App({
 
   const handleFileSelect = async (file: File) => {
     setBatchFiles([]);
+    const run=analysisTimer.start("Analisis otomatis");
+    retrySource.current=null;
+    setFileName(file.name);setFileSize(file.size);
+    setProgress({step:"reading",message:"Membaca file...",percentage:5});
     const ext = file.name.toLowerCase();
     const isImage =
       ext.endsWith('.jpg') ||
@@ -269,6 +286,7 @@ export default function App({
       ext.endsWith('.bmp') ||
       file.type.startsWith('image/');
 
+    try {
     if (isImage) {
       setProgress({
         step: 'reading',
@@ -276,10 +294,14 @@ export default function App({
         percentage: 15,
       });
       const convertedBuffer = await convertImagesToPdfBuffer([file]);
-      processPdfBuffer(convertedBuffer, `${file.name.replace(/\.[^/.]+$/, '')}.pdf`, file.size);
+      if(analysisTimer.isCurrent(run))await processPdfBuffer(convertedBuffer, `${file.name.replace(/\.[^/.]+$/, '')}.pdf`, file.size,run);
     } else {
       const arrayBuffer = await file.arrayBuffer();
-      processPdfBuffer(arrayBuffer, file.name, file.size);
+      if(analysisTimer.isCurrent(run))await processPdfBuffer(arrayBuffer, file.name, file.size,run);
+    }
+    }catch(error){
+      analysisTimer.finish(run,"error");
+      if(analysisTimer.isCurrent(run))setProgress({step:"error",message:"Gagal membaca file: "+String((error as Error)?.message||error),percentage:0});
     }
   };
 
@@ -290,9 +312,11 @@ export default function App({
 
   const handleReScanOcr = async () => {
     if (!pdfBuffer) return;
+    const run=analysisTimer.start("Re-Scan OCR");
+    const updateProgress=(next:AnalysisProgress)=>{if(analysisTimer.isCurrent(run))setProgress(next);};
     setIsReScanningOcr(true);
     try {
-      setProgress({
+      updateProgress({
         step: 'ocr',
         message: 'Menjalankan High-Precision Tesseract OCR (Scale 2.0)...',
         percentage: 20,
@@ -301,13 +325,14 @@ export default function App({
       const ocrRunner=recoveryLink===3 ? (b:ArrayBuffer,cb:(c:number,t:number)=>void)=>recoverOcrPages(b,undefined,cb) : forceHighPrecisionOcr;
       const ocrPages = await ocrRunner(pdfBuffer, (curr, tot) => {
         const pct = 20 + Math.floor((curr / tot) * 70);
-        setProgress({
+        updateProgress({
           step: 'ocr',
           message: `Melakukan OCR Tesseract halaman ${curr} dari ${tot}...`,
           percentage: pct,
         });
       });
 
+      if(!analysisTimer.isCurrent(run))return;
       if (!ocrPages.some(p=>p.text.trim())) throw Error('OCR tidak menemukan teks.');
       setPagesText(ocrPages);
       setExtractionEngine('ocr');
@@ -319,18 +344,21 @@ export default function App({
       const detectedSections = detectSectionsFromText(ocrPages, detectedMeta,recoveryLink===3);
       setSections(detectedSections);
 
-      setProgress({
+      updateProgress({
         step: 'done',
         message: 'Re-Scan OCR selesai! Struktur bab diperbarui.',
         percentage: 100,
       });
+      analysisTimer.finish(run,'success',ocrPages.length,'halaman');
       alert('Re-Scan OCR Presisi Tinggi selesai! Struktur bab telah diperbarui secara akurat.');
     } catch (err) {
+      if(!analysisTimer.isCurrent(run))return;
+      analysisTimer.finish(run,'error');
       console.error('Error during forced OCR:', err);
-      setProgress({step:'done',message:'OCR gagal. Hasil sebelumnya tetap tersedia.',percentage:100});
+      updateProgress({step:'done',message:'OCR gagal. Hasil sebelumnya tetap tersedia.',percentage:100});
       alert('Gagal melakukan Re-Scan OCR.');
     } finally {
-      setIsReScanningOcr(false);
+      if(analysisTimer.isCurrent(run))setIsReScanningOcr(false);
     }
   };
 
@@ -341,6 +369,8 @@ export default function App({
   };
 
   const handleReset = () => {
+    analysisTimer.reset();
+    setIsReScanningOcr(false);
     retrySource.current=null;
     resetSignedState();
     setPdfBuffer(null);
@@ -392,7 +422,7 @@ export default function App({
       />
 
       <main className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pt-6 space-y-6">
-        {recoveryLocalOnly&&<div className="rounded-xl border border-emerald-200 bg-white p-3 text-sm text-slate-800"><strong>Menu 2 — Link {recoveryLink} {recoveryLink===3?"• V4.19":""}</strong><p>Pemisah PDF internal ZAIN.NET • Admin Neon • Tanpa potongan saldo. Gunakan PDF asli. Pembaca PDF paralel dan OCR Indonesia adaptif hingga tiga worker; Render hanya cadangan apabila diperlukan.</p></div>}
+        {recoveryLocalOnly&&<div className="rounded-xl border border-emerald-200 bg-white p-3 text-sm text-slate-800"><strong>Menu 2 — Link {recoveryLink} {recoveryLink===3?"• V4.20":""}</strong><p>Pemisah PDF internal ZAIN.NET • Admin Neon • Tanpa potongan saldo. Gunakan PDF asli. Pembaca PDF paralel dan OCR Indonesia adaptif hingga tiga worker; Render hanya cadangan apabila diperlukan.</p></div>}
         {!recoveryLocalOnly&&activeTab === 'admin' ? (
           <AdminPanelView
             onLogoutAdmin={handleLogoutAdmin}
@@ -409,6 +439,7 @@ export default function App({
               fileName={fileName}
               fileSize={fileSize}
               progress={progress}
+              timing={analysisTimer.timing}
               onReset={handleReset}
               batchCount={batchFiles.length}
             />
@@ -447,7 +478,7 @@ export default function App({
             {pdfBuffer && signedBusy && <div className="rounded-xl border border-amber-300 bg-amber-50 text-amber-900 p-4 text-sm">Terapkan atau batalkan halaman tambahan sebelum memisahkan file. Pratinjau PDF asli tersedia di bawah.</div>}
             {pdfBuffer && signedBusy && <ThumbnailGrid pdfDoc={pdfDoc} pagesText={pagesText} sections={sections}/>}
             {recoveryLocalOnly && recoveryLink===3 && progress?.step==='error' && <button type="button" className="rounded-lg border border-blue-300 px-4 py-2 text-sm font-semibold text-blue-700" onClick={()=>{const source=retrySource.current;if(source)void processPdfBuffer(source.buffer,source.name,source.size);}}>Coba analisis otomatis lagi</button>}
-            {recoveryLocalOnly && recoveryLink===3 && pdfBuffer && progress?.step==='done' && <p className="text-sm text-emerald-700">V4.19 — Analisis otomatis: {extractionEngine==='render'?'Server Render ZAIN.NET':extractionEngine==='ocr'?'OCR':'mesin PDF perangkat'} • {pagesText.length} halaman fisik</p>}
+            {recoveryLocalOnly && recoveryLink===3 && pdfBuffer && progress?.step==='done' && <p className="text-sm text-emerald-700">V4.20 — Analisis otomatis: {extractionEngine==='render'?'Server Render ZAIN.NET':extractionEngine==='ocr'?'OCR':'mesin PDF perangkat'} • {pagesText.length} halaman fisik</p>}
             {pdfBuffer && !signedBusy && (
               <>
                 <div className="flex flex-wrap gap-2 mb-2"><AiEngineIndicator engine={metadataEngine} scope="Metadata"/><AiEngineIndicator engine="local" scope="Batas halaman"/></div>
@@ -522,5 +553,6 @@ export default function App({
     </div>
   );
 }
+
 
 

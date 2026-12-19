@@ -156,3 +156,32 @@ test('V4.19 reuses matching exports only and keeps full ZIP coverage checks',asy
  assert.ok(view.includes('validateSplitRanges(sections.filter(s=>s.detected),pagesText.length,true)'));
  assert.ok(view.includes("compression: 'STORE', streamFiles: true"));
 });
+
+
+test('V4.20 process timer stops at completion, measures real elapsed time and ignores stale runs',async()=>{
+ const {stripTypeScriptTypes}=await import('node:module');
+ const source=readFileSync('src/pisahSkripsi/lib/operationTimer.ts','utf8');
+ const {elapsedMs,formatDuration,finishTiming}=await import('data:text/javascript;base64,'+Buffer.from(stripTypeScriptTypes(source)).toString('base64'));
+ const first={id:1,label:'Analisis',startedAt:100};
+ const next={id:2,label:'ZIP',startedAt:1000};
+ assert.equal(elapsedMs(first,1500),1400);
+ assert.equal(formatDuration(345),'345 ms');
+ assert.equal(formatDuration(1234),'1,2 detik');
+ assert.equal(formatDuration(65432),'1 menit 5,4 detik');
+ assert.equal(formatDuration(3602123),'1 jam 0 menit 2,1 detik');
+ assert.equal(finishTiming(next,first,2000,'success'),next);
+ assert.equal(finishTiming(null,first,2000,'success'),null);
+ const done=finishTiming(next,next,2345,'success',12,'file');
+ assert.equal(elapsedMs(done,9000),1345);
+ assert.equal(done.count,12);
+ assert.equal(finishTiming(done,next,3000,'error'),done);
+ assert.equal(finishTiming(first,first,500,'error').outcome,'error');
+ const app=readFileSync('src/pisahSkripsi/App.tsx','utf8');
+ const upload=readFileSync('src/pisahSkripsi/components/FileUpload.tsx','utf8');
+ const split=readFileSync('src/pisahSkripsi/components/SectionSplitterView.tsx','utf8');
+ const batch=readFileSync('src/pisahSkripsi/components/BatchSplitterView.tsx','utf8');
+ assert.ok(app.includes('timing={analysisTimer.timing}'));
+ assert.ok(upload.includes('<OperationTimer timing={timing}/>'));
+ assert.ok(split.includes('<OperationTimer timing={exportTimer.timing}/>'));
+ assert.ok(batch.includes('<OperationTimer timing={batchTimer.timing}/>'));
+});

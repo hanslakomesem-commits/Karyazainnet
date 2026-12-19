@@ -166,7 +166,7 @@ export function detectSectionsFromText(
   const linesOf = (text: string) => text.split(/\r?\n/).map(normalize).filter(Boolean);
   const tocEntry = (line: string) => /(?:[.·…]\s*){2,}|[ \t]{3,}(?:\d{1,4}|[ivxlcdm]{1,8})\s*$/i.test(line) || /^(?:BAB|CHAPTER)\s+(?:III|IV|II|I|V|[1-5])\s+.{2,}\s+\d{1,4}$/i.test(line);
   const chapterPattern = /^(?:BAB|CHAPTER)\s+(III|IV|II|I|V|[1-5])\b(?:\s*[.:\-–]\s*|\s+)?(.*)$/i;
-  const chapterTitle = /^(?:PENDAHULUAN|KAJIAN|TINJAUAN|LANDASAN|KERANGKA|METODE|METODOLOGI|HASIL|PEMBAHASAN|PAPARAN|TEMUAN|PENUTUP|KESIMPULAN|SIMPULAN|INTRODUCTION|LITERATURE|RESEARCH|METHOD|FINDINGS|RESULTS|DISCUSSION|CONCLUSION)/i;
+  const chapterTitle = /^(?:PENDAHULUAN|KAJIAN|TINJAUAN|LANDASAN|KERANGKA|METODE|METODOLOGI|DESKRIPSI\s+DATA|HASIL|PEMBAHASAN|PAPARAN|TEMUAN|PENUTUP|KESIMPULAN|SIMPULAN|INTRODUCTION|LITERATURE|RESEARCH|METHOD|FINDINGS|RESULTS|DISCUSSION|CONCLUSION)/i;
   const headingRules: {key: SectionKey; re: RegExp}[] = [
     {key:'HALAMAN_PERSETUJUAN', re:/^(?:HALAMAN\s+)?PERSETUJUAN(?:\s+(?:PEMBIMBING|SKRIPSI))?$/i},
     {key:'HALAMAN_PENGESAHAN', re:/^(?:HALAMAN\s+)?PENGESAHAN(?:\s+(?:PENGUJI|SKRIPSI|DEWAN PENGUJI))?$/i},
@@ -306,8 +306,14 @@ export function detectSectionsFromText(
         }
         add('KEASLIAN_TULISAN',i+1);backMatter=true;continue;
       }
+      const appendixTitle=/^(?:KUESIONER|ANGKET(?: PENELITIAN)?|PEDOMAN WAWANCARA|PEDOMAN OBSERVASI|TABULASI DATA)$/i;
+      // A declaration can end with the student's name/NIM at the top of the
+      // next physical page, followed by an explicit numbered appendix heading.
+      const nextAppendix=lines.slice(0,8).some((line,index)=>
+        /^LAMPIRAN\s+(?:[2-9]|[1-9]\d+|II|III|IV|V|VI|VII|VIII|IX|X)\s*[.:−–-]?$/i.test(line)&&
+        appendixTitle.test(lines[index+1]||''));
       if(sectionStarts.at(-1)?.key==='KEASLIAN_TULISAN' &&
-        /^(?:KUESIONER|ANGKET(?: PENELITIAN)?|PEDOMAN WAWANCARA|PEDOMAN OBSERVASI|TABULASI DATA)$/i.test(first)){
+        (appendixTitle.test(first)||nextAppendix)){
         add('LAMPIRAN',i+1);continue;
       }
     }
@@ -373,4 +379,5 @@ export function detectSectionsFromText(
 
   return results;
 }
+
 

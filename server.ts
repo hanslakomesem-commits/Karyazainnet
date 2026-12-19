@@ -2012,6 +2012,20 @@ app.post('/api/extract-pdf-text', async (req, res) => {
   const release=tryAcquire();if(!release){res.set('Retry-After','5');return res.status(503).json({error:'Server sedang membaca dokumen lain. Coba kembali.'});}
   let dir: string | undefined;
   try {
+    // Opt-in for Link 3 only: native OCR of at most three selected pages.
+    // Existing Poppler text clients retain their previous response contract.
+    if(req.body?.mode==='link3-native-ocr'){
+      const {nativeOcrPdf,NATIVE_OCR_MAX_BYTES}=await import('./server/pisahSkripsi/nativeOcr.ts');
+      if(fileBase64.length>Math.ceil(NATIVE_OCR_MAX_BYTES/3)*4)return res.status(413).json({error:'Subset OCR terlalu besar.'});
+      const controller=new AbortController();
+      const cancel=()=>controller.abort();
+      res.once('close',cancel);
+      try{
+        const result=await nativeOcrPdf(Buffer.from(fileBase64,'base64'),controller.signal);
+        if(!res.destroyed)return res.json(result);
+        return;
+      }finally{res.off('close',cancel);}
+    }
     const {tmpdir}=await import('node:os');
     const {execFile}=await import('node:child_process');
     const {promisify}=await import('node:util');

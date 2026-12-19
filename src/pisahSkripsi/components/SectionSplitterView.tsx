@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import {
   Download,
   Eye,
@@ -20,7 +20,7 @@ import {
 import { PageTextInfo, SectionRange, SplitPdfResult, ThesisMetadata } from '../types';
 import JSZip from 'jszip';
 import { saveAs } from 'file-saver';
-import { splitPdfSections, sameSectionPages } from '../lib/pdfSplitter';
+import { splitPdfSections, findReusableSplit, validateSplitRanges } from '../lib/pdfSplitter';
 import { getScanQualityStatus } from '../lib/pdfExtractor';
 import { QrisPaymentModal } from './QrisPaymentModal';
 
@@ -54,6 +54,16 @@ export const SectionSplitterView: React.FC<SectionSplitterViewProps> = ({
   const [splitResults, setSplitResults] = useState<SplitPdfResult[]>([]);
   const [isSplitting, setIsSplitting] = useState(false);
   const [isZipping, setIsZipping] = useState(false);
+  const [exportProgress,setExportProgress]=useState('');
+  // The parent remounts this view whenever the source PDF changes.
+  const urls=useRef(new Set<string>());
+  const active=useRef(true);
+  useEffect(()=>{active.current=true;return ()=>{active.current=false;urls.current.forEach(url=>URL.revokeObjectURL(url));urls.current.clear();};},[]);
+  const retainResults=(results:SplitPdfResult[])=>{
+    for(const r of results){if(active.current)urls.current.add(r.url);else URL.revokeObjectURL(r.url);}
+  };
+  const reportSplit=(n:number,total:number)=>setExportProgress(`Memisahkan bagian ${n}/${total}`);
+
 
   const scanQualityInfo = getScanQualityStatus(pagesText, false, false);
 
@@ -82,10 +92,10 @@ export const SectionSplitterView: React.FC<SectionSplitterViewProps> = ({
   const handleExecuteSplit = async () => {
     requireQrisPayment('Proses Pemisahan PDF', async () => {
       if (!pdfBuffer) return;
-      setIsSplitting(true);
+      setIsSplitting(true);setExportProgress("Menyiapkan PDF...");
       try {
-        const results = await splitPdfSections(pdfBuffer, sections, undefined, true);
-        setSplitResults(results);
+        const results = await splitPdfSections(pdfBuffer, sections, reportSplit, true, splitResults);
+        retainResults(results);setSplitResults(results);
       } catch (err) {
         console.error('Error splitting PDF:', err);
         alert('Gagal memisahkan PDF. Mohon periksa kembali file PDF.');
@@ -99,14 +109,17 @@ export const SectionSplitterView: React.FC<SectionSplitterViewProps> = ({
     requireQrisPayment(`Download ${sec.label}`, async () => {
       if (!pdfBuffer) return;
       try {
-        const existing = splitResults.find(r => r.key === sec.key && sameSectionPages(r,sec) && r.filename === sec.filename);
+        const existing = findReusableSplit(splitResults,sec);
         if (existing) {
           if(!existing.blob.size)throw Error('File kosong.');await onExportComplete?.(existing.filename);
           saveAs(existing.blob, existing.filename);
           return;
         }
         // Split on the fly if not yet generated
+        setIsSplitting(true);setExportProgress("Menyiapkan PDF...");
         const results = await splitPdfSections(pdfBuffer, [sec]);
+        retainResults(results);
+        setSplitResults(prev=>[...prev.filter(r=>r.key!==sec.key),...results]);
         if (results[0]) {
           if(!results[0].blob.size)throw Error('File kosong.');await onExportComplete?.(results[0].filename);
           saveAs(results[0].blob, results[0].filename);
@@ -114,20 +127,23 @@ export const SectionSplitterView: React.FC<SectionSplitterViewProps> = ({
       } catch (err) {
         console.error('Error downloading single file:', err);
         alert('Gagal mengunduh file.');
-      }
+      } finally {setIsSplitting(false);}
     });
   };
 
   const handleDownloadZip = async () => {
     requireQrisPayment('Download Semua Bagian (ZIP)', async () => {
       if (!pdfBuffer) return;
-      setIsZipping(true);
+      setIsZipping(true);setExportProgress("Menyiapkan PDF...");
       try {
         // Ensure we have split results for all detected sections
         let currentResults = splitResults;
-        if (currentResults.length !== sections.filter(s=>s.detected).length || sections.some(s=>s.detected && !currentResults.some(r=>r.key===s.key && sameSectionPages(r,s) && r.filename===s.filename))) {
-          currentResults = await splitPdfSections(pdfBuffer, sections, undefined, true);
-          setSplitResults(currentResults);
+        if (!pagesText.length || currentResults.length !== sections.filter(s=>s.detected).length || sections.some(s=>s.detected && !findReusableSplit(currentResults,s))) {
+          currentResults = await splitPdfSections(pdfBuffer, sections, reportSplit, true, currentResults);
+          retainResults(currentResults);setSplitResults(currentResults);
+        } else {
+          // Reusing individual exports must not bypass full-document validation.
+          validateSplitRanges(sections.filter(s=>s.detected),pagesText.length,true);
         }
 
         const zip = new JSZip();
@@ -138,7 +154,7 @@ export const SectionSplitterView: React.FC<SectionSplitterViewProps> = ({
           folder.file(res.filename, res.blob);
         }
 
-        const zipBlob = await zip.generateAsync({ type: 'blob' });
+        const zipBlob = await zip.generateAsync({ type: 'blob', compression: 'STORE', streamFiles: true }, info=>setExportProgress(`Menyusun ZIP ${Math.floor(info.percent)}%`));
         if(!currentResults.length||!zipBlob.size)throw Error('ZIP kosong.');await onExportComplete?.(`${folderName}.zip`);
         saveAs(zipBlob, `${folderName}.zip`);
       } catch (err) {
@@ -175,13 +191,13 @@ export const SectionSplitterView: React.FC<SectionSplitterViewProps> = ({
           <button
             id="process-split-btn"
             onClick={handleExecuteSplit}
-            disabled={isSplitting || !pdfBuffer}
+            disabled={isSplitting || isZipping || !pdfBuffer}
             className="inline-flex items-center space-x-2 px-4 py-2.5 bg-blue-600 hover:bg-blue-500 text-white rounded-xl text-xs font-bold shadow-md shadow-blue-600/20 transition-all disabled:opacity-50 cursor-pointer"
           >
             {isSplitting ? (
               <>
                 <Loader2 className="w-4 h-4 animate-spin" />
-                <span>Memproses Pemisahan...</span>
+                <span>{exportProgress || "Memproses Pemisahan..."}</span>
               </>
             ) : (
               <>
@@ -194,13 +210,13 @@ export const SectionSplitterView: React.FC<SectionSplitterViewProps> = ({
           <button
             id="download-zip-btn"
             onClick={handleDownloadZip}
-            disabled={isZipping || !pdfBuffer || activeCount === 0}
+            disabled={isZipping || isSplitting || !pdfBuffer || activeCount === 0}
             className="inline-flex items-center space-x-2 px-5 py-2.5 bg-emerald-600 hover:bg-emerald-500 text-white rounded-xl text-xs font-bold shadow-md shadow-emerald-600/20 transition-all disabled:opacity-50 cursor-pointer"
           >
             {isZipping ? (
               <>
                 <Loader2 className="w-4 h-4 animate-spin" />
-                <span>Membuat Arsip ZIP...</span>
+                <span>{exportProgress || "Membuat Arsip ZIP..."}</span>
               </>
             ) : (
               <>
@@ -265,7 +281,7 @@ export const SectionSplitterView: React.FC<SectionSplitterViewProps> = ({
       {/* Sections List */}
       <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
         {sections.map((sec, idx) => {
-          const splitRes = splitResults.find(r => r.key === sec.key);
+          const splitRes = findReusableSplit(splitResults,sec);
 
           return (
             <div
@@ -342,7 +358,7 @@ export const SectionSplitterView: React.FC<SectionSplitterViewProps> = ({
 
                   <button
                     onClick={() => handleDownloadSingle(sec)}
-                    disabled={!sec.detected || sec.startPage === 0}
+                    disabled={isSplitting || isZipping || !sec.detected || sec.startPage === 0}
                     className="inline-flex items-center space-x-1 px-2.5 py-1 bg-blue-600 hover:bg-blue-700 disabled:opacity-40 text-white rounded text-[11px] font-medium transition-colors"
                   >
                     <Download className="w-3 h-3" />
@@ -366,3 +382,4 @@ export const SectionSplitterView: React.FC<SectionSplitterViewProps> = ({
     </div>
   );
 };
+

@@ -17,5 +17,5 @@ export async function mapPdfOrdered<T,R>(items:T[], lanes:number, work:(item:T,i
 }
 export function pdfLaneCounts(cores:number,memory?:number):{text:number;ocr:number}{
   const lowMemory=typeof memory==='number'&&memory<4;
-  return {text:cores>=4&&!lowMemory?4:2,ocr:cores>=4&&!lowMemory?2:1};
+  return {text:cores>=4&&!lowMemory?4:2,ocr:cores>=8&&typeof memory==='number'&&memory>=8?3:cores>=4&&!lowMemory?2:1};
 }

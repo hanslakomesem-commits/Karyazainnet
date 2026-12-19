@@ -137,7 +137,7 @@ test('V4.18 bounded PDF lanes preserve page order and drain pending work before 
  assert.equal(active,0);
  const pdf=readFileSync('src/pisahSkripsi/lib/pdfExtractor.ts','utf8');
  assert.ok(pdf.indexOf('ocrOpenedDocument(pdfDoc,physicalPages')<pdf.indexOf("fetch(backendUrl('/api/extract-pdf-text')"));
- assert.ok(pdf.includes('ocrOpenedDocument(pdfDoc,targets,onProgress,true)'));
+ assert.ok(pdf.includes('ocrOpenedDocument(pdfDoc,missing(),undefined,true,add)'));
  assert.ok(pdf.includes('Math.min(2,2200/'));
 });
 
@@ -184,4 +184,21 @@ test('V4.20 process timer stops at completion, measures real elapsed time and ig
  assert.ok(upload.includes('<OperationTimer timing={timing}/>'));
  assert.ok(split.includes('<OperationTimer timing={exportTimer.timing}/>'));
  assert.ok(batch.includes('<OperationTimer timing={batchTimer.timing}/>'));
+});
+
+test('V4.21 mobile sends only sparse PDF subsets to native server OCR and preserves partial progress',()=>{
+ const pdf=readFileSync('src/pisahSkripsi/lib/pdfExtractor.ts','utf8');
+ const native=readFileSync('server/pisahSkripsi/nativeOcr.ts','utf8');
+ assert.ok(pdf.includes("mode:'link3-native-ocr'"));
+ assert.ok(pdf.includes("data.engine!=='native-ocr'"));
+ assert.ok(pdf.includes('if(isMobileOcrDevice())await tryNative()'));
+ assert.ok(pdf.includes('targets.filter(n=>!recovered.has(n))'));
+ assert.ok(pdf.includes('error.pages.forEach(add)'));
+ assert.ok(pdf.includes('if(missing().length)throw Error'));
+ assert.ok(native.includes('NATIVE_OCR_MAX_PAGES=3'));
+ assert.ok(native.includes("OMP_THREAD_LIMIT:'1'"));
+ assert.ok(native.includes("run('tesseract'"));
+ assert.ok(native.includes('finally{await rm(dir'));
+ assert.ok(readFileSync('Dockerfile','utf8').includes('tesseract-ocr'));
+ assert.ok(readFileSync('server.ts','utf8').includes("req.body?.mode==='link3-native-ocr'"));
 });

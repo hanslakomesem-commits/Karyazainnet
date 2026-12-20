@@ -21,10 +21,12 @@ import { ToolCategory, ToolItem, UserRole, MaintenanceConfig, ToolMaintenanceIte
 import { ToolCard } from './ToolCard';
 import { CheckoutTarget } from './ManualQrisPaymentModal';
 import { calculateEffectivePrice } from '../data/toolsData';
+import { isRecoveryIframe } from '../utils/neonLocalTools.mjs';
 
 interface CategorySectionProps {
   category: ToolCategory;
   recoveryReadOnly?: boolean;
+  recoveryOpeningId?: string | null;
   recoveryCanOpen?: (tool: ToolItem) => boolean;
   isOpen: boolean;
   onToggle: (id: number) => void;
@@ -81,6 +83,7 @@ const getCategoryIcon = (id: number) => {
 export const CategorySection: React.FC<CategorySectionProps> = ({
   category,
   recoveryReadOnly = false,
+  recoveryOpeningId,
   recoveryCanOpen,
   isOpen,
   onToggle,
@@ -191,7 +194,22 @@ export const CategorySection: React.FC<CategorySectionProps> = ({
       >
         {/* List of tools in this category */}
         <div className="flex flex-col gap-2.5">
-          {recoveryReadOnly ? category.tools.map(tool => <button type="button" key={tool.id} disabled={!recoveryCanOpen?.(tool)} onClick={()=>onOpenTool(tool)} className="w-full text-left rounded-xl border border-slate-200 bg-white p-3 text-slate-800 enabled:hover:border-emerald-500 enabled:hover:bg-emerald-50 disabled:cursor-not-allowed"><strong className="text-sm">{tool.title}</strong><p className="text-xs mt-1">{recoveryCanOpen?.(tool)?(tool.id==='split-1'||tool.id==='split-2'?'Buka iframe asli — admin, tanpa potongan saldo ZAIN.NET':'Buka modul lokal — admin, tanpa potongan saldo'):'Belum aktif melalui Neon'}</p></button>) : category.tools.map((tool) => {
+          {recoveryReadOnly ? category.tools.map(tool => {
+            const allowed = !!recoveryCanOpen?.(tool);
+            const opening = recoveryOpeningId === tool.id;
+            const label = !allowed ? 'Belum aktif melalui Neon'
+              : opening ? 'Memeriksa akses admin…'
+              : isRecoveryIframe(tool.id) ? 'Buka iframe asli — admin, tanpa potongan saldo ZAIN.NET'
+              : 'Buka modul lokal — admin, tanpa potongan saldo';
+            return (
+              <button type="button" key={tool.id} disabled={!allowed || !!recoveryOpeningId}
+                aria-busy={opening} onClick={() => onOpenTool(tool)}
+                className="w-full text-left rounded-xl border border-slate-200 bg-white p-3 text-slate-800 enabled:hover:border-emerald-500 enabled:hover:bg-emerald-50 disabled:cursor-not-allowed">
+                <strong className="text-sm">{tool.title}</strong>
+                <span className="block text-xs mt-1">{label}</span>
+              </button>
+            );
+          }) : category.tools.map((tool) => {
             const quota = getToolQuota(tool);
             const resellerTrialRemaining = getResellerTrialRemaining ? getResellerTrialRemaining(tool.id) : 0;
             const isUnlocked = isAdmin || quota > 0 || (isReseller && resellerTrialRemaining > 0);

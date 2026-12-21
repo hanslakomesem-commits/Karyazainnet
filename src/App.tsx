@@ -135,7 +135,89 @@ import {
   FileCheck
 } from 'lucide-react';
 
+
+function usePremiumWebsiteInteractions() {
+  useEffect(() => {
+    const root = document.documentElement;
+    root.classList.add('zain-premium-ui');
+    const reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    const coarse = window.matchMedia('(pointer: coarse)').matches;
+    const revealTargets = Array.from(document.querySelectorAll<HTMLElement>(
+      'main section, [id^="section-"], [id^="tool-card-"], .charitize-card, .charitize-services > div'
+    ));
+    revealTargets.forEach((el) => el.classList.add('zain-reveal'));
+    const observer = new IntersectionObserver((entries) => {
+      entries.forEach((entry) => { if (entry.isIntersecting) { entry.target.classList.add('zain-revealed'); observer.unobserve(entry.target); } });
+    }, { threshold: 0.08 });
+    revealTargets.forEach((el) => observer.observe(el));
+
+    const interactive = Array.from(document.querySelectorAll<HTMLElement>(
+      'button, a, [role="button"], [id^="tool-card-"]'
+    ));
+    const move = (event: MouseEvent) => {
+      const target = event.target as HTMLElement | null;
+      const card = target?.closest<HTMLElement>('[id^="tool-card-"], .charitize-card, .zain-spotlight');
+      if (card) {
+        const rect = card.getBoundingClientRect();
+        card.style.setProperty('--spot-x', `${event.clientX - rect.left}px`);
+        card.style.setProperty('--spot-y', `${event.clientY - rect.top}px`);
+        if (!coarse && !reduceMotion && card.matches('[id^="tool-card-"], .zain-tilt')) {
+          const x = (event.clientX - rect.left) / rect.width - 0.5;
+          const y = (event.clientY - rect.top) / rect.height - 0.5;
+          card.style.setProperty('--tilt-x', `${(y * -3).toFixed(2)}deg`);
+          card.style.setProperty('--tilt-y', `${(x * 3).toFixed(2)}deg`);
+        }
+      }
+    };
+    const leave = (event: MouseEvent) => {
+      const card = (event.target as HTMLElement | null)?.closest<HTMLElement>('[id^="tool-card-"], .charitize-card, .zain-tilt');
+      if (card) { card.style.setProperty('--tilt-x', '0deg'); card.style.setProperty('--tilt-y', '0deg'); }
+    };
+    document.addEventListener('mousemove', move, { passive: true });
+    document.addEventListener('mouseleave', leave, { passive: true });
+
+    interactive.forEach((el) => {
+      el.classList.add('zain-hover-feedback');
+      if (!coarse && el.tagName === 'BUTTON' && !el.closest('.zain-tool-overlay')) el.classList.add('zain-magnetic');
+      if (!coarse && !reduceMotion && el.tagName === 'BUTTON' && !el.closest('.zain-tool-overlay')) {
+        el.addEventListener('mousemove', move, { passive: true });
+      }
+    });
+
+    let raf = 0;
+    const magnetic = (event: MouseEvent) => {
+      if (coarse || reduceMotion) return;
+      const el = (event.target as HTMLElement | null)?.closest<HTMLButtonElement>('.zain-magnetic');
+      if (!el) return;
+      const rect = el.getBoundingClientRect();
+      el.style.setProperty('--mag-x', `${((event.clientX - rect.left) / rect.width - .5) * 8}px`);
+      el.style.setProperty('--mag-y', `${((event.clientY - rect.top) / rect.height - .5) * 8}px`);
+      cancelAnimationFrame(raf);
+      raf = requestAnimationFrame(() => el.classList.add('zain-magnetic-active'));
+    };
+    const resetMagnetic = () => document.querySelectorAll<HTMLElement>('.zain-magnetic-active').forEach(el => {
+      el.classList.remove('zain-magnetic-active'); el.style.setProperty('--mag-x', '0px'); el.style.setProperty('--mag-y', '0px');
+    });
+    document.addEventListener('mousemove', magnetic, { passive: true });
+    document.addEventListener('mouseleave', resetMagnetic, { passive: true });
+
+    const back = document.createElement('button');
+    back.type = 'button'; back.className = 'zain-back-to-top zain-magnetic'; back.setAttribute('aria-label', 'Kembali ke atas');
+    back.textContent = '↑'; document.body.appendChild(back);
+    const toggleBack = () => back.classList.toggle('zain-back-visible', window.scrollY > 420);
+    back.addEventListener('click', () => window.scrollTo({ top: 0, behavior: 'smooth' }));
+    window.addEventListener('scroll', toggleBack, { passive: true }); toggleBack();
+    return () => {
+      observer.disconnect(); document.removeEventListener('mousemove', move); document.removeEventListener('mouseleave', leave);
+      document.removeEventListener('mousemove', magnetic); document.removeEventListener('mouseleave', resetMagnetic);
+      window.removeEventListener('scroll', toggleBack); back.remove(); cancelAnimationFrame(raf);
+      root.classList.remove('zain-premium-ui');
+    };
+  }, []);
+}
+
 function AcademicHubMainApp({ onNavigateToPath, initialToolId }: { onNavigateToPath?: (path: string) => void; initialToolId?: string }) {
+  usePremiumWebsiteInteractions();
   // Security epoch enforcement: Automatically log out all accounts that were logged in before password reset
   if (typeof window !== 'undefined') {
     const epoch = localStorage.getItem('zain_auth_epoch');

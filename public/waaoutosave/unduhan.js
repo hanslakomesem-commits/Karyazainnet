@@ -103,7 +103,7 @@
     const match=/^ZAINNET(\d+)\.(apk|zip)$/.exec(name);
     if(!match||match[2]!==format)return;
     const url=link.href,code=Number(match[1]);
-    const expected=format==='zip'?'d065d7370830cfbf937865306ce2a24d96d97d6d245c64571e536f1696942c8c':el('digest').textContent.trim();
+    const expected=format==='zip'?'7e332bb706fed59235cb4096988e4243a97622064048cc5fb6e6971e7804f1d1':el('digest').textContent.trim();
     busy.add(format);link.setAttribute('aria-busy','true');
     message('Mengunduh dan memeriksa '+format.toUpperCase()+'…');
     let completed=null;

@@ -27,8 +27,8 @@
     const key=await crypto.subtle.importKey('spki',decode(pub),{name:'ECDSA',namedCurve:'P-256'},false,['verify']);
     if(!await crypto.subtle.verify({name:'ECDSA',hash:'SHA-256'},key,ecdsa(decode(envelope.signature)),new TextEncoder().encode(envelope.payload)))return;
     const r=JSON.parse(envelope.payload);
-    if(r.purpose!=='autosave-release'||r.nonce!==nonce||!Number.isSafeInteger(r.code)||r.code<41||!/^\d+(\.\d+){1,2}$/.test(r.name)||!/^[a-f0-9]{64}$/.test(r.digest))return;
-    if(r.code>41){
+    if(r.purpose!=='autosave-release'||r.nonce!==nonce||!Number.isSafeInteger(r.code)||r.code<42||!/^\d+(\.\d+){1,2}$/.test(r.name)||!/^[a-f0-9]{64}$/.test(r.digest))return;
+    if(r.code>42){
       el('apk').href=site+'/apk/'+r.code;
       el('apk').download='ZAINNET'+r.code+'.apk';
       el('zip').hidden=true;
@@ -37,7 +37,7 @@
       el('size').textContent=Math.ceil(r.size/1024)+' KB';
       document.querySelector('li p').textContent='Ketuk Unduh APK di HP Android. Tunggu hingga berkas selesai diunduh.';
     }
-    if(r.code===41){
+    if(r.code===42){
       if(r.digest!==el('digest').textContent.trim())return;
       el('zip').hidden=true;
       document.querySelector('li p').textContent='Ketuk Unduh APK di HP Android. Tunggu hingga berkas selesai diunduh.';

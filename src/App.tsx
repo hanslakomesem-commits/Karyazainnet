@@ -140,6 +140,13 @@ function usePremiumWebsiteInteractions() {
   useEffect(() => {
     const root = document.documentElement;
     root.classList.add('zain-premium-ui');
+    const cursor = document.createElement('span');
+    cursor.className = 'zain-custom-cursor';
+    document.body.appendChild(cursor);
+    const moveCursor = (event: MouseEvent) => { cursor.style.transform = `translate3d(${event.clientX}px, ${event.clientY}px, 0)`; };
+    const cursorOver = (event: Event) => { if ((event.target as HTMLElement | null)?.closest('button, a, [role="button"]')) cursor.classList.add('zain-cursor-active'); };
+    const cursorOut = () => cursor.classList.remove('zain-cursor-active');
+    if (!coarse && !reduceMotion) { document.addEventListener('mousemove', moveCursor, { passive: true }); document.addEventListener('mouseover', cursorOver, { passive: true }); document.addEventListener('mouseout', cursorOut, { passive: true }); }
     const reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
     const coarse = window.matchMedia('(pointer: coarse)').matches;
     const revealTargets = Array.from(document.querySelectorAll<HTMLElement>(
@@ -211,7 +218,7 @@ function usePremiumWebsiteInteractions() {
       observer.disconnect(); document.removeEventListener('mousemove', move); document.removeEventListener('mouseleave', leave);
       document.removeEventListener('mousemove', magnetic); document.removeEventListener('mouseleave', resetMagnetic);
       window.removeEventListener('scroll', toggleBack); back.remove(); cancelAnimationFrame(raf);
-      root.classList.remove('zain-premium-ui');
+      root.classList.remove('zain-premium-ui'); cursor.remove(); document.removeEventListener('mousemove', moveCursor); document.removeEventListener('mouseover', cursorOver); document.removeEventListener('mouseout', cursorOut);
     };
   }, []);
 }

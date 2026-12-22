@@ -143,12 +143,12 @@ function usePremiumWebsiteInteractions() {
     const cursor = document.createElement('span');
     cursor.className = 'zain-custom-cursor';
     document.body.appendChild(cursor);
+    const reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    const coarse = window.matchMedia('(pointer: coarse)').matches;
     const moveCursor = (event: MouseEvent) => { cursor.style.transform = `translate3d(${event.clientX}px, ${event.clientY}px, 0)`; };
     const cursorOver = (event: Event) => { if ((event.target as HTMLElement | null)?.closest('button, a, [role="button"]')) cursor.classList.add('zain-cursor-active'); };
     const cursorOut = () => cursor.classList.remove('zain-cursor-active');
     if (!coarse && !reduceMotion) { document.addEventListener('mousemove', moveCursor, { passive: true }); document.addEventListener('mouseover', cursorOver, { passive: true }); document.addEventListener('mouseout', cursorOut, { passive: true }); }
-    const reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-    const coarse = window.matchMedia('(pointer: coarse)').matches;
     const revealTargets = Array.from(document.querySelectorAll<HTMLElement>(
       'main section, [id^="section-"], [id^="tool-card-"], .charitize-card, .charitize-services > div'
     ));

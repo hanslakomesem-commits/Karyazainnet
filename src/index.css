@@ -572,3 +572,9 @@ button.zain-magnetic, a.zain-magnetic { transform: translate(var(--mag-x, 0px), 
 
 .zain-custom-cursor { display: none; }
 @media (pointer: fine) and (prefers-reduced-motion: no-preference) { .zain-custom-cursor { display: block; position: fixed; left: -7px; top: -7px; width: 14px; height: 14px; border: 2px solid #ffae00; border-radius: 50%; pointer-events: none; z-index: 2147483647; transition: width .18s ease, height .18s ease, background .18s ease, border-color .18s ease; } .zain-custom-cursor.zain-cursor-active { width: 28px; height: 28px; left: -14px; top: -14px; background: rgba(255,174,0,.18); border-color: #0e5c4d; } }
+
+/* Touch/low-memory devices: keep content visible and avoid expensive hover effects. */
+.zain-light-mode .zain-custom-cursor { display: none !important; }
+.zain-light-mode .zain-reveal { opacity: 1; transform: none; transition: none; }
+.zain-light-mode [id^="tool-card-"], .zain-light-mode .zain-tilt { transform: none; }
+.zain-light-mode [id^="tool-card-"]::before { display: none; }

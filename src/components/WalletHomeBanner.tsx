@@ -1,6 +1,6 @@
 import React from 'react';
 import { Wallet, Sparkles, PlusCircle, ArrowRight, ShieldCheck, Zap, CreditCard, ChevronRight } from 'lucide-react';
-import { User } from 'firebase/auth';
+import type { User } from '../firebase';
 import { AppUser } from '../types';
 
 interface WalletHomeBannerProps {

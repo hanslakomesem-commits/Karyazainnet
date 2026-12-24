@@ -28,7 +28,7 @@ import {
   MapPin,
   Banknote
 } from 'lucide-react';
-import { User } from 'firebase/auth';
+import type { User } from '../firebase';
 import { doc, onSnapshot, setDoc } from '../storage/documents';
 import { db } from '../firebase';
 import { UserPurchase, ManualQrisConfig, UserRole, UserLoyalty, AppUser } from '../types';

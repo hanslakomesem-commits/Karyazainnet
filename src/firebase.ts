@@ -1,7 +1,9 @@
 import { appUrl } from './utils/deploymentBridge';
 // Compatibility module name retained to avoid changing every component import.
 // Authentication and document persistence both use Supabase.
-import type { User } from 'firebase/auth';
+import type { AppUser } from './types';
+// Minimal actual Supabase session shape; no Firebase runtime or SDK needed.
+type User = AppUser & { emailVerified?: boolean };
 import { database } from './storage/client';
 export { db } from './storage/documents';
 export type { User };

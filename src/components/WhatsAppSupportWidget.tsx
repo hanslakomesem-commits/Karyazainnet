@@ -11,7 +11,7 @@ import {
   CheckCircle2,
   ExternalLink
 } from 'lucide-react';
-import { User } from 'firebase/auth';
+import type { User } from '../firebase';
 import { AppUser } from '../types';
 
 interface WhatsAppSupportWidgetProps {

@@ -538,11 +538,11 @@ export const LoginView: React.FC<LoginViewProps> = ({
                 <div className="flex items-center gap-2">
                   <span className="text-xs font-bold text-white">Menu No. 11: Nota Jilid & Kasir Pembayaran</span>
                   <span className="text-[10px] font-bold px-1.5 py-0.2 rounded bg-emerald-500/20 text-emerald-400 border border-emerald-500/40">
-                    Bebas Akses
+                    Akses Admin
                   </span>
                 </div>
                 <p className="text-[11px] text-slate-400">
-                  Akses langsung cetak nota jilid & kalkulasi biaya tanpa perlu login
+                  Buka kasir nota jilid; masuk sebagai admin untuk membuat dan mencetak nota.
                 </p>
               </div>
             </div>

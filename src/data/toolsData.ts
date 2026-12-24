@@ -180,6 +180,14 @@ export function calculateEffectivePrice(basePriceRp: number, role?: UserRole | s
  * - label-103 (internal://label-103)
  * - gabung-1 (internal://gabung-file)
  */
+// Unreachable provider apps confirmed HTTP 404. Preserve original URLs and IDs
+// for owner repair; do not send customers to a dead app or silently substitute.
+export function unavailableToolNotice(id: string): string | undefined {
+  if (id === 'num-1') return 'Link 1 PDF sementara tidak tersedia. Jika berkas Word, gunakan Link 2 atau Link 3.';
+  if (id === 'mak-3') return 'Link 3 sementara tidak tersedia. Untuk format UIN Madura, gunakan Link 1 atau Link 2.';
+  return undefined;
+}
+
 export function isIframeTool(tool: { id?: string; url?: string } | null | undefined): boolean {
   if (!tool) return false;
   const id = tool.id || '';

@@ -17,7 +17,7 @@ import {
   ShieldCheck,
   AlertCircle
 } from 'lucide-react';
-import { User } from 'firebase/auth';
+import type { User } from '../firebase';
 import { QRCodeSVG } from 'qrcode.react';
 import { doc, setDoc, onSnapshot } from '../storage/documents';
 import { db } from '../firebase';

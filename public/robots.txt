@@ -1,0 +1,7 @@
+User-agent: *
+Allow: /
+Disallow: /auth-bridge/
+Disallow: /sewatoga-admin/
+Disallow: /notajilid/
+Disallow: /notahardcover/
+Sitemap: https://www.zainnet.store/sitemap.xml

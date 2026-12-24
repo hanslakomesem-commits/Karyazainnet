@@ -48,27 +48,34 @@ function link3LocalAssets(): Plugin {
   };
 }
 
-// Publish a real HTML entry for the direct cover URL on static hosts.
-function coverDirectEntry(): Plugin {
+// Publish real HTML entries for supported SPA routes; avoid HTTP 404 on bookmarks.
+function directPageEntries(): Plugin {
   let output = '';
   return {
-    name: 'zain-cover-direct-entry',
+    name: 'zain-direct-page-entries',
     apply: 'build',
     configResolved(config) {
       output = path.resolve(config.root, config.build.outDir);
     },
     closeBundle() {
       const source = path.join(output, 'index.html');
-      const directory = path.join(output, 'pembuatancover');
-      fs.mkdirSync(directory, { recursive: true });
-      fs.copyFileSync(source, path.join(directory, 'index.html'));
+      // These match App.tsx routes. Do not copy over real static tools or APK pages.
+      const routes = ['pembuatancover','notajilid','notahardcover','sewatoga','sewa-toga',
+        'sewatoga-admin','cover-yasin','gabung-file','gabung','artikel-gemini','artikel6',
+        'journal-converter','artikel7','artikel-jurnal','pisah-skripsi','split-pdf',
+        'pemisah-skripsi','edit-hard-cover','cover','auth-bridge'];
+      for (const route of routes) {
+        const directory = path.join(output, route);
+        fs.mkdirSync(directory, { recursive: true });
+        fs.copyFileSync(source, path.join(directory, 'index.html'));
+      }
     },
   };
 }
 
 export default defineConfig(() => {
   return {
-    plugins: [react(), tailwindcss(), menu10PdfFonts(), link3LocalAssets(), coverDirectEntry()],
+    plugins: [react(), tailwindcss(), menu10PdfFonts(), link3LocalAssets(), directPageEntries()],
     base: process.env.VITE_BASE_PATH || '/',
     build: {
       target: ['chrome109', 'firefox115', 'safari16'],

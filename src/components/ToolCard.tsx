@@ -1,7 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { Star, Lock, Sparkles, Crown, Wrench, AlertTriangle, Flame, Clock, CheckCircle2 } from 'lucide-react';
 import { ToolItem, UserRole, ToolMaintenanceItem, UserSessionRecord } from '../types';
-import { calculateEffectivePrice, isIframeTool } from '../data/toolsData';
+import { calculateEffectivePrice, isIframeTool, unavailableToolNotice } from '../data/toolsData';
 import { getSessionForTool } from '../utils/sessionTracker';
 
 interface ToolCardProps {
@@ -65,6 +65,15 @@ export const ToolCard: React.FC<ToolCardProps> = ({
     window.addEventListener('zain_session_updated', handleUpdate);
     return () => window.removeEventListener('zain_session_updated', handleUpdate);
   }, [tool.id, userId]);
+
+  const unavailable = unavailableToolNotice(tool.id);
+  if (unavailable) return (
+    <div id={`tool-card-${tool.id}`} aria-disabled="true" className="flex gap-3 rounded-2xl border border-amber-300 bg-amber-50 p-3.5">
+      <AlertTriangle className="w-5 h-5 shrink-0 text-amber-700" />
+      <div className="min-w-0 flex-1"><h4 className="font-bold text-sm text-slate-900">{tool.title}</h4><p className="text-xs text-slate-700 mt-1">{unavailable}</p></div>
+      <span className="shrink-0 text-xs font-bold text-amber-800">PERBAIKAN</span>
+    </div>
+  );
 
   if (isReseller && tool.id === 'art-6') {
     return <div id="tool-card-art-6" className="flex items-center gap-3 rounded-2xl border border-slate-300 bg-slate-100 p-3.5" aria-disabled="true">

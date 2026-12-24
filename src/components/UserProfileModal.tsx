@@ -14,7 +14,7 @@ import {
   Wallet,
   PlusCircle
 } from 'lucide-react';
-import { User } from 'firebase/auth';
+import type { User } from '../firebase';
 import { UserPurchase, UserQuotas, UserRole, UserLoyalty, AppUser } from '../types';
 import { Gift, Check, FolderArchive, BookOpen } from 'lucide-react';
 

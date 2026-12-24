@@ -20,7 +20,7 @@ import {
 import { ToolCategory, ToolItem, UserRole, MaintenanceConfig, ToolMaintenanceItem } from '../types';
 import { ToolCard } from './ToolCard';
 import { CheckoutTarget } from './ManualQrisPaymentModal';
-import { calculateEffectivePrice } from '../data/toolsData';
+import { calculateEffectivePrice, unavailableToolNotice } from '../data/toolsData';
 import { isRecoveryIframe } from '../utils/neonLocalTools.mjs';
 
 interface CategorySectionProps {
@@ -116,7 +116,7 @@ export const CategorySection: React.FC<CategorySectionProps> = ({
 
   // Count tools in maintenance
   const maintenanceCount = category.tools.filter(
-    t => maintenanceConfig?.items?.[t.id]?.status && maintenanceConfig.items[t.id].status !== 'active'
+    t => Boolean(unavailableToolNotice(t.id)) || (maintenanceConfig?.items?.[t.id]?.status && maintenanceConfig.items[t.id].status !== 'active')
   ).length;
 
   return (
@@ -195,12 +195,13 @@ export const CategorySection: React.FC<CategorySectionProps> = ({
         {/* List of tools in this category */}
         <div className="flex flex-col gap-2.5">
           {recoveryReadOnly ? category.tools.map(tool => {
-            const allowed = !!recoveryCanOpen?.(tool);
+            const unavailable = unavailableToolNotice(tool.id);
+            const allowed = !unavailable && !!recoveryCanOpen?.(tool);
             const opening = recoveryOpeningId === tool.id;
-            const label = !allowed ? 'Belum aktif melalui Neon'
+            const label = unavailable || (!allowed ? 'Belum aktif melalui Neon'
               : opening ? 'Memeriksa akses admin…'
               : isRecoveryIframe(tool.id) ? 'Buka iframe asli — admin, tanpa potongan saldo ZAIN.NET'
-              : 'Buka modul lokal — admin, tanpa potongan saldo';
+              : 'Buka modul lokal — admin, tanpa potongan saldo');
             return (
               <button type="button" key={tool.id} disabled={!allowed || !!recoveryOpeningId}
                 aria-busy={opening} onClick={() => onOpenTool(tool)}

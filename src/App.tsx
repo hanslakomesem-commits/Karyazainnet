@@ -27,7 +27,7 @@ import {
   resolveUserRole, 
   defaultCustomPrices, 
   applyCustomPricesToCategories,
-  isIframeTool
+  isIframeTool, unavailableToolNotice
 } from './data/toolsData';
 import { initialSampleDocuments } from './data/sampleDocuments';
 import { 
@@ -145,18 +145,20 @@ function usePremiumWebsiteInteractions() {
     document.body.appendChild(cursor);
     const reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
     const coarse = window.matchMedia('(pointer: coarse)').matches;
+    const memory = (navigator as Navigator & { deviceMemory?: number }).deviceMemory;
+    const lightMode = coarse || reduceMotion || (memory !== undefined && memory <= 4);
+    if (lightMode) root.classList.add('zain-light-mode');
     const moveCursor = (event: MouseEvent) => { cursor.style.transform = `translate3d(${event.clientX}px, ${event.clientY}px, 0)`; };
     const cursorOver = (event: Event) => { if ((event.target as HTMLElement | null)?.closest('button, a, [role="button"]')) cursor.classList.add('zain-cursor-active'); };
     const cursorOut = () => cursor.classList.remove('zain-cursor-active');
-    if (!coarse && !reduceMotion) { document.addEventListener('mousemove', moveCursor, { passive: true }); document.addEventListener('mouseover', cursorOver, { passive: true }); document.addEventListener('mouseout', cursorOut, { passive: true }); }
+    if (!lightMode) { document.addEventListener('mousemove', moveCursor, { passive: true }); document.addEventListener('mouseover', cursorOver, { passive: true }); document.addEventListener('mouseout', cursorOut, { passive: true }); }
     const revealTargets = Array.from(document.querySelectorAll<HTMLElement>(
       'main section, [id^="section-"], [id^="tool-card-"], .charitize-card, .charitize-services > div'
     ));
-    revealTargets.forEach((el) => el.classList.add('zain-reveal'));
-    const observer = new IntersectionObserver((entries) => {
-      entries.forEach((entry) => { if (entry.isIntersecting) { entry.target.classList.add('zain-revealed'); observer.unobserve(entry.target); } });
-    }, { threshold: 0.08 });
-    revealTargets.forEach((el) => observer.observe(el));
+    const observer = !lightMode && typeof IntersectionObserver !== 'undefined' ? new IntersectionObserver((entries) => {
+      entries.forEach((entry) => { if (entry.isIntersecting) { entry.target.classList.add('zain-revealed'); observer?.unobserve(entry.target); } });
+    }, { threshold: 0.08 }) : null;
+    if (observer) revealTargets.forEach((el) => { el.classList.add('zain-reveal'); observer.observe(el); });
 
     const interactive = Array.from(document.querySelectorAll<HTMLElement>(
       'button, a, [role="button"], [id^="tool-card-"]'
@@ -168,7 +170,7 @@ function usePremiumWebsiteInteractions() {
         const rect = card.getBoundingClientRect();
         card.style.setProperty('--spot-x', `${event.clientX - rect.left}px`);
         card.style.setProperty('--spot-y', `${event.clientY - rect.top}px`);
-        if (!coarse && !reduceMotion && card.matches('[id^="tool-card-"], .zain-tilt')) {
+        if (!lightMode && rect.width && rect.height && card.matches('[id^="tool-card-"], .zain-tilt')) {
           const x = (event.clientX - rect.left) / rect.width - 0.5;
           const y = (event.clientY - rect.top) / rect.height - 0.5;
           card.style.setProperty('--tilt-x', `${(y * -3).toFixed(2)}deg`);
@@ -180,20 +182,17 @@ function usePremiumWebsiteInteractions() {
       const card = (event.target as HTMLElement | null)?.closest<HTMLElement>('[id^="tool-card-"], .charitize-card, .zain-tilt');
       if (card) { card.style.setProperty('--tilt-x', '0deg'); card.style.setProperty('--tilt-y', '0deg'); }
     };
-    document.addEventListener('mousemove', move, { passive: true });
-    document.addEventListener('mouseleave', leave, { passive: true });
+    if (!lightMode) { document.addEventListener('mousemove', move, { passive: true }); document.addEventListener('mouseleave', leave, { passive: true }); }
 
     interactive.forEach((el) => {
       el.classList.add('zain-hover-feedback');
-      if (!coarse && el.tagName === 'BUTTON' && !el.closest('.zain-tool-overlay')) el.classList.add('zain-magnetic');
-      if (!coarse && !reduceMotion && el.tagName === 'BUTTON' && !el.closest('.zain-tool-overlay')) {
-        el.addEventListener('mousemove', move, { passive: true });
-      }
+      if (!lightMode && el.tagName === 'BUTTON' && !el.closest('.zain-tool-overlay')) el.classList.add('zain-magnetic');
+
     });
 
     let raf = 0;
     const magnetic = (event: MouseEvent) => {
-      if (coarse || reduceMotion) return;
+      if (lightMode) return;
       const el = (event.target as HTMLElement | null)?.closest<HTMLButtonElement>('.zain-magnetic');
       if (!el) return;
       const rect = el.getBoundingClientRect();
@@ -205,8 +204,7 @@ function usePremiumWebsiteInteractions() {
     const resetMagnetic = () => document.querySelectorAll<HTMLElement>('.zain-magnetic-active').forEach(el => {
       el.classList.remove('zain-magnetic-active'); el.style.setProperty('--mag-x', '0px'); el.style.setProperty('--mag-y', '0px');
     });
-    document.addEventListener('mousemove', magnetic, { passive: true });
-    document.addEventListener('mouseleave', resetMagnetic, { passive: true });
+    if (!lightMode) { document.addEventListener('mousemove', magnetic, { passive: true }); document.addEventListener('mouseleave', resetMagnetic, { passive: true }); }
 
     const back = document.createElement('button');
     back.type = 'button'; back.className = 'zain-back-to-top zain-magnetic'; back.setAttribute('aria-label', 'Kembali ke atas');
@@ -215,10 +213,10 @@ function usePremiumWebsiteInteractions() {
     back.addEventListener('click', () => window.scrollTo({ top: 0, behavior: 'smooth' }));
     window.addEventListener('scroll', toggleBack, { passive: true }); toggleBack();
     return () => {
-      observer.disconnect(); document.removeEventListener('mousemove', move); document.removeEventListener('mouseleave', leave);
+      observer?.disconnect(); revealTargets.forEach(el => el.classList.remove('zain-reveal', 'zain-revealed')); document.removeEventListener('mousemove', move); document.removeEventListener('mouseleave', leave);
       document.removeEventListener('mousemove', magnetic); document.removeEventListener('mouseleave', resetMagnetic);
       window.removeEventListener('scroll', toggleBack); back.remove(); cancelAnimationFrame(raf);
-      root.classList.remove('zain-premium-ui'); cursor.remove(); document.removeEventListener('mousemove', moveCursor); document.removeEventListener('mouseover', cursorOver); document.removeEventListener('mouseout', cursorOut);
+      root.classList.remove('zain-premium-ui', 'zain-light-mode'); cursor.remove(); document.removeEventListener('mousemove', moveCursor); document.removeEventListener('mouseover', cursorOver); document.removeEventListener('mouseout', cursorOut);
     };
   }, []);
 }
@@ -2283,6 +2281,7 @@ function AcademicHubMainApp({ onNavigateToPath, initialToolId }: { onNavigateToP
                 isFreeTrialEligible={false}
                 userId={user?.uid}
                 onOpenTool={(tool) => {
+                  if (unavailableToolNotice(tool.id)) return;
                   if (tool.id === 'art-7' || usesSharedWalletHold(tool.id)) {
                     void openLink7Verified(tool);
                     return;

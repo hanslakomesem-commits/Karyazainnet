@@ -7,7 +7,7 @@ const clean = (value: string | undefined | null) =>
 const upper = (value: string | undefined | null) => clean(value).toLocaleUpperCase('id-ID');
 
 /**
- * Uses page 1 of the five-page UIN Madura original template as the exact
+ * Uses the sanitized single-page UIN Madura template as the exact
  * master. Replaces its 2 duplicate drawing text representations and keeps
  * its floating textboxes, page geometry and both original logos unchanged.
  * Unlike recreating the cover with new tables, this preserves the native DOCX layout.
@@ -27,7 +27,7 @@ export async function buildCoverCdDocx(article: JournalArticle): Promise<Blob> {
   }
   const [, bulan, tahun] = match;
   // ZAINNET_LINK7_COVER_BASE_PATH_20261109: GitHub Pages lives under /Karyazainnet/.
-  const response = await fetch(`${import.meta.env.BASE_URL}covercd-template.docx`, { cache: 'force-cache' });
+  const response = await fetch(`${import.meta.env.BASE_URL}covercd-template.docx?v=20261224-privacy`, { cache: 'force-cache' });
   if (!response.ok) throw new Error('Template asli Cover CD belum terpasang di folder public.');
 
   const zip = await JSZip.loadAsync(await response.arrayBuffer());
@@ -38,10 +38,10 @@ export async function buildCoverCdDocx(article: JournalArticle): Promise<Blob> {
   const body = xml.getElementsByTagNameNS(WORD_NS, 'body')[0];
   if (!body) throw new Error('Halaman template Cover CD tidak ditemukan.');
   const paragraphs = Array.from(body.children).filter(el => el.namespaceURI === WORD_NS && el.localName === 'p');
-  if (paragraphs.length < 2) throw new Error('Struktur template Cover CD tidak cocok dengan contoh 5 halaman.');
+  if (paragraphs.length < 2) throw new Error('Struktur template Cover CD tidak cocok dengan master asli.');
 
   // First paragraph has all anchored texts; second contains the two original logo images.
-  // Remove the other four sample covers, never remove the section properties.
+  // Defensive cleanup for any extra paragraphs, never remove section properties.
   for (const paragraph of paragraphs.slice(2)) body.removeChild(paragraph);
   // Remove explicit page break before the logo paragraph, keeping the logos on page one.
   for (const br of Array.from(paragraphs[1].getElementsByTagNameNS(WORD_NS, 'br'))) {

@@ -1,0 +1,1 @@
+Kanal uji ZAIN.NET Scanner Otomatis 1.3.4. Paket id.zainnet.scanner.warna. Memasang APK memerlukan persetujuan Android.

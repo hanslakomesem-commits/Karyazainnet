@@ -1,0 +1,1 @@
+Katalog APK ZAIN.NET. Versi rilis/uji diberi status dan tidak memuat sandi, data pelanggan, atau kode aktivasi.

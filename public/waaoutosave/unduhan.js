@@ -94,7 +94,7 @@
     if(delay)statusTimer=setTimeout(()=>{status.textContent='';},delay);
   }
   async function download(event){
-    const link=event.currentTarget, next=link.id==="apk-next",format=next?"apk":link.id;
+    const link=event.currentTarget, archived=link.hasAttribute("data-archive-code"), next=link.id==="apk-next"||link.dataset.archiveCode==="43",format=archived||next?"apk":link.id;
     if(!event.isTrusted||event.defaultPrevented||event.button!==0||event.ctrlKey||event.shiftKey||event.metaKey||event.altKey||
        !window.crypto||!crypto.subtle||!window.fetch||!URL.createObjectURL||!('download' in link))return;
     event.preventDefault();
@@ -103,7 +103,7 @@
     const match=(next?/^ZAINNET(\d+)-Terpisah\.(apk)$/:/^ZAINNET(\d+)\.(apk|zip)$/).exec(name);
     if(!match||match[2]!==format)return;
     const url=link.href,code=Number(match[1]);
-    const expected=next?el('digest-next').textContent.trim():format==='zip'?'848d5376553383ec71271172613da8e1ae43c27737e317550e0ee6a8f5226938':el('digest').textContent.trim();
+    const expected=archived?link.dataset.digest:next?el('digest-next').textContent.trim():format==='zip'?'848d5376553383ec71271172613da8e1ae43c27737e317550e0ee6a8f5226938':el('digest').textContent.trim();
     busy.add(format);link.setAttribute('aria-busy','true');
     message('Mengunduh dan memeriksa '+format.toUpperCase()+'…');
     let completed=null;
@@ -132,6 +132,7 @@
     if(completed)report(format,code,completed.size,completed.digest);
   }
   for(const id of ['apk-next','apk','zip'])if(el(id))el(id).addEventListener('click',download);
+  for(const link of document.querySelectorAll('[data-archive-code]'))link.addEventListener('click',download);
   function sync(){refresh().then(drain);}
   restore();sync();
   window.addEventListener('online',sync);

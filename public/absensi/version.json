@@ -1,9 +1,9 @@
 {
   "packageName": "id.zainnet.hadir",
-  "versionCode": 10,
-  "versionName": "1.5.4",
+  "versionCode": 11,
+  "versionName": "1.5.5",
   "certificateSha256": "0af229f1a871e2fb1961a5e24f04b26e667ab126b4ba8aad67edd92efb9329c9",
   "downloadPage": "https://www.zainnet.store/absensi",
-  "apkSha256": "37fd2d405e25ecfe29eb897d244bea444347a5c8752d3335d1c426cf6eb83f86",
+  "apkSha256": "bf099aa8db74e1759796b16a8ec24d73d482a911adea32ca6e19cbdd8f70d0c9",
   "apkSize": 5137569
 }

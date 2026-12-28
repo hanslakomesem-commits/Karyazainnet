@@ -1,0 +1,5 @@
+ZAIN.NET Scanner Web 1.3.4
+The image-processing engine is compiled from the original ZAIN.NET Scanner Android 1.3.4 Scan.java, AutoScan.java, and NaturalColor.java using TeaVM 0.12.3 (Apache License 2.0; https://teavm.org/).
+OCR: original bundled Tesseract / Leptonica runtime and English model; see LICENSE, NOTICE-eng.txt and NOTICE-Leptonica.txt.
+PDF manipulation: pdf-lib 1.17.1 (MIT); see pdf-lib-LICENSE.md.
+All document processing happens in the user's browser; no uploads are made by this application. Browser camera and image decoding and output encoders are platform-dependent. Engine parity checked against JVM on a synthetic fixture.

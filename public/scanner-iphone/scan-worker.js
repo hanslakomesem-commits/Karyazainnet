@@ -1,0 +1,2 @@
+importScripts('engine.js');
+self.onmessage=e=>{const {id,action,pixels,w,h,settings}=e.data;try{const api=self;let result=action==='analyze'?api.analyze(pixels,w,h,settings.mode):api.render(pixels,w,h,new Float32Array(settings.quad),settings.rotation,settings.geom,settings.mode,settings.level,settings.darkness,settings.stampLevel,settings.area?new Float32Array(settings.area):null,settings.longest,settings.paper,settings.dpi);self.postMessage({id,result},[result.buffer]);}catch(err){self.postMessage({id,error:String(err?.message||err)});}};

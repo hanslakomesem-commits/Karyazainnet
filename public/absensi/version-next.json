@@ -1,9 +1,9 @@
 {
   "packageName": "id.zainnet.hadir.next",
-  "versionCode": 16,
-  "versionName": "1.6.0",
+  "versionCode": 17,
+  "versionName": "1.6.1",
   "certificateSha256": "a91088cbdf0cb9d9105fd7fe8a18cb68c29e02ac07efa702cec32b006c46e14b",
   "downloadPage": "https://www.zainnet.store/absensi",
-  "apkSha256": "f9771738fe1220067cf3240e0ef02aabcb2bee88fa0e1ccdca81f549e4442e5a",
-  "apkSize": 5784737
+  "apkSha256": "2754685597e217f1eb6bf9730dec833958a91bb2b2c537bc62c65403aa0dedb1",
+  "apkSize": 7803716
 }

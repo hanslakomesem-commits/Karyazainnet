@@ -1,6 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {emergencyApiStopped, emergencyFetch,createEgressFetch,egressBlocked} from '../src/storage/egressGuard';
+// Run this isolated test worker in explicitly enabled emergency mode.
+process.env.ZAINNET_EMERGENCY_API_STOP = '1';
+const {emergencyApiStopped, emergencyFetch,createEgressFetch,egressBlocked} = await import('../src/storage/egressGuard');
 const old='https://pxseiytikiulxincoolh.supabase.co';
 const fresh='https://flwfrnwlggoejrrkudge.supabase.co';
 test('legacy API transport never reaches network, including login and edge functions',async()=>{

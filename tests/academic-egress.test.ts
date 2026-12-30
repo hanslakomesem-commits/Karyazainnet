@@ -95,3 +95,23 @@ test('preview mode stops actual SDK transport before network',async()=>{
   assert.equal(calls,0);
  }finally{if(previous===undefined)delete process.env.ZAINNET_PREVIEW_MODE;else process.env.ZAINNET_PREVIEW_MODE=previous;}
 });
+
+
+test('production legacy login is restored by default, but a real 402 still closes the circuit',async()=>{
+ const {EMERGENCY_API_STOP,emergencyApiStopped,createEgressFetch,egressBlocked}=await import('../src/storage/egressGuard');
+ const origin='https://pxseiytikiulxincoolh.supabase.co';
+ let now=5000000,calls=0,status=200;
+ const guard=createEgressFetch(origin,async()=>{calls++;return new Response('{}',{status});},()=>now);
+ const login=origin+'/auth/v1/token?grant_type=password',rest=origin+'/rest/v1/academic_documents';
+ assert.equal(EMERGENCY_API_STOP,false);
+ assert.equal(emergencyApiStopped(origin),false);
+ assert.equal((await guard(login)).status,200);
+ assert.equal(calls,1);
+ status=402;assert.equal((await guard(rest)).status,402);
+ assert.equal(egressBlocked(origin,now),true);
+ for(let i=0;i<20;i++)assert.equal((await guard(rest)).status,402);
+ assert.equal(calls,2);
+ now+=60001;status=200;assert.equal((await guard(login)).status,200);
+ assert.equal((await guard(rest)).status,200);
+ assert.equal(calls,4);
+});

@@ -1,7 +1,10 @@
 import {runtimePreviewBlocked,PREVIEW_DB_MESSAGE} from './previewPolicy';
 // Shared transport circuit breaker. No credentials or response payloads are persisted.
-// Emergency API Stop Mode: exact legacy project only. No automatic expiry or login probe.
-export const EMERGENCY_API_STOP = true;
+// The Pro project is restored. Normal quota backoff and preview isolation remain active.
+// Operators can explicitly re-enable the legacy-only stop at build/startup if needed.
+export const EMERGENCY_API_STOP =
+  import.meta.env?.VITE_ZAINNET_EMERGENCY_API_STOP === '1' ||
+  (typeof process !== 'undefined' && process.env.ZAINNET_EMERGENCY_API_STOP === '1');
 const LEGACY_HOST = 'pxseiytikiulxincoolh.supabase.co';
 const LEGACY_FUNCTION_HOST = 'pxseiytikiulxincoolh.functions.supabase.co';
 export const EMERGENCY_API_MESSAGE = 'Supabase exceed_egress_quota: mode darurat ZAIN.NET aktif. Akses database lama dihentikan sementara; data dan saldo tidak diubah.';

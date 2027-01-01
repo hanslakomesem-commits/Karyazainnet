@@ -1,9 +1,9 @@
 {
   "packageName": "id.zainnet.hadir.next",
-  "versionCode": 30,
-  "versionName": "1.7.4",
+  "versionCode": 31,
+  "versionName": "1.7.5",
   "certificateSha256": "a91088cbdf0cb9d9105fd7fe8a18cb68c29e02ac07efa702cec32b006c46e14b",
   "downloadPage": "https://www.zainnet.store/absensi",
-  "apkSha256": "c066eaaacf2f85f4b131f03a97437b46ec0497cd96ee038d525a1edf418357e7",
-  "apkSize": 12420532
+  "apkSha256": "9dc469fcba6a7a42b4cffbb54689181177f22adfb904287ff41e950093dc5042",
+  "apkSize": 12432820
 }

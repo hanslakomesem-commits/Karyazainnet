@@ -1,9 +1,9 @@
 {
   "packageName": "id.zainnet.family",
-  "versionCode": 3,
-  "versionName": "1.0.2",
+  "versionCode": 4,
+  "versionName": "1.0.3",
   "certificateSha256": "a91088cbdf0cb9d9105fd7fe8a18cb68c29e02ac07efa702cec32b006c46e14b",
   "downloadPage": "https://www.zainnet.store/zainet",
-  "apkSha256": "d97e13507e536042c3bdeadbbd62357d1da15d544243a5be07d43bec051f2a6d",
-  "apkSize": 12568044
+  "apkSha256": "59306cdab58e4332750f793e938b676167844d8291a9a88e63fd744706ab5aea",
+  "apkSize": 12576236
 }
